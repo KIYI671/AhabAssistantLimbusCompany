@@ -237,6 +237,7 @@ class SchemacraftRun(QThread):
         last_progress = monotonic()
         last_click = last_progress
         last_connection_check = last_progress
+        battle_turn = 0
         self.status.emit("正在识别游戏画面")
         while not self.stop_requested.is_set():
             if hwnd is not None and (screen.handle.hwnd != hwnd or not win32gui.IsWindow(hwnd)):
@@ -257,6 +258,7 @@ class SchemacraftRun(QThread):
                     self.pending_reward.deadline += foreground_wait
                 self.inactive_since = None
                 self.status.emit("继续识别游戏画面")
+            frame = None
             if (image := capture(gray=False)) is not None:
                 width, height = image.size
                 if hwnd is not None and (width, height) != (screen.handle.width(True), screen.handle.height(True)):
@@ -264,8 +266,10 @@ class SchemacraftRun(QThread):
                 if abs(width * 9 - height * 16) > 16:
                     raise RuntimeError("请将游戏画面设为 16:9")
                 was_in_battle = self.waiting_for_battle
-                action = self.next_action(SchemacraftFrame(image, templates))
+                frame = SchemacraftFrame(image, templates)
+                action = self.next_action(frame)
                 if was_in_battle and not self.waiting_for_battle:
+                    battle_turn = 0
                     last_progress = monotonic()
                 # 战后界面先显示按钮，过场结束后才接收点击。
                 repeat_click = (
@@ -342,9 +346,18 @@ class SchemacraftRun(QThread):
                             last_progress = last_click
                         last_action = action
             now = monotonic()
-            if now - max(last_progress, last_connection_check) >= 10:
+            check_connection = now - max(last_progress, last_connection_check) >= 10
+            if (check_connection or now - last_progress > timeout) and self.waiting_for_battle:
+                if frame is not None and frame.find("battle_pause_assets"):
+                    turn = search(r"\bturn\s*(\d+)\b", frame.read_text((1120, 1015, 1440, 1090)), flags=IGNORECASE)
+                    if turn and int(turn[1]) > battle_turn:
+                        battle_turn = int(turn[1])
+                        last_progress = monotonic()
+                        continue
+            if check_connection:
                 if self.stop_requested.is_set():
                     break
+                now = monotonic()
                 if retry() is False:
                     raise RuntimeError("连接超时，游戏已重启。请从主界面继续")
                 last_connection_check = monotonic()
