@@ -11,12 +11,14 @@ from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 from win32con import WHEEL_DELTA
 
+from module.automation import auto
 from module.automation.input_handlers.input import BackgroundInput, Input
 from module.automation.screenshot import ScreenShot
 from module.config import cfg
 from module.game_and_screen import screen
 from module.logger import log
 from module.ocr import ocr
+from tasks.base.retry import retry
 from tasks.tools.schemacraft_map import FloorMap, read_map
 from tasks.tools.ui_style import apply_tool_window_theme
 from utils.image_utils import ImageUtils
@@ -204,7 +206,6 @@ class SchemacraftRun(QThread):
     def _play(self):
         hwnd = None
         if cfg.simulator:
-            from module.automation import auto
             from tasks.base.script_task_scheme import init_game
 
             self.status.emit("正在连接模拟器")
@@ -223,6 +224,7 @@ class SchemacraftRun(QThread):
                     screen.handle.setForeground()
                 except win32gui.error:
                     self.status.emit("请将游戏切到前台")
+            auto.init_input()
             mouse = BackgroundInput()
             capture = ScreenShot.take_screenshot_gdi
         if mouse.is_pause:
@@ -233,6 +235,7 @@ class SchemacraftRun(QThread):
         last_action = None
         last_progress = monotonic()
         last_click = last_progress
+        last_connection_check = last_progress
         self.status.emit("正在识别游戏画面")
         while not self.stop_requested.is_set():
             if hwnd is not None and (screen.handle.hwnd != hwnd or not win32gui.IsWindow(hwnd)):
@@ -264,10 +267,11 @@ class SchemacraftRun(QThread):
                 if was_in_battle and not self.waiting_for_battle:
                     last_progress = monotonic()
                 # 战后界面先显示按钮，过场结束后才接收点击。
-                retry = (
+                repeat_click = (
                     action
                     and (
-                        action[1]
+                        last_connection_check > last_click
+                        or action[1]
                         in (
                             MAP_SETTINGS,
                             REPORT_CONFIRM,
@@ -309,7 +313,7 @@ class SchemacraftRun(QThread):
                     )
                     and monotonic() - last_click > 2
                 )
-                if action and (action != last_action or retry):
+                if action and (action != last_action or repeat_click):
                     label, position = action
                     if position is None:
                         log.info(f"图式构筑：{label}")
@@ -341,6 +345,14 @@ class SchemacraftRun(QThread):
                 timeout = 300
             elif self.round_exp is not None:
                 timeout = 60  # 结算后的黑屏加载可能超过普通页面切换时间。
+            now = monotonic()
+            if now - max(last_progress, last_connection_check) >= 10:
+                if self.stop_requested.is_set():
+                    break
+                if retry() is False:
+                    raise RuntimeError("连接超时，游戏已重启。请从主界面继续")
+                last_connection_check = monotonic()
+                last_progress += last_connection_check - now
             if monotonic() - last_progress > timeout:
                 raise RuntimeError("等待下一步超时。请查看游戏当前画面，再点开始可继续")
             self.stop_requested.wait(0.75)
