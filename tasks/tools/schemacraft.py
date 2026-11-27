@@ -18,7 +18,7 @@ from module.config import cfg
 from module.game_and_screen import screen
 from module.logger import log
 from module.ocr import ocr
-from tasks.base.retry import retry
+from tasks.base.retry import get_task_stall_timeout, retry
 from tasks.tools.schemacraft_map import FloorMap, read_map
 from tasks.tools.ui_style import apply_tool_window_theme
 from utils.image_utils import ImageUtils
@@ -231,6 +231,7 @@ class SchemacraftRun(QThread):
             raise RuntimeError("请先恢复 AALC 的输入")
         path_manager.initialize_paths(reset_eliminations=False)
         templates = {}
+        timeout = get_task_stall_timeout()
 
         last_action = None
         last_progress = monotonic()
@@ -340,11 +341,6 @@ class SchemacraftRun(QThread):
                         if action != last_action:
                             last_progress = last_click
                         last_action = action
-            timeout = 90 if hwnd is None and last_action is None else 20  # 模拟器冷启动时等待首个游戏画面。
-            if self.waiting_for_battle:
-                timeout = 300
-            elif self.round_exp is not None:
-                timeout = 60  # 结算后的黑屏加载可能超过普通页面切换时间。
             now = monotonic()
             if now - max(last_progress, last_connection_check) >= 10:
                 if self.stop_requested.is_set():
@@ -354,7 +350,7 @@ class SchemacraftRun(QThread):
                 last_connection_check = monotonic()
                 last_progress += last_connection_check - now
             if monotonic() - last_progress > timeout:
-                raise RuntimeError("等待下一步超时。请查看游戏当前画面，再点开始可继续")
+                raise RuntimeError(f"等待下一步超过 {timeout} 秒。请查看游戏当前画面，再点开始可继续")
             self.stop_requested.wait(0.75)
         self.status.emit("图式构筑已停止")
 
