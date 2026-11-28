@@ -438,7 +438,8 @@ class SchemacraftRun(QThread):
             self.waiting_for_battle = False
             self.entering_encounter = False
             self.settle_at_map = True
-            return "战斗失利，返回地图结算本局", (720, 430)
+            # 点击地图格之间的空白，关闭战败后的遭遇面板。
+            return "战斗失利，返回地图结算本局", (1115, 556)
         if frame.find("replace_ego_assets"):
             return "保留已有 E.G.O.", (1110, 1098)
         if frame.find("team_limit_exceeded_assets"):
