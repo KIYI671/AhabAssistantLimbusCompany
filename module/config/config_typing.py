@@ -552,6 +552,9 @@ class ConfigModel(BaseModel):
     teams: dict[str, TeamSetting]
     """队伍设置"""
 
+    battle_fast_poll_window_s: float
+    """进战转场 fast-poll 窗口秒数：点过 to_battle 后该秒数内只扫战斗判定必需资产；<=0 = 关闭（全量级联）"""
+
     @field_validator("use_continuous_combat_select")
     @classmethod
     def _coerce_continuous_combat_select(cls, v: int) -> int:
