@@ -370,8 +370,8 @@ class Automation(metaclass=SingletonMeta):
                     return result
                 else:
                     return None
-            except Exception as e:
-                log.error(f"截图失败:{e}")
+            except Exception:
+                log.exception("截图失败")
             time.sleep(1)
             if time.time() - start_time > 60:
                 log.error("截图超时，尝试重启游戏")
@@ -447,7 +447,7 @@ class Automation(metaclass=SingletonMeta):
             # 根据查找类型执行不同的查找策略
             if find_type in ["image", "text"]:
                 center = None
-                if find_type in ["image"]:
+                if find_type == "image":
                     # 使用图像查找方法查找元素
                     center = self.find_image_element(
                         target,
@@ -461,9 +461,9 @@ class Automation(metaclass=SingletonMeta):
                     center = self.find_text_element(target, my_crop, additional_stack=additional_stack)
                 if center:
                     return center
-            elif find_type in ["feature"]:
+            elif find_type == "feature":
                 return self.find_feature_element(target, my_crop, additional_stack=additional_stack)
-            elif find_type in ["image_with_multiple_targets"]:
+            elif find_type == "image_with_multiple_targets":
                 # 使用多目标图像查找方法查找元素
                 return self.find_image_with_multiple_targets(
                     target, threshold, my_crop=my_crop, min_dist=min_dist, additional_stack=additional_stack
