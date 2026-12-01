@@ -39,6 +39,7 @@ from app.language_manager import SUPPORTED_LANG_NAME, LanguageManager
 from app.theme_pack_setting_interface import ThemePackSettingDialog
 from app.widget.setting_nav import SettingNav
 from module.config import cfg, theme_list
+from module.update.check_update import check_update
 from utils.adb_endpoint import normalize_adb_host
 from utils.schedule_helper import ScheduleHelper
 
@@ -235,6 +236,20 @@ class SettingInterface(QWidget):
             config_name="start_emulator_timeout",
             max_value=3600,
             content="",
+            parent=self.simulator_setting_group,
+        )
+
+        self.task_stall_timeout_chance_card = PushSettingCardChance(
+            QT_TRANSLATE_NOOP("PushSettingCardChance", "修改"),
+            FIF.TRAIN,
+            QT_TRANSLATE_NOOP("PushSettingCardChance", "任务卡死重启等待时间(秒)"),
+            config_name="task_stall_timeout",
+            min_value=30,
+            max_value=3600,
+            content=QT_TRANSLATE_NOOP(
+                "PushSettingCardChance",
+                "超时卡死时间设置，低性能PC/模拟器可设置更高",
+            ),
             parent=self.simulator_setting_group,
         )
 
@@ -510,6 +525,7 @@ class SettingInterface(QWidget):
         self.simulator_setting_group.addSettingCard(self.simulator_host_setting_card)
         self.simulator_setting_group.addSettingCard(self.simulator_port_chance_card)
         self.simulator_setting_group.addSettingCard(self.start_emulator_timeout_chance_card)
+        self.simulator_setting_group.addSettingCard(self.task_stall_timeout_chance_card)
 
         self.game_path_group.addSettingCard(self.game_path_card)
         self.game_path_group.addSettingCard(self.autostart_card)
@@ -617,6 +633,7 @@ class SettingInterface(QWidget):
         self.win_input_type_card.valueChanged.connect(self.__onWinInputTypeChanged)
         self.__onWinInputTypeChanged()
         self.autostart_card.switchButton.checkedChanged.connect(self.__onAutostartCardChanged)
+        self.check_update_card.switchButton.checkedChanged.connect(self.__onUpdatePrereleaseChanged)
         self.theme_card.valueChanged.connect(self.__onThemeCardChanged)
         self.simulator_type_setting_card.valueChanged.connect(self.__onSimulatorTypeChanged)
         self.__onSimulatorTypeChanged()
@@ -638,6 +655,18 @@ class SettingInterface(QWidget):
     def __onCheckImageResourceUpdateClicked(self) -> None:
         """将手动检查图片资源的请求上抛给主窗口处理。"""
         self.manualResourceSyncRequested.emit()
+
+    def __onUpdatePrereleaseChanged(self, isChecked: bool) -> None:
+        """切换到预览版渠道后检查更新，已有检查运行时跳过。"""
+        if not isChecked:
+            return
+
+        window = self.window()
+        update_thread = getattr(window, "update_thread", None)
+        if update_thread is not None and update_thread.isRunning():
+            return
+
+        check_update(window)
 
     def __onOpenLogsCardClicked(self):
         import os
@@ -759,6 +788,7 @@ class SettingInterface(QWidget):
         self.simulator_host_setting_card.retranslateUi()
         self.simulator_port_chance_card.retranslateUi()
         self.start_emulator_timeout_chance_card.retranslateUi()
+        self.task_stall_timeout_chance_card.retranslateUi()
         self.game_path_card.retranslateUi()
         self.game_path_group.retranslateUi()
         self.autodaily_group.retranslateUi()

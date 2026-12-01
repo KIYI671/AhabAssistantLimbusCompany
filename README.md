@@ -1,6 +1,6 @@
 <div align="center">
 
-![image](./assets/logo/my_icon.png)
+![image](./assets/logo/my_icon_256.png)
 
 ### AhabAssistantLimbusCompany
 
@@ -94,7 +94,7 @@ Linux（x86_64）可从源码运行或本地构建。本机游戏模式通过 St
 - 模拟器模式使用 ADB（如 Waydroid 或远程 Android 设备），尚需实际游戏流程验证；Windows 专属的 MuMu IPC 会回退到通用 ADB 通道。
 - Python 依赖通过 `uv sync` 安装；模拟器模式还需系统提供 `adb`（如 `android-tools` 包）。
 - 桌面通知使用 `notify-send`，防休眠使用 `systemd-inhibit`；每日定时任务使用 systemd 用户定时器，登录自启动使用 XDG autostart。
-- 软件更新使用 Linux 版 `AALC-Updater`，需要对应的 Linux 发布包；目前以源码运行和本地构建为主。
+- Linux 目前跳过软件自动更新；使用源码或本地构建的用户需手动同步版本。图片资源同步仍可使用。
 
 如果需要在非支持的平台上运行AALC请参考**源码运行**和**构建指南**章节进行操作。也欢迎作为开发者提交PR进行多平台适配。
 

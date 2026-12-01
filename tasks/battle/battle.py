@@ -15,6 +15,7 @@ from module.logger import log
 from module.ocr import ocr
 from tasks import sins
 from tasks.base.retry import retry
+from tasks.battle.enemy_skill_detector import find_enemy_skills
 from tasks.event import event_handling
 from utils.image_utils import ImageUtils
 from utils.utils import find_skill3
@@ -122,18 +123,22 @@ class Battle:
             and defense_for_solo_state.remaining_turns > 0
             and not defense_for_solo_used_this_turn
         )
-        use_first_round_defense = (
-            first_turn and defense_first_round and not defense_for_solo_used_this_turn
-        )
+        use_first_round_defense = first_turn and defense_first_round and not defense_for_solo_used_this_turn
         limited_defense_succeeded = False
-        if (use_limited_defense or use_first_round_defense) and auto.find_element(
-            "battle/gear_left.png", threshold=0.9
-        ):
+        defense_solution = self._defense_this_round
+        if use_limited_defense or use_first_round_defense or self.defense_all_time:
+            is_creature_battle = not auto.find_element("battle/gear_left.png", threshold=0.9) and (
+                auto.find_element("battle/schadenfreude_left.png")
+                or auto.find_element("battle/schadenfreude_right.png")
+            )
+            defense_solution = self._defense_this_round_creature if is_creature_battle else self._defense_this_round
+
+        if use_limited_defense or use_first_round_defense:
             if use_limited_defense:
                 msg = f"小指良单通连续防御（剩余{defense_for_solo_state.remaining_turns}回合），开始战斗"
             else:
                 msg = "第一回合全员防御，开始战斗"
-            if self._defense_this_round() is False:
+            if defense_solution() is False:
                 if use_limited_defense:
                     msg = "小指良单通连续防御失败，本回合改为P+Enter"
                 else:
@@ -153,12 +158,9 @@ class Battle:
                 sleep(0.5)
                 auto.key_press("enter")
         elif self.defense_all_time:
-            if auto.find_element("battle/gear_left.png", threshold=0.9):
-                msg = "使用全员防御模式开始战斗"
-                self._defense_this_round()
-        elif (avoid_skill_3 or prioritize_skill_3) and auto.find_element(
-            "battle/gear_left.png", threshold=0.9
-        ):
+            msg = "使用全员防御模式开始战斗"
+            defense_solution()
+        elif (avoid_skill_3 or prioritize_skill_3) and auto.find_element("battle/gear_left.png", threshold=0.9):
             use_prioritize_skill_3 = prioritize_skill_3 and not avoid_skill_3
             mode_name = "优先" if use_prioritize_skill_3 else "避免"
             msg = f"使用{mode_name}3技能模式开始战斗"
@@ -561,6 +563,8 @@ class Battle:
         gear_left: tuple,
         skill_nums: int,
         custom_tune: Optional[Callable[[list, int, int, float], list]] = None,
+        x_offset_base: float = 220,
+        y_offset_base: float = 250,
     ) -> None:
         """计算划线的技能位置(也是守备的位置)
         专门写一个方便修改
@@ -568,8 +572,8 @@ class Battle:
         """
         scale: float = cfg.set_win_size / 1440
         skill_size: float = 161 * scale
-        x_offset: float = 220 - 4.5 * skill_nums
-        y_offset: float = 250
+        x_offset: float = x_offset_base - 4.5 * skill_nums
+        y_offset: float = y_offset_base
 
         for index in range(skill_nums):
             pos = [
@@ -712,4 +716,79 @@ class Battle:
             sleep(1)
             return True
         except Exception:
+            return False
+
+    @staticmethod
+    def _defense_this_round_creature(retry_times: int = 3) -> bool:
+        """集中遭遇战守备：首轮识别一次，失败后逐技能重新定位。"""
+        try:
+            scale = cfg.set_win_size / 1440
+            left = auto.find_element("battle/skill_table_left.png")
+            right = auto.find_element("battle/skill_table_right.png")
+            if left is None or right is None:
+                auto.mouse_click_blank()
+                sleep(0.5)
+                left = auto.find_element("battle/skill_table_left.png", take_screenshot=True)
+                right = auto.find_element("battle/skill_table_right.png")
+            if left is None or right is None:
+                log.warning("未找到集中遭遇战技能栏")
+                return False
+            span = right[0] - left[0] - 200 * scale
+            if span < 0:
+                return False
+            slots = []
+            Battle._calculate_skills_position(
+                slots, left, int(span / (145 * scale)) + 1, y_offset_base=0, x_offset_base=120
+            )
+            for x, y in slots:
+                auto.mouse_click(x, y)
+                sleep(cfg.mouse_action_interval if cfg.simulator else cfg.mouse_action_interval / 1.5)
+            skills = [(x, y - 150 * scale) for x, y in slots]
+            for attempt in range(retry_times):
+                round_started = time.perf_counter()
+                targets = []  # 仅在本轮复用，不跨重试或游戏回合保留坐标。
+                # 第一轮也先取消残留选中、复位镜头，不等整轮失败后才准备。
+                auto.mouse_click_blank()
+                camera = auto.find_element("battle/schadenfreude_left.png", take_screenshot=True) or auto.find_element(
+                    "battle/schadenfreude_right.png"
+                )
+                if camera:
+                    auto.mouse_click(*camera)
+                    sleep(0.5)
+                for index, skill in enumerate(skills):
+                    auto.mouse_click(*skill)
+                    # 每轮首个技能等待镜头稳定，其余技能保持短等待。
+                    settle_time = 1.0 if index == 0 else 0.2
+                    sleep(settle_time)
+                    if index == 0 or attempt > 0:
+                        screenshot = auto.take_screenshot()
+                        if screenshot is None:
+                            log.debug(f"集中遭遇战守备第{attempt + 1}轮技能{index + 1}/{len(skills)}：截图失败")
+                            break
+                        targets = find_enemy_skills(np.asarray(screenshot))
+                        log.debug(
+                            f"集中遭遇战守备第{attempt + 1}轮技能{index + 1}/{len(skills)}："
+                            f"识别到目标{len(targets)}个"
+                        )
+                        if not targets:
+                            log.debug("未找到可守备的敌方技能框，重新定位")
+                            break
+                    else:
+                        log.debug(f"集中遭遇战守备第1轮技能{index + 1}/{len(skills)}：复用本轮{len(targets)}个目标")
+                    # 首轮复用排序后的目标；重试时以新截图坐标为准。
+                    target = targets[index % len(targets)]
+                    center = tuple(round(value) for value in target["center"])
+                    auto.mouse_click(*center)
+                    sleep(0.3)
+                else:
+                    auto.key_press("enter")
+                    sleep(1)
+                    if auto.find_element("battle/pause_assets.png", take_screenshot=True):
+                        log.debug(f"集中遭遇战守备第{attempt + 1}轮开战成功")
+                        return True
+                    log.debug("守备分配后未开战，重新定位并分配")
+                auto.key_press("p")
+            return False
+        except Exception:
+            log.exception("集中遭遇战守备失败")
             return False

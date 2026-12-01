@@ -33,6 +33,8 @@ pythonlogs
 i18n/*.qm
 __main_dev_temp__.py
 /*.png
+image_resource_state.json
+cache
 
 # 测试文件
 /test*.py

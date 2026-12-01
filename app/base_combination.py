@@ -85,11 +85,10 @@ class CheckBoxWithButton(QFrame):
 
         self.hBoxLayout = QHBoxLayout(self)
         self.box_text = check_box_title
-        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self)
+        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self, center=False)
         self.button = ChangePageButton(button_name, parent=self)
-        self.hBoxLayout.addWidget(self.box)
+        self.hBoxLayout.addWidget(self.box, stretch=1)
         self.hBoxLayout.addWidget(self.button)
-        self.hBoxLayout.setAlignment(Qt.AlignCenter)
         task_check_box.append(self.box.check_box)
 
     def set_box_enabled(self, b: bool):
@@ -127,8 +126,8 @@ class CheckBoxWithComboBox(QFrame):
         self.additional_combo_box = BaseComboBox(config_name, combo_box_width)
         self.hBoxLayout.addWidget(self.additional_combo_box)
 
-    def add_items(self, items):
-        self.combo_box.add_items(items)
+    def add_items(self, items, item_text=None):
+        self.combo_box.add_items(items, item_text)
         self.items = items
 
     def add_times_for_additional(self, items):
@@ -909,9 +908,11 @@ class PushSettingCardChance(BasePushSettingCard):
         content=None,
         on_confirm: Callable[[int], None] | None = None,
         parent=None,
+        min_value=0,
     ):
         super().__init__(text, icon, title, content, parent)
         self.config_name = config_name
+        self.min_value = min_value
         self.max_value = max_value
         self.on_confirm = on_confirm
         self.line_text = LineEdit()
@@ -928,6 +929,7 @@ class PushSettingCardChance(BasePushSettingCard):
             self.tr(self.title),
             config_name=self.config_name,
             parent=self.window(),
+            min_value=self.min_value,
             max_value=self.max_value,
         )
         if message_box.exec():

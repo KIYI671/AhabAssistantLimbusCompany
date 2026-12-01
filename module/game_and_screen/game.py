@@ -19,20 +19,24 @@ class Game(metaclass=SingletonMeta):
         self.check_in_short_time = 0
 
     def check_game_alive(self):
-        for proc in psutil.process_iter(["name", "cmdline"]):
+        """识别 Proton 启动链，并在 Windows 上清理长期无主窗口的游戏进程。"""
+        if IS_WINDOWS:
+            import win32gui
+
+        attrs = ["name", "cmdline"] if IS_LINUX else ["name"]
+        for proc in psutil.process_iter(attrs):
             try:
-                # 获取进程的可执行文件名（如 "notepad.exe"）
-                proc_name = proc.info["name"] or ""
-                # 精确匹配进程名（区分大小写，取决于系统）
-                if self.process_name in proc_name:
-                    self.log.debug(f"游戏已启动：{self.process_name}，进程ID：{proc.pid}")
-                    return True
-                # Linux/Proton 下首次启动要先初始化 wine 前缀，游戏进程出现前
-                # Steam 启动链已存在（命令行含游戏 exe 路径），视同游戏在启动中，
-                # 避免此期间反复触发 steam 启动命令
-                if IS_LINUX and proc.info["cmdline"]:
-                    if any(self.process_name in (c or "") for c in proc.info["cmdline"]):
+                if self.process_name in (proc.info["name"] or ""):
+                    if not IS_WINDOWS or win32gui.FindWindow("UnityWndClass", cfg.game_title_name):
+                        self.log.debug(f"游戏已启动：{self.process_name}，进程ID：{proc.pid}")
                         return True
+                    if time() - proc.create_time() < 180:
+                        return True
+                    self.log.warning(f"发现无窗口的僵尸游戏进程 {proc.pid}，正在清理")
+                    proc.kill()
+                # Proton 初始化前缀时可能只有 Steam 启动命令，避免重复拉起游戏。
+                if IS_LINUX and any(self.process_name in arg for arg in (proc.info["cmdline"] or []) if arg):
+                    return True
             except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                 # 忽略已终止、无权限或僵尸进程
                 continue
