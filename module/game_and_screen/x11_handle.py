@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 from Xlib import XK, X, display
-from Xlib.error import XError
+from Xlib.error import ConnectionClosedError, XError
 from Xlib.ext import randr, xtest
 from Xlib.protocol import event as xevent
 
@@ -83,6 +83,8 @@ class X11Handle(Handle):
         super().__init__()
         self._hwnd: int = 0
         self._transparent = False
+        self._shm_buffer = None
+        self._shm_unavailable = False
         self._disp: display.Display | None = None
         try:
             self._disp = display.Display()
@@ -304,6 +306,13 @@ class X11Handle(Handle):
                     f"窗口句柄无效或 X 连接异常（{type(e).__name__}），重新获取, 当前句柄为 {self._hwnd}",
                     stacklevel=3,
                 )
+                if self._shm_buffer is not None:
+                    try:
+                        self._shm_buffer.close()
+                    except ConnectionClosedError:
+                        pass  # The server already released the segment.
+                    self._shm_buffer = None
+                self._shm_unavailable = False
                 self._disp = None
                 self.init_handle()
                 if self._hwnd:
@@ -655,6 +664,29 @@ class X11Handle(Handle):
             log.debug("Linux 下不支持窗口透明/鼠标穿透，已跳过")
         self._transparent = transparent
 
+    def _window_pixels(self, win, width, height):
+        # Supported Linux visuals need at most four bytes per pixel, including row padding.
+        capacity = width * height * 4
+        if not self._shm_unavailable:
+            if self._shm_buffer is None or self._shm_buffer.capacity < capacity:
+                from module.game_and_screen.x11_shm import ShmBuffer
+
+                if self._shm_buffer is not None:
+                    self._shm_buffer.close()
+                    self._shm_buffer = None
+                try:
+                    self._shm_buffer = ShmBuffer(self._dpy, capacity)
+                except Exception as e:
+                    self._shm_unavailable = True
+                    log.debug(f"MIT-SHM 不可用，窗口截图回退到 GetImage: {e}")
+            if self._shm_buffer is not None:
+                try:
+                    return self._shm_buffer.read(win, width, height)
+                except (XError, ValueError) as e:
+                    # A drawable can disappear or resize between geometry and capture.
+                    log.debug(f"MIT-SHM 读取窗口失败，尝试 GetImage: {e}")
+        return win.get_image(0, 0, width, height, X.ZPixmap, 0xFFFFFFFF).data
+
     @_serialized
     def capture_window_image(self):
         """直接从 X 服务器读取窗口内容（对被遮挡的窗口通常也有效）。
@@ -669,12 +701,13 @@ class X11Handle(Handle):
 
             win = self._window_obj()
             geo = win.get_geometry()
-            img = win.get_image(0, 0, geo.width, geo.height, X.ZPixmap, 0xFFFFFFFF)
             if geo.depth not in (24, 32, 16):
                 log.debug(f"不支持的窗口颜色深度: {geo.depth}")
                 return None
             mode = "BGRX" if geo.depth in (24, 32) else "BGR;16"
-            full = Image.frombytes("RGB", (geo.width, geo.height), img.data, "raw", mode)
+            pixels = self._window_pixels(win, geo.width, geo.height)
+            stride = len(pixels) // geo.height
+            full = Image.frombytes("RGB", (geo.width, geo.height), pixels, "raw", mode, stride)
             # 跳过 Wine 自绘标题栏，保证截图与 1080p 模板对齐
             offset = self._resolve_content_offset(geo.width, geo.height, full)
             return full.crop((0, offset, geo.width, geo.height))
