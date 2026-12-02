@@ -6,7 +6,7 @@ from PySide6.QtGui import QPainter, QPainterPath, QPen
 from qfluentwidgets import SegmentedWidget, setCustomStyleSheet, themeColor
 
 from app.common.theme import theme_palette
-from app.common.ui_config import get_segmented_widget_qss
+from app.common.ui_config import SEGMENTED_WIDGET_QSS
 
 if TYPE_CHECKING:
     from PySide6.QtGui import QPaintEvent
@@ -21,9 +21,7 @@ class CustomSegmentedWidget(SegmentedWidget):
 
     def _apply_style(self):
         """应用自定义 QSS 样式。"""
-        color = themeColor().name()
-        light_qss, dark_qss = get_segmented_widget_qss(color)
-        setCustomStyleSheet(self, light_qss, dark_qss)
+        setCustomStyleSheet(self, SEGMENTED_WIDGET_QSS, SEGMENTED_WIDGET_QSS)
 
     def paintEvent(self, e: "QPaintEvent"):
         """自定义绘制：外框 + 分割线 + 选中高亮滑块。"""
