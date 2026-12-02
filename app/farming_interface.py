@@ -3,7 +3,7 @@ from typing import Callable
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt
 from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import QApplication, QDialog, QTextEdit
+from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QTextEdit, QVBoxLayout, QWidget
 from qfluentwidgets import (
     BodyLabel,
     CheckBox,
@@ -12,6 +12,7 @@ from qfluentwidgets import (
     PopUpAniStackedWidget,
     PrimaryPushButton,
     PushButton,
+    SpinBox,
     TextEdit,
     ToolTipFilter,
     ToolTipPosition,
@@ -20,9 +21,9 @@ from qfluentwidgets import (
     setCustomStyleSheet,
 )
 
-from app import mediator
-from app.base_combination import *
-from app.base_tools import *
+from app import mediator, page_name_and_index, task_check_box, toggle_button_group
+from app.base_combination import CheckBoxWithButton
+from app.base_tools import BaseLabel, BaseSettingLayout, NormalTextButton, ToSettingButton
 from app.common.ui_config import get_log_text_edit_qss, set_border_style
 from app.language_manager import LanguageManager
 from app.page_card import (
