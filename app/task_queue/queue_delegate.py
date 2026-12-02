@@ -88,17 +88,7 @@ class TaskItemDelegate(ListItemDelegate):
     def sizeHint(self, option, index):
         return QSize(option.rect.width(), self.ROW_HEIGHT)
 
-    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex):
-        rect = self.content_rect(option.rect)
-        opt = QStyleOptionViewItem(option)
-        opt.rect = rect
-        row = index.row()
-        selected = self._is_selected(option)
-        running = bool(index.data(self._running_role))
-        is_dark = isDarkTheme()
-
-        painter.save()
-        painter.setRenderHint(QPainter.Antialiasing)
+    def _paint_background(self, painter: QPainter, rect: QRect, row: int, selected: bool, running: bool, is_dark: bool) -> None:
         painter.setPen(Qt.NoPen)
         if running:
             accent = QColor(themeColor())
@@ -110,40 +100,42 @@ class TaskItemDelegate(ListItemDelegate):
             painter.setBrush(QColor(c, c, c, alpha))
         painter.drawRoundedRect(rect, 4, 4)
 
-        x = rect.x() + 10
-        if index.data(Qt.ItemDataRole.CheckStateRole) is not None:
-            opt.rect = QRect(rect.x() - 15 + self.CHECK_X, rect.y(), rect.width(), rect.height())
-            self._drawCheckBox(painter, opt, index)
-            x = rect.x() + self.CHECK_X + self.CHECK_SIZE + 10
-
-        gear = self.gear_rect(rect)
+    def _paint_gear(self, painter: QPainter, gear: QRect, selected: bool, is_dark: bool) -> None:
         icon_rect = gear.adjusted(3, 3, -3, -3)
         if selected:
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(themeColor()))
             painter.drawRoundedRect(gear, 5, 5)
             FIF.SETTING.icon(color=QColor(255, 255, 255)).paint(painter, icon_rect)
-        else:
-            gear_gray = QColor(160, 160, 160) if is_dark else QColor(120, 120, 120)
-            FIF.SETTING.icon(color=gear_gray).paint(painter, icon_rect)
+            return
+        gear_gray = QColor(160, 160, 160) if is_dark else QColor(120, 120, 120)
+        FIF.SETTING.icon(color=gear_gray).paint(painter, icon_rect)
 
-        text_right = gear.left() - 8
-        if self.shows_actions(index, selected):
-            rects = self.action_rects(rect)
-            icons = {"copy": FIF.COPY, "rename": FIF.EDIT, "delete": FIF.DELETE}
-            gray = QColor(160, 160, 160) if is_dark else QColor(120, 120, 120)
-            for name, icon in icons.items():
-                action_rect = rects[name]
-                hovered = self.hover_action == (row, name)
-                if hovered:
-                    c = 255 if is_dark else 0
-                    painter.setPen(Qt.NoPen)
-                    painter.setBrush(QColor(c, c, c, 24 if is_dark else 18))
-                    painter.drawRoundedRect(action_rect.adjusted(-4, -4, 4, 4), 4, 4)
-                color = QColor(themeColor()) if hovered else gray
-                icon.icon(color=color).paint(painter, action_rect)
-            text_right = rects["copy"].left() - 8
+    def _paint_actions(self, painter: QPainter, rect: QRect, row: int, is_dark: bool) -> int:
+        rects = self.action_rects(rect)
+        icons = {"copy": FIF.COPY, "rename": FIF.EDIT, "delete": FIF.DELETE}
+        gray = QColor(160, 160, 160) if is_dark else QColor(120, 120, 120)
+        for name, icon in icons.items():
+            action_rect = rects[name]
+            hovered = self.hover_action == (row, name)
+            if hovered:
+                c = 255 if is_dark else 0
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(c, c, c, 24 if is_dark else 18))
+                painter.drawRoundedRect(action_rect.adjusted(-4, -4, 4, 4), 4, 4)
+            icon.icon(color=QColor(themeColor()) if hovered else gray).paint(painter, action_rect)
+        return rects["copy"].left() - 8
 
+    def _paint_title(
+        self,
+        painter: QPainter,
+        rect: QRect,
+        x: int,
+        text_right: int,
+        index: QModelIndex,
+        running: bool,
+        is_dark: bool,
+    ) -> None:
         text_color = QColor(255, 255, 255) if is_dark else QColor(0, 0, 0)
         if index.data(Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Unchecked:
             text_color.setAlpha(140)
@@ -152,6 +144,30 @@ class TaskItemDelegate(ListItemDelegate):
         text_w = max(0, text_right - x)
         title = painter.fontMetrics().elidedText(index.data(Qt.ItemDataRole.DisplayRole) or "", Qt.ElideRight, text_w)
         painter.drawText(QRect(x, rect.y(), text_w, rect.height()), Qt.AlignVCenter, title)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex):
+        rect = self.content_rect(option.rect)
+        opt = QStyleOptionViewItem(option)
+        opt.rect = rect
+        row = index.row()
+        selected = self._is_selected(option)
+        running = bool(index.data(self._running_role))
+        is_dark = isDarkTheme()
+
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        self._paint_background(painter, rect, row, selected, running, is_dark)
+
+        x = rect.x() + 10
+        if index.data(Qt.ItemDataRole.CheckStateRole) is not None:
+            opt.rect = QRect(rect.x() - 15 + self.CHECK_X, rect.y(), rect.width(), rect.height())
+            self._drawCheckBox(painter, opt, index)
+            x = rect.x() + self.CHECK_X + self.CHECK_SIZE + 10
+
+        gear = self.gear_rect(rect)
+        self._paint_gear(painter, gear, selected, is_dark)
+        text_right = self._paint_actions(painter, rect, row, is_dark) if self.shows_actions(index, selected) else gear.left() - 8
+        self._paint_title(painter, rect, x, text_right, index, running, is_dark)
         painter.restore()
 
     def editorEvent(self, event, model, option, index):
