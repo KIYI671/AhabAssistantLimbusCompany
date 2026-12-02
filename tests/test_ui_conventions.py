@@ -135,6 +135,11 @@ UI_SIZE_ALLOWLIST: dict[str, tuple[tuple[str, str], ...]] = {
         ("self.cost_label.setGeometry(max(0, self.width() - width - 4), 2, width, 14)", "历史遗留，待重构"),
         ("self.main_layout.setContentsMargins(10, 0, 0, 0)", "历史遗留，待重构"),
     ),
+    "app/task_queue/queue_row.py": (
+        ("layout.addSpacing(text_left - indicator.right() - 1)", "按当前样式算出勾选框与文字的间距"),
+        ("layout.addSpacing(text_left - indicator.right() - 1)", "窗口设置行的图标与文字间距，和任务行一致"),
+        ("self.check_box.setFixedWidth(indicator.right() + 1)", "不带文字的勾选框只占方框宽度，标题另用可省略的标签"),
+    ),
     "app/team_setting_card.py": (
         ("self.combobox_layout.setMaximumHeight(75)", "历史遗留，待重构"),
         ("self.combobox_layout.BoxLayout.setSpacing(40)", "历史遗留，待重构"),
