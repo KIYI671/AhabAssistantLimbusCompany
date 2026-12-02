@@ -7,10 +7,13 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QGridLayout,
+    QHBoxLayout,
     QSizePolicy,
     QStackedWidget,
     QStyle,
     QStyleOptionButton,
+    QVBoxLayout,
+    QWidget,
 )
 from qfluentwidgets import (
     BodyLabel,
@@ -25,21 +28,29 @@ from qfluentwidgets import (
     PrimaryPushButton,
     PushButton,
     SimpleCardWidget,
+    SpinBox,
     ToolTipFilter,
     ToolTipPosition,
     TransparentToolButton,
     setCustomStyleSheet,
 )
 
-from app import mediator
-from app.base_combination import *
-from app.base_tools import *
+from app import mediator, page_name_and_index, task_check_box, toggle_button_group
+from app.base_combination import TASK_ROW_HEIGHT, TASK_ROW_MARGINS, CheckBoxWithButton, fit_task_row_button
+from app.base_tools import (
+    BaseLabel,
+    BaseSettingLayout,
+    ChangePageButton,
+    HoverRow,
+    NormalTextButton,
+    ToSettingButton,
+)
 from app.common.log_dispatcher import ui_log_dispatcher
 from app.common.theme import Spacing, render_qss_pair
 from app.language_manager import LanguageManager
 from app.page_card import (
-    PageDailyTask,
     PageCard,
+    PageDailyTask,
     PageGetPrize,
     PageLunacyToEnkephalin,
     PageMirror,
