@@ -13,7 +13,7 @@ from module.after_completion_types import (
     POWER_ACTION_NONE,
     POWER_ACTION_SHUTDOWN,
     POWER_ACTION_SLEEP,
-    autodaily_exit_to_after_completion_config,
+    autodaily_exit_to_after_completion_config as autodaily_exit_to_after_completion_config,
     normalize_after_actions,
     normalize_after_completion_config,
     normalize_power_action,

@@ -17,7 +17,7 @@ class Mediator(QObject):
     download_complete = Signal(str)
     warning = Signal(str)
     hdr_warning = Signal(object)
-    finished_signal = Signal()
+    finished_signal = Signal(object)
     script_finished = Signal()
     kill_signal = Signal()
     pause_resume = Signal()

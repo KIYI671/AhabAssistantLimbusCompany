@@ -13,6 +13,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import (
     Action,
+    CaptionLabel,
     InfoBar,
     InfoBarPosition,
     MessageBox,
@@ -48,6 +49,7 @@ from app.base_combination import (
 )
 from app.base_tools import BaseCheckBox, BaseComboBox
 from app.common.ui_config import get_theme_aware_text_browser_qss
+from app.common.value_store import ValueStore
 from app.language_manager import LanguageManager
 from app.widget.custom_segmented_widget import CustomSegmentedWidget
 from module.config import TeamSetting, cfg, theme_list
@@ -57,6 +59,20 @@ from module.logger import log
 from utils.repo_info import REPO_URL
 
 from .markdown_it_imgdiv import imgdiv_plugin, render_div_close, render_div_open
+
+GLOBAL_HINT = QT_TRANSLATE_NOOP("TaskPage", "以下设置对所有任务生效")
+
+
+class GlobalHint(CaptionLabel):
+    def __init__(self, text: str = GLOBAL_HINT, parent=None):
+        super().__init__(parent)
+        self.source_text = text
+        self.setContentsMargins(4, 12, 0, 2)
+        self.setTextColor("#7a7a7a", "#a0a0a0")
+        self.retranslateUi()
+
+    def retranslateUi(self):
+        self.setText(QCoreApplication.translate("TaskPage", self.source_text))
 
 
 class PageCard(QFrame):
@@ -189,104 +205,156 @@ class PageSetWindows(PageCard):
 
 
 class PageDailyTask(PageCard):
-    def __init__(self, parent=None):
+    def __init__(self, store: ValueStore = cfg, parent=None):
         super().__init__(parent=parent)
+        self.store = store
+        self._dependencies: list[tuple[BaseCheckBox, list[QWidget]]] = []
 
         self.__init_card()
         self.__init_layout()
+        self._connect_store()
         self.setObjectName("page_daily_task")
 
     def __init_card(self):
         self.EXP_count = LabelWithSpinBox(
             QT_TRANSLATE_NOOP("LabelWithSpinBox", "经验本次数"),
-            "set_EXP_count",
+            "exp_count",
             min_value=0,
             min_step=1,
+            store=self.store,
         )
         self.thread_count = LabelWithSpinBox(
             QT_TRANSLATE_NOOP("LabelWithSpinBox", "纽本次数"),
-            "set_thread_count",
+            "thread_count",
             min_value=0,
             min_step=1,
+            store=self.store,
         )
         self.team_select = LabelWithComboBox(
-            QT_TRANSLATE_NOOP("LabelWithComboBox", "使用编队"), "daily_teams", all_teams
+            QT_TRANSLATE_NOOP("LabelWithComboBox", "使用编队"), "team", all_teams, store=self.store
         )
 
         self.coutinuous_combat = CheckBoxWithComboBox(
-            "use_continuous_combat",
+            "continuous_combat",
             QT_TRANSLATE_NOOP("CheckBoxWithComboBox", "使用连续作战"),
             None,
-            "use_continuous_combat_select",
+            "continuous_combat_max",
             tips=QT_TRANSLATE_NOOP("BaseCheckBox", "勾选后将使用连续作战模式，设置的值为最大连续作战场次"),
+            store=self.store,
         )
         self.coutinuous_combat.box.setFixedWidth(200)
         self.coutinuous_combat.combo_box.setFixedWidth(100)
         self.coutinuous_combat.add_items(coutinuous_times, BaseComboBox.times_text)
 
         self.targeted_teaming_EXP = BaseCheckBox(
-            "targeted_teaming_EXP",
+            "exp_targeted",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "经验本针对性配队"),
             center=False,
+            store=self.store,
         )
         self.EXP_day_1_2 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "周一、周二（斩击）"),
-            "EXP_day_1_2",
+            "exp_team_1_2",
             all_teams,
+            store=self.store,
         )
         self.EXP_day_3_4 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "周三、周四（突刺）"),
-            "EXP_day_3_4",
+            "exp_team_3_4",
             all_teams,
+            store=self.store,
         )
         self.EXP_day_5_6 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "周五、周六（打击）"),
-            "EXP_day_5_6",
+            "exp_team_5_6",
             all_teams,
+            store=self.store,
         )
-        self.EXP_day_7 = LabelWithComboBox(QT_TRANSLATE_NOOP("LabelWithComboBox", "周日"), "EXP_day_7", all_teams)
+        self.EXP_day_7 = LabelWithComboBox(
+            QT_TRANSLATE_NOOP("LabelWithComboBox", "周日"), "exp_team_7", all_teams, store=self.store
+        )
         self.targeted_teaming_thread = BaseCheckBox(
-            "targeted_teaming_thread",
+            "thread_targeted",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "纽本针对性配队"),
             center=False,
+            store=self.store,
         )
         self.thread_day_1 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周一（色欲）"),
-            "thread_day_1",
+            "thread_team_1",
             all_teams,
+            store=self.store,
         )
         self.thread_day_2 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周二（怠惰）"),
-            "thread_day_2",
+            "thread_team_2",
             all_teams,
+            store=self.store,
         )
         self.thread_day_3 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周三（暴食）"),
-            "thread_day_3",
+            "thread_team_3",
             all_teams,
+            store=self.store,
         )
         self.thread_day_4 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周四（忧郁）"),
-            "thread_day_4",
+            "thread_team_4",
             all_teams,
+            store=self.store,
         )
         self.thread_day_5 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周五（傲慢）"),
-            "thread_day_5",
+            "thread_team_5",
             all_teams,
+            store=self.store,
         )
         self.thread_day_6 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周六（嫉妒）"),
-            "thread_day_6",
+            "thread_team_6",
             all_teams,
+            store=self.store,
         )
         self.thread_day_7 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周日（暴怒）"),
-            "thread_day_7",
+            "thread_team_7",
             all_teams,
+            store=self.store,
         )
+
+        self._dependencies = [
+            (self.targeted_teaming_EXP, [self.EXP_day_1_2, self.EXP_day_3_4, self.EXP_day_5_6, self.EXP_day_7]),
+            (
+                self.targeted_teaming_thread,
+                [
+                    self.thread_day_1,
+                    self.thread_day_2,
+                    self.thread_day_3,
+                    self.thread_day_4,
+                    self.thread_day_5,
+                    self.thread_day_6,
+                    self.thread_day_7,
+                ],
+            ),
+        ]
+        for controller, _ in self._dependencies:
+            controller.check_box.toggled.connect(self.refresh_dependencies)
+
+    def _connect_store(self):
+        for sig_name in ("rebound", "changed", "readOnlyChanged"):
+            sig = getattr(self.store, sig_name, None)
+            if sig is not None:
+                sig.connect(self.refresh_dependencies)
+        self.refresh_dependencies()
+
+    def refresh_dependencies(self, *_args):
+        read_only = bool(getattr(self.store, "is_read_only", False))
+        for controller, dependents in self._dependencies:
+            enabled = controller.check_box.isChecked() and not read_only
+            for widget in dependents:
+                widget.setEnabled(enabled)
 
     def __init_layout(self):
         self.vbox_general.addWidget(self.EXP_count)
@@ -330,8 +398,9 @@ class PageDailyTask(PageCard):
 
 
 class PageGetPrize(PageCard):
-    def __init__(self, parent=None):
+    def __init__(self, store: ValueStore = cfg, parent=None):
         super().__init__(parent=parent)
+        self.store = store
 
         self.__init_card()
         self.__init_layout()
@@ -339,19 +408,22 @@ class PageGetPrize(PageCard):
 
     def __init_card(self):
         self.claim_mission_rewards = BaseCheckBox(
-            "claim_mission_rewards", None, QT_TRANSLATE_NOOP("BaseCheckBox", "日常/周常"), center=False
+            "missions", None, QT_TRANSLATE_NOOP("BaseCheckBox", "日常/周常"), center=False, store=self.store
         )
         self.claim_battle_pass_rewards = BaseCheckBox(
-            "claim_battle_pass_rewards", None, QT_TRANSLATE_NOOP("BaseCheckBox", "通行证奖励"), center=False
+            "battle_pass", None, QT_TRANSLATE_NOOP("BaseCheckBox", "通行证奖励"), center=False, store=self.store
         )
         self.claim_mail_rewards = BaseCheckBox(
-            "claim_mail_rewards", None, QT_TRANSLATE_NOOP("BaseCheckBox", "邮件"), center=False
+            "mail", None, QT_TRANSLATE_NOOP("BaseCheckBox", "邮件"), center=False, store=self.store
         )
 
     def __init_layout(self):
         self.vbox_general.addWidget(self.claim_mission_rewards)
         self.vbox_general.addWidget(self.claim_battle_pass_rewards)
         self.vbox_general.addWidget(self.claim_mail_rewards)
+
+    def refresh_dependencies(self, *_args):
+        pass
 
     def retranslateUi(self):
         self.claim_mission_rewards.retranslateUi()
@@ -361,8 +433,9 @@ class PageGetPrize(PageCard):
 
 
 class PageLunacyToEnkephalin(PageCard):
-    def __init__(self, parent=None):
+    def __init__(self, store: ValueStore = cfg, parent=None):
         super().__init__(parent=parent)
+        self.store = store
 
         self.__init_card()
         self.__init_layout()
@@ -371,17 +444,20 @@ class PageLunacyToEnkephalin(PageCard):
     def __init_card(self):
         self.set_lunacy_to_enkephalin = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "狂气换体"),
-            "set_lunacy_to_enkephalin",
+            "lunacy_times",
             set_lunacy_to_enkephalin_options,
+            store=self.store,
         )
 
         self.Dr_Grandet_mode = BaseCheckBox(
-            "Dr_Grandet_mode",
+            "dr_grandet",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "葛朗台模式"),
             center=False,
+            store=self.store,
         )
 
+        self.global_hint = GlobalHint()
         self.skip_enkephalin = BaseCheckBox(
             "skip_enkephalin",
             None,
@@ -394,22 +470,30 @@ class PageLunacyToEnkephalin(PageCard):
         self.vbox_general.addWidget(self.set_lunacy_to_enkephalin)
 
         self.vbox_advanced.addWidget(self.Dr_Grandet_mode)
+        self.vbox_advanced.addWidget(self.global_hint)
         self.vbox_advanced.addWidget(self.skip_enkephalin)
+
+    def refresh_dependencies(self, *_args):
+        pass
 
     def retranslateUi(self):
         self.set_lunacy_to_enkephalin.retranslateUi()
         self.Dr_Grandet_mode.retranslateUi()
+        self.global_hint.retranslateUi()
         self.skip_enkephalin.retranslateUi()
         super().retranslateUi()
 
 
 class PageMirror(PageCard):
-    def __init__(self, parent=None):
+    def __init__(self, store: ValueStore = cfg, parent=None):
         super().__init__(parent=parent)
+        self.store = store
+        self._bar_hard = False
 
         self.setObjectName("page_mirror")
         self.__init_card()
         self.__init_layout()
+        self._connect_store()
 
         self.get_setting()
         self.refresh()
@@ -427,7 +511,9 @@ class PageMirror(PageCard):
             "team1_setting",
         )
 
-        self.mirror_count = MirrorSpinBox(QT_TRANSLATE_NOOP("MirrorSpinBox", "坐牢次数"), "set_mirror_count")
+        self.mirror_count = MirrorSpinBox(
+            QT_TRANSLATE_NOOP("MirrorSpinBox", "坐牢次数"), "count", store=self.store
+        )
 
         self.add_team = QHBoxLayout()
         self.add_team_button = TransparentToolButton(FIF.ADD, None)
@@ -441,9 +527,10 @@ class PageMirror(PageCard):
             center=False,
             tips=QT_TRANSLATE_NOOP(
                 "BaseCheckBox",
-                "仅本次运行期间有效，重启AALC后失效\n右键可设置为永久生效\n注: 自动困牢会关闭本功能",
+                "仅本次运行期间有效，重启AALC后失效\n右键可设置为永久生效\n开启自动困牢时，有剩余困牢次数就会打困牢",
             ),
             temporary=True,
+            store=self.store,
         )
         self.no_weekly_bonuses = BaseCheckBox(
             "no_weekly_bonuses",
@@ -455,18 +542,21 @@ class PageMirror(PageCard):
                 "仅本次运行期间有效，重启AALC后失效\n右键可设置为永久生效",
             ),
             temporary=True,
+            store=self.store,
         )
         self.floor_3_exit = BaseCheckBox(
             "floor_3_exit",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "只打三层"),
             center=False,
+            store=self.store,
         )
         self.infinite_dungeons = BaseCheckBox(
-            "infinite_dungeons",
+            "infinite",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "无限坐牢"),
             center=False,
+            store=self.store,
         )
         self.save_rewards = BaseCheckBox(
             "save_rewards",
@@ -474,43 +564,77 @@ class PageMirror(PageCard):
             QT_TRANSLATE_NOOP("BaseCheckBox", "保存困牢奖励"),
             tips=QT_TRANSLATE_NOOP("BaseCheckBox", "仅在进行困难镜牢时生效，普通难度不生效"),
             center=False,
+            store=self.store,
         )
         self.hard_mirror_single_bonuses = BaseCheckBox(
-            "hard_mirror_single_bonuses",
+            "hard_single_bonuses",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "困牢单次加成"),
             center=False,
+            store=self.store,
         )
         self.select_event_pack = BaseCheckBox(
             "select_event_pack",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "第五层选择（最左边）活动卡包"),
             center=False,
+            store=self.store,
         )
         self.skip_event_pack = BaseCheckBox(
             "skip_event_pack",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "第五层跳过（最左边）活动卡包"),
             center=False,
+            store=self.store,
         )
         self.re_claim_rewards = BaseCheckBox(
             "re_claim_rewards",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "再次领取奖励"),
             center=False,
+            store=self.store,
         )
+        self.re_claim_missions = BaseCheckBox(
+            "re_claim.missions",
+            None,
+            QT_TRANSLATE_NOOP("BaseCheckBox", "日常/周常"),
+            center=False,
+            store=self.store,
+        )
+        self.re_claim_battle_pass = BaseCheckBox(
+            "re_claim.battle_pass",
+            None,
+            QT_TRANSLATE_NOOP("BaseCheckBox", "通行证奖励"),
+            center=False,
+            store=self.store,
+        )
+        self.re_claim_mail = BaseCheckBox(
+            "re_claim.mail",
+            None,
+            QT_TRANSLATE_NOOP("BaseCheckBox", "邮件"),
+            center=False,
+            store=self.store,
+        )
+        self._re_claim_parts = [self.re_claim_missions, self.re_claim_battle_pass, self.re_claim_mail]
+        for part in self._re_claim_parts:
+            part.hBoxLayout.setContentsMargins(28, 0, 0, 0)
+        self.re_claim_rewards.check_box.toggled.connect(self.refresh_dependencies)
+
         self.not_skip_whitegossypium = BaseCheckBox(
             "not_skip_whitegossypium",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "不跳过白棉花"),
             center=False,
+            store=self.store,
         )
         self.fight_to_last_man = BaseCheckBox(
             "fight_to_last_man",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "战斗直到全灭"),
             center=False,
+            store=self.store,
         )
+        self.global_hint = GlobalHint()
         self.mirror_keyboard_navigation = BaseCheckBox(
             "mirror_keyboard_navigation",
             None,
@@ -529,10 +653,27 @@ class PageMirror(PageCard):
         )
         self._on_keyboard_navigation_toggled(cfg.mirror_keyboard_navigation)
 
+    def _connect_store(self):
+        for sig_name in ("rebound", "changed", "readOnlyChanged"):
+            sig = getattr(self.store, sig_name, None)
+            if sig is not None:
+                sig.connect(self.refresh_dependencies)
+        self.refresh_dependencies()
+
+    def refresh_dependencies(self, *_args):
+        read_only = bool(getattr(self.store, "is_read_only", False))
+        re_claim_enabled = self.re_claim_rewards.check_box.isChecked() and not read_only
+        for part in self._re_claim_parts:
+            part.setEnabled(re_claim_enabled)
+        self.mirror_keyboard_simple_pathfinding.set_box_enabled(
+            self.mirror_keyboard_navigation.check_box.isChecked() and not read_only
+        )
+
     def _on_keyboard_navigation_toggled(self, checked: bool):
         if not checked and cfg.mirror_keyboard_simple_pathfinding:
             self.mirror_keyboard_simple_pathfinding.set_check_false()
-        self.mirror_keyboard_simple_pathfinding.set_box_enabled(checked)
+        read_only = bool(getattr(self.store, "is_read_only", False))
+        self.mirror_keyboard_simple_pathfinding.set_box_enabled(checked and not read_only)
 
     def __init_layout(self):
         self.vbox_general.addWidget(self.team)
@@ -548,16 +689,20 @@ class PageMirror(PageCard):
         self.vbox_advanced.addWidget(self.hard_mirror_single_bonuses)
         self.vbox_advanced.addWidget(self.select_event_pack)
         self.vbox_advanced.addWidget(self.skip_event_pack)
-        self.vbox_advanced.addWidget(self.re_claim_rewards)
         self.vbox_advanced.addWidget(self.not_skip_whitegossypium)
         self.vbox_advanced.addWidget(self.fight_to_last_man)
+        self.vbox_advanced.addWidget(self.re_claim_rewards)
+        for part in self._re_claim_parts:
+            self.vbox_advanced.addWidget(part)
+        self.vbox_advanced.addWidget(self.global_hint)
         self.vbox_advanced.addWidget(self.mirror_keyboard_navigation)
         self.vbox_advanced.addWidget(self.mirror_keyboard_simple_pathfinding)
 
         self.card_layout.insertWidget(self.card_layout.count() - 1, self.mirror_count)
 
-    def _create_mirror_bar(self, current: int, total: int) -> TextProgressBar:
+    def _create_mirror_bar(self, current: int, total: int, hard: bool = False) -> TextProgressBar:
         """创建进度条"""
+        self._bar_hard = hard
         bar = TextProgressBar(self)
         self.bar_layout = QVBoxLayout()
         self.bar_layout.addWidget(bar)
@@ -571,7 +716,7 @@ class PageMirror(PageCard):
         self.card_layout.insertLayout(1, self.bar_layout)
 
         QT_TRANSLATE_NOOP("PageCard", "镜 牢 进 度 ")
-        if cfg.hard_mirror:
+        if hard:
             text = self.tr("镜 牢 进 度 ( 困 难 ) ")
         else:
             text = self.tr("镜 牢 进 度 ( 普 通 ) ")
@@ -587,10 +732,11 @@ class PageMirror(PageCard):
 
         return bar
 
-    def update_mirror_bar(self, current: int, total: int):
+    def update_mirror_bar(self, current: int, total: int, hard: bool = False):
         """更新进度条 若不存在则新建"""
+        self._bar_hard = hard
         if self.bar is not None:
-            if cfg.hard_mirror:
+            if hard:
                 text = self.tr("镜 牢 进 度 ( 困 难 ) ")
             else:
                 text = self.tr("镜 牢 进 度 ( 普 通 ) ")
@@ -611,13 +757,13 @@ class PageMirror(PageCard):
                 self.bar.setUseAni(True)
                 self.bar.setFormat(f"{text}: %v / %m")
         else:
-            self.bar = self._create_mirror_bar(current, total)
+            self.bar = self._create_mirror_bar(current, total, hard)
 
     def destroy_mirror_bar(self):
         """销毁进度条"""
         if self.bar is not None:
             log.info(
-                f"已完成{'困难镜牢' if cfg.hard_mirror else '普通镜牢'}进度 {self.bar.value() if self.bar.maximum() < 9000 else self.bar.specialValue} / {self.bar.maximum()}"
+                f"已完成{'困难镜牢' if self._bar_hard else '普通镜牢'}进度 {self.bar.value() if self.bar.maximum() < 9000 else self.bar.specialValue} / {self.bar.maximum()}"
             )
             self.bar.deleteLater()
             self.bar = None
@@ -826,8 +972,11 @@ class PageMirror(PageCard):
         self.select_event_pack.retranslateUi()
         self.skip_event_pack.retranslateUi()
         self.re_claim_rewards.retranslateUi()
+        for part in self._re_claim_parts:
+            part.retranslateUi()
         self.not_skip_whitegossypium.retranslateUi()
         self.fight_to_last_man.retranslateUi()
+        self.global_hint.retranslateUi()
         self.mirror_keyboard_navigation.retranslateUi()
         self.mirror_keyboard_simple_pathfinding.retranslateUi()
         self.add_team_button.setToolTip(self.tr("添加队伍"))
