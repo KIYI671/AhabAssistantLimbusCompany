@@ -1,5 +1,6 @@
-
 from pydantic import BaseModel, ConfigDict, field_validator
+
+from module.config.task_queue import TaskItem
 
 
 class TeamSetting(BaseModel):
@@ -555,6 +556,12 @@ class ConfigModel(BaseModel):
 
     teams: dict[str, TeamSetting]
     """队伍设置"""
+
+    task_queue: list[TaskItem]
+    """主界面的任务列表（按顺序执行）"""
+
+    last_selected_task: str
+    """主界面上次选中的项：任务 id，或 "set_windows" """
 
     @field_validator("use_continuous_combat_select")
     @classmethod

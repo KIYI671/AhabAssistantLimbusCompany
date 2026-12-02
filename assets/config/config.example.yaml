@@ -1,4 +1,4 @@
-config_version: 1794153600 # 配置文件版本号 (时间戳)
+config_version: 1795580925 # 配置文件版本号 (时间戳)
 
 # 游戏设置
 game_title_name: LimbusCompany # 游戏窗口标题。
@@ -144,6 +144,14 @@ teams_be_select: [False] # 被选中的队伍
 teams_order: [0] # 队伍的顺序
 mirror_keyboard_navigation: False # 使用键盘进行镜牢寻路
 mirror_keyboard_simple_pathfinding: False # 简单键盘寻路（始终按↑，避免鼠标拖动）
+
+# 主界面任务列表：按顺序执行，每项有自己的开关和参数，同类任务可以有多项
+task_queue:
+  - {id: daily, type: daily, enabled: False}
+  - {id: reward, type: reward, enabled: False}
+  - {id: enkephalin, type: enkephalin, enabled: False}
+  - {id: mirror, type: mirror, enabled: False}
+last_selected_task: set_windows # 主界面上次选中的项
 
 # 队伍设置
 teams_active_queue: [] # 镜牢启用队伍的执行队列（单一事实源）
