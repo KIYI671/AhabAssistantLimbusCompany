@@ -59,17 +59,17 @@ def test_mirror_run_shows_its_progress_under_the_team_list(qapp, farming) -> Non
     center.setting_page.setCurrentWidget(center.mirror)
     page = center.mirror
 
-    mediator.mirror_signal.emit(1, 3)
+    mediator.mirror_signal.emit(1, 3, False)
     QTest.qWait(50)
     assert page.bar.isVisible()
     assert (page.bar.value(), page.bar.maximum()) == (1, 3)
     assert page.bar.mapTo(page, QPoint(0, 0)).x() == page.list_frame.mapTo(page, QPoint(0, 0)).x()
     assert page.bar.width() == page.list_frame.width()
 
-    mediator.mirror_signal.emit(5, 9999)
+    mediator.mirror_signal.emit(5, 9999, False)
     assert page.bar.text().endswith("：5 / ∞")
 
-    mediator.mirror_signal.emit(0, 0)
+    mediator.mirror_signal.emit(0, 0, False)
     assert not page.bar.isVisible()
 
 
