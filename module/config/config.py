@@ -18,7 +18,7 @@ from module.after_completion_types import (
 from module.logger import log
 from utils.singletonmeta import SingletonMeta
 
-from .config_typing import ConfigModel, TeamSetting
+from .config_typing import ConfigModel
 
 
 class Config(metaclass=SingletonMeta):
@@ -154,22 +154,6 @@ class Config(metaclass=SingletonMeta):
                 settings.update(history)
                 settings["remark_name"] = remark_name
                 teams[f"{i}"] = settings
-            loaded_config["teams"] = teams
-        if saved_version < 1778889600:
-            teams = loaded_config.get("teams", {}) or {}
-            for team_key, settings in teams.items():
-                if settings.get("choose_opening_bonus", False):
-                    opening_bonus: list[int] = settings.get("opening_bonus")
-                    opening_bonus_level: list[int] = settings.get("opening_bonus_level")
-                    if opening_bonus_level is None:
-                        opening_bonus_level = [0] * len(opening_bonus)
-                    settings["opening_bonus"] = [
-                        bonus * (level + 1) for bonus, level in zip(opening_bonus, opening_bonus_level)
-                    ]
-                else:
-                    settings["opening_bonus"] = TeamSetting().opening_bonus.copy()
-
-                teams[team_key] = settings
             loaded_config["teams"] = teams
         if saved_version < 1779444115:
             current_config_path = Path("config.yaml")

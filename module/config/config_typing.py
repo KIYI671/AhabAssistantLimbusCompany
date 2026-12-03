@@ -1,6 +1,13 @@
-from typing import List, Optional
+from typing import Annotated, Any, List, Optional
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from module.game_data.starlight import STARLIGHT_BONUSES, StarlightLevel
+
+OpeningBonus = Annotated[
+    list[Annotated[int, Field(ge=StarlightLevel.NONE, le=StarlightLevel.PLUS_PLUS)]],
+    Field(min_length=len(STARLIGHT_BONUSES), max_length=len(STARLIGHT_BONUSES)),
+]
 
 
 class TeamSetting(BaseModel):
@@ -120,8 +127,8 @@ class TeamSetting(BaseModel):
     reward_cards_select: int = 0
     """自定义奖励卡优先度"""
 
-    opening_bonus: List[int] = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
-    """开局星光加成：0 未选中，1 基础，2 +，3 ++"""
+    opening_bonus: OpeningBonus = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+    """开局星光加成：0 未选中，1 基础，2 +，3 ++；下标顺序同 STARLIGHT_BONUSES"""
 
     after_level_IV: bool = False
     """自定义合成四级后的操作"""
@@ -203,6 +210,26 @@ class TeamSetting(BaseModel):
 
     mirror_normal_count: int = 0
     """普通镜牢次数"""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _upcast_legacy_opening_bonus(cls, data: Any) -> Any:
+        # 旧格式：choose_opening_bonus 开关 + opening_bonus 0/1 勾选 + opening_bonus_level 加号档位；
+        # 旧 config.yaml 与旧版导出的队伍文件都会带着它进来
+        if not isinstance(data, dict) or "choose_opening_bonus" not in data:
+            return data
+        data = dict(data)
+        chosen = data.pop("choose_opening_bonus")
+        selected = data.get("opening_bonus")
+        plus_levels = data.pop("opening_bonus_level", None)
+        if not chosen or selected is None:
+            data.pop("opening_bonus", None)
+            return data
+        if plus_levels is None:
+            plus_levels = [0] * len(selected)
+        data["opening_bonus"] = [bonus * (level + 1) for bonus, level in zip(selected, plus_levels)]
+        return data
+
 
 class ConfigModel(BaseModel):
     """配置模型"""
