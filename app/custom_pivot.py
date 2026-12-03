@@ -73,6 +73,7 @@ class FullWidthPivot(Pivot):
 
         # 连接主题变化信号
         qconfig.themeChanged.connect(self._updateTheme)
+        qconfig.themeColorChanged.connect(self._updateTheme)
 
         # 初始化样式
         self._updateTheme()
