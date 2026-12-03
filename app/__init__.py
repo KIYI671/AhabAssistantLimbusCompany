@@ -4,6 +4,8 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP
 
 from app.mediator import Mediator
 from module.config import cfg
+from module.game_data.sinners import SINNERS
+from module.game_data.systems import SYSTEMS
 
 mediator = Mediator()
 
@@ -137,33 +139,9 @@ mirror_floor_options = {
 blank_team_setting = {}
 
 
-all_sinners_name = [
-    "YiSang",
-    "Faust",
-    "DonQuixote",
-    "Ryoshu",
-    "Meursault",
-    "HongLu",
-    "Heathcliff",
-    "Ishmael",
-    "Rodion",
-    "Sinclair",
-    "Outis",
-    "Gregor",
-]
+all_sinners_name = [sinner.key for sinner in SINNERS]
 
-all_systems_name = {
-    0: "burn",
-    1: "bleed",
-    2: "tremor",
-    3: "rupture",
-    4: "poise",
-    5: "sinking",
-    6: "charge",
-    7: "slash",
-    8: "pierce",
-    9: "blunt",
-}
+all_systems_name = {index: system.key for index, system in enumerate(SYSTEMS)}
 
 second_system_mode = [
     "second_system_fuse_IV",
