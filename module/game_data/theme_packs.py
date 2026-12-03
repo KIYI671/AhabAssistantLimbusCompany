@@ -1,3 +1,6 @@
+from functools import cache
+from typing import Literal
+
 from ruamel.yaml import YAML
 
 from module.game_data.names import LocalizedName
@@ -5,22 +8,34 @@ from module.game_data.names import LocalizedName
 THEME_PACK_COVER_DIR = "./assets/app/theme_packs"
 THEME_PACK_NAMES_PATH = "./assets/game_data/theme_pack_names.yaml"
 
+OnlyIn = Literal["hard", "extreme"]
+
+
+@cache
+def _load_theme_pack_entries() -> dict[int, dict[str, str]]:
+    with open(THEME_PACK_NAMES_PATH, encoding="utf-8") as file:
+        return YAML(typ="safe").load(file)
+
 
 def load_theme_pack_names() -> dict[int, LocalizedName]:
-    with open(THEME_PACK_NAMES_PATH, encoding="utf-8") as file:
-        data = YAML(typ="safe").load(file)
-    return {theme_id: LocalizedName(**name) for theme_id, name in data.items()}
+    return {
+        theme_id: LocalizedName(en=entry["en"], zh=entry["zh"])
+        for theme_id, entry in _load_theme_pack_entries().items()
+    }
 
 
-# EXTREME 专用主题包，AALC 跑不到 EXTREME 楼层
-EXTREME_ONLY_THEME_IDS = range(1501, 1521)
+def theme_pack_ids_only_in(mode: OnlyIn) -> frozenset[int]:
+    """只在该难度出现的主题包；数据由同步脚本按 wiki.gg 的楼层主题表生成"""
+    return frozenset(theme_id for theme_id, entry in _load_theme_pack_entries().items() if entry.get("only_in") == mode)
 
 
 def theme_pack_candidates(language: str) -> dict[int, str]:
+    """AALC 跑不到 EXTREME 楼层，EXTREME 专用主题包不参与识别"""
+    extreme_only = theme_pack_ids_only_in("extreme")
     return {
         theme_id: name.for_language(language)
         for theme_id, name in load_theme_pack_names().items()
-        if theme_id not in EXTREME_ONLY_THEME_IDS
+        if theme_id not in extreme_only
     }
 
 
