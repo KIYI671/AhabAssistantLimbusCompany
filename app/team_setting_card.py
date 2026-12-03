@@ -60,7 +60,7 @@ from module.config.team_import_export import (
     generate_team_export_filename,
     import_team_settings,
 )
-from module.game_data.sinners import SINNER_INDEX, SINNERS
+from module.game_data.sinners import SINNER_BY_KEY, SINNERS
 from module.game_data.systems import OBSERVE_SYSTEMS, SYSTEM_BY_KEY, SYSTEMS
 
 
@@ -229,8 +229,8 @@ class TeamSettingCard(QFrame):
                 self.foolproof(values)
         elif keys == "observe_ego_gift_selected":
             self.team_setting.observe_ego_gift_selected = values
-        elif keys in SINNER_INDEX:
-            sinner_index = SINNER_INDEX[keys]
+        elif keys in SINNER_BY_KEY:
+            sinner_index = SINNER_BY_KEY[keys].slot
             if values:
                 self.team_setting.sinners_be_select += 1
                 self.team_setting.chosen_sinners[sinner_index] = 1
@@ -318,20 +318,20 @@ class TeamSettingCard(QFrame):
 
     def refresh_sinner_order(self):
         sinner_order = self.team_setting.sinner_order
-        for i, spec in enumerate(SINNERS):
+        for spec in SINNERS:
             sinner = self.findChild(SinnerSelect, spec.key)
             if sinner is not None:
-                if sinner_order[i] != 0:
-                    sinner.set_text(str(sinner_order[i]))
+                if sinner_order[spec.slot] != 0:
+                    sinner.set_text(str(sinner_order[spec.slot]))
                 else:
                     sinner.set_text("")
 
     def read_settings(self):
         chosen_sinners = self.team_setting.chosen_sinners
-        for i, spec in enumerate(SINNERS):
+        for spec in SINNERS:
             sinner = self.findChild(SinnerSelect, spec.key)
             if sinner is not None:
-                if chosen_sinners[i]:
+                if chosen_sinners[spec.slot]:
                     sinner.set_checkbox(True)
                 else:
                     sinner.set_checkbox(False)
