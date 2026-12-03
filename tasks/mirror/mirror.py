@@ -8,7 +8,7 @@ from module.automation import auto
 from module.config import TeamSetting, cfg
 from module.decorator.decorator import begin_and_finish_time_log
 from module.game_data.starlight import STARLIGHT_BONUSES, StarlightLevel
-from module.game_data.systems import OBSERVE_SYSTEMS, SYSTEMS
+from module.game_data.systems import OBSERVE_SYSTEMS
 from module.logger import log
 from module.my_error.my_error import (
     InputAttributeError,
@@ -55,7 +55,7 @@ class Mirror:
         self.sinner_team = team_setting.sinner_order  # 选择的罪人序列
         self.team_number = team_setting.team_number  # 选择的编队名
         self.shop = Shop(team_setting)
-        self.system = SYSTEMS[team_setting.team_system].key  # 选择的体系
+        self.system = team_setting.team_system  # 选择的体系
         self.avoid_skill_3 = team_setting.avoid_skill_3  # 是否避免使用3技能
         self.prioritize_skill_3 = team_setting.prioritize_skill_3  # 是否优先使用3技能
         # 开局星光加成
@@ -908,7 +908,7 @@ class Mirror:
 
         team_system = self.system
         if self.opening_items:
-            team_system = SYSTEMS[self.opening_items_system].key
+            team_system = self.opening_items_system
         start_gift_order = start_gift[self.opening_items_select] if self.opening_items else [1, 2, 3]
         log.debug("开始选择初始EGO")
         while True:
@@ -1535,7 +1535,7 @@ class Mirror:
                                 or (self.second_system_setting == 1 and self.shop.fuse_IV)
                             ):
                                 if auto.find_element(
-                                    f"mirror/road_in_mir/acquire_ego_gift/{SYSTEMS[self.second_system_select].key}.png",
+                                    f"mirror/road_in_mir/acquire_ego_gift/{self.second_system_select}.png",
                                     my_crop=bbox,
                                     threshold=0.85,
                                 ):

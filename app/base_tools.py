@@ -1,4 +1,4 @@
-from typing import Callable, Union
+from typing import Any, Callable, Union
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont, QIcon
@@ -409,7 +409,7 @@ class BaseComboBox(BaseLayout):
 
         self.combo_box.currentIndexChanged.connect(self.on_change)
 
-    def add_items(self, items, item_text: Callable[["BaseComboBox", int], str] | None = None):
+    def add_items(self, items, item_text: Callable[["BaseComboBox", Any], str] | None = None):
         """item_text 用选项的值生成译文，用于带数字、不能逐条翻译的选项。"""
         self.item_text = item_text
         self.combo_box.currentIndexChanged.disconnect(self.on_change)

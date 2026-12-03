@@ -16,7 +16,7 @@ from utils.image_utils import ImageUtils
 
 class Shop:
     def __init__(self, team_setting: TeamSetting):
-        self.system = SYSTEMS[team_setting.team_system].key  # 队伍体系
+        self.system = team_setting.team_system  # 队伍体系
         self.sinner_team = team_setting.sinner_order  # 选择的罪人序列
         # 获取舍弃的饰品体系列表
         self.shop_sell_list = []
@@ -44,7 +44,7 @@ class Shop:
         self.shopping_strategy_select = team_setting.shopping_strategy_select
         # 是否启用第二体系
         self.second_system = team_setting.second_system
-        self.second_system_select = SYSTEMS[team_setting.second_system_select].key
+        self.second_system_select = team_setting.second_system_select
         self.second_system_setting = team_setting.second_system_setting
         self.second_system_action = team_setting.second_system_action
         # 技能替换

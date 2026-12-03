@@ -3,17 +3,33 @@ from typing import Annotated, Any, List, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from module.game_data.starlight import STARLIGHT_BONUSES, StarlightLevel
+from module.game_data.systems import SystemKey
 
 OpeningBonus = Annotated[
     list[Annotated[int, Field(ge=StarlightLevel.NONE, le=StarlightLevel.PLUS_PLUS)]],
     Field(min_length=len(STARLIGHT_BONUSES), max_length=len(STARLIGHT_BONUSES)),
 ]
 
+# 旧配置与旧版导出的队伍文件按这个顺序存体系下标（呼吸法在沉沦前面，与游戏顺序不同），只用于读入旧值
+LEGACY_SYSTEM_INDEX_ORDER: tuple[str, ...] = (
+    "burn",
+    "bleed",
+    "tremor",
+    "rupture",
+    "poise",
+    "sinking",
+    "charge",
+    "slash",
+    "pierce",
+    "blunt",
+)
+LEGACY_SYSTEM_FIELDS: tuple[str, ...] = ("team_system", "opening_items_system", "second_system_select")
+
 
 class TeamSetting(BaseModel):
     """单个队伍设置"""
 
-    team_system: int = 0
+    team_system: SystemKey = "burn"
     """队伍使用的体系"""
 
     team_number: int = 1
@@ -44,7 +60,7 @@ class TeamSetting(BaseModel):
     """弃置破裂饰品"""
 
     system_poise: bool = False
-    """弃置呼吸饰品"""
+    """弃置呼吸法饰品"""
 
     system_sinking: bool = False
     """弃置沉沦饰品"""
@@ -148,13 +164,13 @@ class TeamSetting(BaseModel):
     opening_items_select: int = 0
     """开局道具选择顺序"""
 
-    opening_items_system: int = 0
+    opening_items_system: SystemKey = "burn"
     """开局道具体系"""
 
     second_system: bool = False
     """启用第二体系"""
 
-    second_system_select: int = 0
+    second_system_select: SystemKey = "burn"
     """第二体系"""
 
     second_system_setting: int = 0
@@ -210,6 +226,18 @@ class TeamSetting(BaseModel):
 
     mirror_normal_count: int = 0
     """普通镜牢次数"""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _upcast_legacy_system_index(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        for field in LEGACY_SYSTEM_FIELDS:
+            index = data.get(field)
+            if type(index) is int and index in range(len(LEGACY_SYSTEM_INDEX_ORDER)):
+                data[field] = LEGACY_SYSTEM_INDEX_ORDER[index]
+        return data
 
     @model_validator(mode="before")
     @classmethod

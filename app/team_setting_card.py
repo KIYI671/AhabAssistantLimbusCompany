@@ -61,11 +61,11 @@ from module.config.team_import_export import (
     import_team_settings,
 )
 from module.game_data.sinners import SINNER_INDEX, SINNERS
-from module.game_data.systems import OBSERVE_SYSTEMS, SYSTEMS, SYSTEMS_IN_GAME_ORDER
+from module.game_data.systems import OBSERVE_SYSTEMS, SYSTEM_BY_KEY, SYSTEMS
 
 
-def system_item_text(_combo_box, index: int) -> str:
-    return SYSTEMS[index].name.for_language(current_language())
+def system_item_text(_combo_box, system_key: str) -> str:
+    return SYSTEM_BY_KEY[system_key].name.for_language(current_language())
 
 
 class TeamSettingCard(QFrame):
@@ -153,7 +153,7 @@ class TeamSettingCard(QFrame):
                 system.name.for_language(current_language()),
                 icon_size=30,
             )
-            for system in SYSTEMS_IN_GAME_ORDER
+            for system in SYSTEMS
         }
 
         self.customize_settings_module = CustomizeSettingsModule(self.team_num)
@@ -374,11 +374,11 @@ class TeamSettingCard(QFrame):
             if check_box := self.findChild(BaseCheckBox, checkbox):
                 if checkbox.startswith("system_"):
                     check_box.set_box_enabled(True)
-        check_box = self.findChild(BaseCheckBox, f"system_{SYSTEMS[team_system].key}")
+        check_box = self.findChild(BaseCheckBox, f"system_{team_system}")
         if check_box:
             check_box.set_checked(False)
             check_box.set_box_enabled(False)
-            setattr(self.team_setting, f"system_{SYSTEMS[team_system].key}", False)
+            setattr(self.team_setting, f"system_{team_system}", False)
 
     def cancel_team_setting(self):
         mediator.close_setting.emit()
@@ -475,7 +475,7 @@ class TeamSettingCard(QFrame):
             self.sinner_selects[sinner.key].name_label.setText(sinner.name.for_language(current_language()))
         self.shop_setting.label.setText(self.tr("舍弃的体系"))
 
-        for system in SYSTEMS_IN_GAME_ORDER:
+        for system in SYSTEMS:
             self.discard_system_boxes[system.key].check_box.setText(system.name.for_language(current_language()))
 
         self.export_button.setText(self.tr("导出设置"))
