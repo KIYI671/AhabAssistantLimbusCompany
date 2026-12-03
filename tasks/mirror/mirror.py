@@ -7,6 +7,7 @@ import numpy as np
 from module.automation import auto
 from module.config import TeamSetting, cfg
 from module.decorator.decorator import begin_and_finish_time_log
+from module.game_data.starlight import STARLIGHT_BONUSES, StarlightLevel
 from module.logger import log
 from module.my_error.my_error import (
     InputAttributeError,
@@ -809,8 +810,8 @@ class Mirror:
         coins = auto.find_element("mirror/road_to_mir/dreaming_star/coins_assets.png", model="normal")
         scale = cfg.set_win_size / 1440
         first_starlight = [coins[0] - 1800 * scale, coins[1] + 300 * scale]
-        starlights_X = [first_starlight[0] + (i % 5) * 400 * scale for i in range(10)]
-        starlights_Y = [first_starlight[1] + (i // 5) * 480 * scale for i in range(10)]
+        starlights_X = [first_starlight[0] + spec.column * 400 * scale for spec in STARLIGHT_BONUSES]
+        starlights_Y = [first_starlight[1] + spec.row * 480 * scale for spec in STARLIGHT_BONUSES]
 
         first_single_plus = (first_starlight[0] - 80 * scale, first_starlight[1] + 320 * scale)
         double_plus_offset = 80 * scale * 2
@@ -842,9 +843,9 @@ class Mirror:
                 break
 
             bonus_num = len(self.opening_bonus)
-            level_count = self.opening_bonus.count(1)
-            level_plus_count = self.opening_bonus.count(2)
-            level_plusplus_count = self.opening_bonus.count(3)
+            level_count = self.opening_bonus.count(StarlightLevel.BASE)
+            level_plus_count = self.opening_bonus.count(StarlightLevel.PLUS)
+            level_plusplus_count = self.opening_bonus.count(StarlightLevel.PLUS_PLUS)
             if level_count == bonus_num:
                 auto.click_element("mirror/road_to_mir/select_all_stars_assets.png")
             elif level_plus_count == bonus_num:
@@ -855,13 +856,13 @@ class Mirror:
                 auto.click_element("mirror/road_to_mir/dreaming_star/level_two_bonus_assets.png")
             else:
                 for i in range(bonus_num):
-                    if self.opening_bonus[i] >= 1:
+                    if self.opening_bonus[i] >= StarlightLevel.BASE:
                         auto.mouse_action_with_pos((starlights_X[i], starlights_Y[i]))
-                    if self.opening_bonus[i] == 2:
+                    if self.opening_bonus[i] == StarlightLevel.PLUS:
                         auto.mouse_action_with_pos(
                             (starlights_X[i] - 80 * scale, starlights_Y[i] + 320 * scale),
                         )
-                    elif self.opening_bonus[i] == 3:
+                    elif self.opening_bonus[i] == StarlightLevel.PLUS_PLUS:
                         auto.mouse_action_with_pos(
                             (starlights_X[i] + 80 * scale, starlights_Y[i] + 320 * scale),
                         )
