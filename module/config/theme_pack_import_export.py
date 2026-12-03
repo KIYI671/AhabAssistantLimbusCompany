@@ -5,6 +5,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 from module.config import cfg, theme_list
+from module.config.theme_pack_weights import normalize_theme_pack_weights
 from module.logger import log
 from utils.file_utils import sanitize_filename
 
@@ -49,31 +50,6 @@ def export_theme_pack_weight(team_num: int, file_path: str) -> bool:
         return False
 
 
-def _deep_merge_dicts(existing: dict, import_data: dict) -> dict:
-    """深度合并字典，将 import_data 合并到 existing。"""
-    result = existing.copy()
-    for key, value in import_data.items():
-        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
-            result[key] = _deep_merge_dicts(result[key], value)
-        else:
-            result[key] = value
-    return result
-
-
-def _load_existing_theme_pack_weight(team_num: int) -> tuple[Path, dict]:
-    """加载队伍当前的主题包权重数据。"""
-    yaml = YAML()
-    target_path = Path(theme_list.build_team_weight_path(team_num))
-
-    if not target_path.exists():
-        return target_path, {}
-
-    with open(target_path, "r", encoding="utf-8") as file:
-        existing_data = yaml.load(file) or {}
-
-    return target_path, existing_data
-
-
 def _import_theme_pack_weight_data(
     import_data: object,
     team_num: int,
@@ -81,18 +57,14 @@ def _import_theme_pack_weight_data(
     success_message: str | None = None,
     invalid_data_message: str | None = None,
 ) -> bool:
-    """将导入的主题包权重合并到目标队伍并保存。"""
+    """把导入的主题包权重（新旧格式都行）套到目标队伍当前的权重上并保存。"""
     if not isinstance(import_data, dict):
         log.error(invalid_data_message or f"队伍 {team_num} 的导入数据不是字典")
         return False
 
-    yaml = YAML()
-    target_path, existing_data = _load_existing_theme_pack_weight(team_num)
-    merged_data = _deep_merge_dicts(existing_data, import_data)
-
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(target_path, "w", encoding="utf-8") as file:
-        yaml.dump(merged_data, file)
+    target_path = theme_list.build_team_weight_path(team_num)
+    current = theme_list.load_weights(target_path) or theme_list.config
+    theme_list.save_config(path=target_path, config_data=normalize_theme_pack_weights(import_data, current))
 
     if success_message:
         log.info(success_message)
