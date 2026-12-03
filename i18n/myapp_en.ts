@@ -1380,6 +1380,11 @@ Right-click to save this setting as the default.</translation>
         <translation>Enhanced Background Mode (pywin32 + set_window_pos)</translation>
     </message>
     <message>
+        <location filename="../app/__init__.py" line="243"/>
+        <source>假光标 (pywin32+GetCursorPos hook)</source>
+        <translation>Fake cursor (pywin32 + GetCursorPos hook)</translation>
+    </message>
+    <message>
         <location filename="../app/setting_interface.py" line="155"/>
         <source>操控方式</source>
         <translation>Control Method</translation>
@@ -1418,6 +1423,11 @@ Right-click to save this setting as the default.</translation>
         <location filename="../app/setting_interface.py" line="692"/>
         <source>基于移动窗口的后台模式，有效规避了后台模式需要移动鼠标的情况，&lt;br/&gt;但是性能和稳定性较差，&lt;font color=red&gt;不推荐长时间无人使用&lt;/font&gt;</source>
         <translation>This mode moves the game window to avoid moving the mouse pointer, but may be slower and less stable.&lt;br/&gt;&lt;font color=red&gt;Avoid leaving it unattended for long periods.&lt;/font&gt;</translation>
+    </message>
+    <message>
+        <location filename="../app/setting_interface.py" line="711"/>
+        <source>假光标后台模式，把坐标写进游戏进程而不是移动系统光标，&lt;font color=blue&gt;运行期间鼠标可以正常使用&lt;/font&gt;，&lt;br/&gt;游戏放后台即可，但&lt;font color=red&gt;不能最小化&lt;/font&gt;</source>
+        <translation>Fake-cursor BG mode: writes coordinates into the game process instead of moving the system cursor, so &lt;font color=blue&gt;you can keep using the mouse while it runs&lt;/font&gt;.&lt;br/&gt;The game may stay in the background, but &lt;font color=red&gt;must not be minimized&lt;/font&gt;.</translation>
     </message>
     <message>
         <location filename="../app/setting_interface.py" line="696"/>
