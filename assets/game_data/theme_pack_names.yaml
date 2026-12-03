@@ -3,6 +3,7 @@
 # en：游戏本体 EN_MirrorDungeonTheme-1.json。
 # zh：零协会汉化 LocalizeLimbusCompany Release 2026120302（https://github.com/LocalizeLimbusCompany/LocalizeLimbusCompany），
 #     以 CC BY-NC-SA 4.0 授权（https://creativecommons.org/licenses/by-nc-sa/4.0/），本文件中文名部分沿用该协议。
+# only_in：只在困难（hard）或 EXTREME（extreme）出现的主题包，来自 https://limbuscompany.wiki.gg/wiki/List_of_Floor_Themes。
 1001:
   en: The Forgotten
   zh: 被遗忘者们
@@ -39,6 +40,7 @@
 1012:
   en: The Unchanging
   zh: 无改变者
+  only_in: hard
 1013:
   en: Lake World
   zh: 湖的世界
@@ -48,6 +50,7 @@
 1015:
   en: The Evil Defining
   zh: 定义为恶
+  only_in: hard
 1016:
   en: Dregs of the Manor
   zh: 宅邸的副产物
@@ -57,45 +60,57 @@
 1018:
   en: The Heartbreaking
   zh: 心意相悖
+  only_in: hard
 1019:
   en: La Manchaland Re-opening
   zh: 重新开园的拉·曼却领
+  only_in: hard
 1020:
   en: The Infinite Procession
   zh: 无尽的游行
+  only_in: hard
 1021:
   en: The Dream Ending
   zh: 梦之终焉
+  only_in: hard
 1022:
   en: Four Houses and Greed
   zh: 四大家族与欲念
+  only_in: hard
 1023:
   en: The Surrendered Witnessing
   zh: 不思观望
+  only_in: hard
 1024:
   en: Charm, Wander, Doubt
   zh: 魅惑、彷徨、猜疑
 1025:
   en: Textbook
   zh: 教材
+  only_in: hard
 1026:
   en: Blade and Artwork
   zh: 刀与作品
+  only_in: hard
 1027:
   en: The Unsevering
   zh: 无割舍者
+  only_in: hard
 1028:
   en: Storefront Campout
   zh: 开店抢购
 1029:
   en: An Anarchy of Colors
   zh: 纷繁的色彩
+  only_in: hard
 1030:
   en: Creed of Preservation
   zh: 保存的信念
+  only_in: hard
 1031:
   en: Readvent of Gluttony
   zh: 暴食重临
+  only_in: hard
 1101:
   en: Hell's Chicken
   zh: 地狱鸡
@@ -120,21 +135,27 @@
 1108:
   en: Line 1
   zh: 1号线
+  only_in: hard
 1109:
   en: Line 2
   zh: 2号线
+  only_in: hard
 1110:
   en: Line 3
   zh: 3号线
+  only_in: hard
 1111:
   en: 'Line 4 - Section #3'
   zh: 4号线 - 第3区段
+  only_in: hard
 1112:
   en: 'Line 4 - Section #4'
   zh: 4号线 - 第4区段
+  only_in: hard
 1113:
   en: Miracle in District 20 BokGak
   zh: 20区的奇迹 复刻
+  only_in: hard
 1114:
   en: Full-Stopped by a Bullet
   zh: 由子弹画下的句点
@@ -144,18 +165,21 @@
 1116:
   en: Yield My Flesh to Claim Their Bones BokGak
   zh: 肉斩骨断 复刻
+  only_in: hard
 1117:
   en: Nocturnal Sweeping
   zh: 深夜清扫
 1118:
   en: Line 5
   zh: 5号线
+  only_in: hard
 1119:
   en: Hatred and Despair
   zh: 憎恶与绝望
 1120:
   en: Timekilling Time BokGak
   zh: 时间杀人时间 复刻
+  only_in: hard
 1121:
   en: Spring Cultivation
   zh: 切磋琢春
@@ -165,18 +189,21 @@
 1123:
   en: Murder on the WARP Express BokGak
   zh: WARP快车谋杀案 复刻
+  only_in: hard
 1124:
   en: The Dusk of Amber
   zh: 琥珀色的黄昏
 1125:
   en: LCB Regular Check-up BokGak
   zh: LCB定期体检 复刻
+  only_in: hard
 1126:
   en: Twining Threads
   zh: 绞丝结线
 1127:
   en: Nocturnal Sweeping BokGak
   zh: 深夜清扫 复刻
+  only_in: hard
 1128:
   en: Mnestic Experience
   zh: 经验记忆
@@ -207,6 +234,7 @@
 1302:
   en: Unbound Wrath
   zh: 解放的暴怒
+  only_in: hard
 1303:
   en: Emotional Repression
   zh: 受情感压迫者
@@ -216,6 +244,7 @@
 1305:
   en: Tangling Lust
   zh: 束缚的色欲
+  only_in: hard
 1306:
   en: Emotional Seduction
   zh: 因情感困惑者
@@ -225,6 +254,7 @@
 1308:
   en: Inert Sloth
   zh: 停滞的怠惰
+  only_in: hard
 1309:
   en: Emotional Indolence
   zh: 待情感懒惰者
@@ -234,6 +264,7 @@
 1311:
   en: Excessive Gluttony
   zh: 漫溢的暴食
+  only_in: hard
 1312:
   en: Emotional Craving
   zh: 对情感饥渴者
@@ -243,6 +274,7 @@
 1314:
   en: Sunk Gloom
   zh: 沉溺的忧郁
+  only_in: hard
 1315:
   en: Emotional Flood
   zh: 于情感沉溺者
@@ -252,6 +284,7 @@
 1317:
   en: Tyrannical Pride
   zh: 自以为是的傲慢
+  only_in: hard
 1318:
   en: Emotional Subservience
   zh: 向情感屈从者
@@ -261,111 +294,147 @@
 1320:
   en: Pitiful Envy
   zh: 凄惨的嫉妒
+  only_in: hard
 1321:
   en: Emotional Judgment
   zh: 被情感评判者
 1401:
   en: Burning Haze
   zh: 燃烧的摇曳
+  only_in: hard
 1402:
   en: Season of the Flame
   zh: 盛火时节
+  only_in: hard
 1403:
   en: Trickled Sanguine Blood
   zh: 渗出的赤血
+  only_in: hard
 1404:
   en: Mountain of Corpses, Sea of Blood
   zh: 尸山血海
+  only_in: hard
 1405:
   en: Dizzying Waves
   zh: 缭乱的波动
+  only_in: hard
 1406:
   en: Abnormal Seismic Zone
   zh: 异常地震带
+  only_in: hard
 1407:
   en: Crushing External Force
   zh: 破坏性外力
+  only_in: hard
 1408:
   en: Unrelenting Might
   zh: 破竹之势
+  only_in: hard
 1409:
   en: Sinking Pang
   zh: 沉于苦痛
+  only_in: hard
 1410:
   en: Sinking Deluge
   zh: 沉沦泛滥
+  only_in: hard
 1411:
   en: Deep Sigh
   zh: 深沉叹息
+  only_in: hard
 1412:
   en: Poised Breathing
   zh: 循环呼吸
+  only_in: hard
 1413:
   en: Rising Power Supply
   zh: 动力渐盈
+  only_in: hard
 1414:
   en: Thunder and Lightning
   zh: 电闪雷鸣
+  only_in: hard
 1501:
   en: N Corp. New League of Nine Littérateurs
   zh: N公司 新九人会
+  only_in: extreme
 1502:
   en: Efflorescing Greenery
   zh: 绽放的绿林
+  only_in: extreme
 1503:
   en: Line 3 - Terminus
   zh: 3号线 - 终点站
+  only_in: extreme
 1504:
   en: Bridle of Infinity
   zh: 永劫的枷锁
+  only_in: extreme
 1505:
   en: S.E.A. C.R
   zh: 去·海·边·激·蟹
+  only_in: extreme
 1506:
   en: Impenetrable Path
   zh: 无尽的死路
+  only_in: extreme
 1507:
   en: Who Couldn't be Bloodfiends
   zh: 无法成为血魔的人们
+  only_in: extreme
 1508:
   en: A Beautiful Voice
   zh: 美妙的嗓音
+  only_in: extreme
 1509:
   en: The Dawn of Green
   zh: 绿色的黎明
+  only_in: extreme
 1510:
   en: Into a Certain Library's Book
   zh: 进入某座图书馆的某本藏书
+  only_in: extreme
 1511:
   en: Code Purple
   zh: 紫色编码
+  only_in: extreme
 1512:
   en: Bearers of Weight
   zh: 身负重担者们
+  only_in: extreme
 1513:
   en: 'Line 1 : MADNESS'
   zh: '1号线 : 疯狂'
+  only_in: extreme
 1514:
   en: Blessed Carnival
   zh: 充满祝福的嘉年华
+  only_in: extreme
 1515:
   en: Fairy Tale
   zh: 精灵童话
+  only_in: extreme
 1516:
   en: Bloodtinged Ichthyic Odor
   zh: 血腥味
+  only_in: extreme
 1517:
   en: Complete & Total Extermination
   zh: 即刻处刑时间
+  only_in: extreme
 1518:
   en: The Master of La Manchaland
   zh: 拉·曼却领之主
+  only_in: extreme
 1519:
   en: Chachihu
   zh: 插翅虎
+  only_in: extreme
 1520:
   en: A Midspring Night's Dream 2
   zh: 仲春夜之梦2
+  only_in: extreme
 3001:
   en: The B.E.
   zh: 凤·皇
+  only_in: hard
