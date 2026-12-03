@@ -8,10 +8,11 @@ Custom Pivot component with full-width indicator and bottom divider line
 """
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QWidget
 from qfluentwidgets import Pivot, isDarkTheme, qconfig, themeColor
 
+from app.common.theme import theme_palette
 from app.common.ui_config import get_pivot_item_qss
 
 
@@ -181,12 +182,7 @@ class FullWidthPivot(Pivot):
 
     def _drawBottomDivider(self, painter: QPainter):
         """绘制底部全宽分割线"""
-        if isDarkTheme():
-            dividerColor = QColor(255, 255, 255, 30)
-        else:
-            dividerColor = QColor(0, 0, 0, 20)
-
-        pen = QPen(dividerColor)
+        pen = QPen(theme_palette().divider)
         pen.setWidth(self._dividerHeight)
         painter.setPen(pen)
 

@@ -2,9 +2,10 @@
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QRectF
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from qfluentwidgets import SegmentedWidget, isDarkTheme, setCustomStyleSheet, themeColor
+from PySide6.QtGui import QPainter, QPainterPath, QPen
+from qfluentwidgets import SegmentedWidget, setCustomStyleSheet, themeColor
 
+from app.common.theme import theme_palette
 from app.common.ui_config import get_segmented_widget_qss
 
 if TYPE_CHECKING:
@@ -36,13 +37,11 @@ class CustomSegmentedWidget(SegmentedWidget):
         painter = QPainter(self)
         painter.setRenderHints(QPainter.Antialiasing)
 
-        is_dark = isDarkTheme()
-        border_color = QColor(255, 255, 255, 40) if is_dark else QColor(0, 0, 0, 30)
-        bg_color = QColor(255, 255, 255, 5) if is_dark else QColor(0, 0, 0, 3)
+        p = theme_palette()
 
         # 1. 绘制外框
-        painter.setPen(QPen(border_color, 1))
-        painter.setBrush(bg_color)
+        painter.setPen(QPen(p.border, 1))
+        painter.setBrush(p.fill_subtle)
         rect_all = self.rect().adjusted(1, 1, -1, -1)
         painter.drawRoundedRect(rect_all, 6.0, 6.0)
 
@@ -59,7 +58,7 @@ class CustomSegmentedWidget(SegmentedWidget):
 
         c = themeColor()
         painter.setPen(QPen(c, 1.5))
-        painter.setBrush(QColor(30, 30, 30, 255) if is_dark else QColor(255, 255, 255, 255))
+        painter.setBrush(p.surface)
 
         item = self.currentItem()
         slidex = int(self.slideAni.value())

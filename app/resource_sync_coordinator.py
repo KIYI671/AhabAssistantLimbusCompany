@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QLabel
 from qfluentwidgets import InfoBarPosition, isDarkTheme
 
 from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm
+from app.common.theme import qss_color, theme_palette
 from module.config import cfg
 from module.logger import log
 from module.resource_sync import (
@@ -617,7 +618,7 @@ class ResourceSyncCoordinator(QObject):
 
         # 第二步：根据当前主题为同一状态挑选对应的高亮文字颜色。
         text = self._window.tr("检测到图片资源更新")
-        text_color = "#f87171" if is_dark else "#dc2626"
+        text_color = qss_color(theme_palette(is_dark).attention)
         return text, text_color
 
     def _set_resource_sync_status(self, status_kind: str) -> None:
