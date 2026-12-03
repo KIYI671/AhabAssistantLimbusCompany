@@ -2,7 +2,8 @@
 theme pack catalog test
 
 主题包权重的唯一来源是 assets/config/theme_pack_list.example.yaml
-module/game_data/theme_packs.py 以主题包为单位登记中英关键词、OCR 备用片段和封面
+module/game_data/theme_packs.py 以主题包为单位登记游戏 ID、中英关键词、OCR 备用片段和封面，
+游戏内的中英文全名见 assets/game_data/theme_pack_names.yaml
 
 主题包选择走 Automation.find_str_in_text 的子串匹配（忽略空格），
 因此 key 是卡包名的片段而不是全名。find_str_in_text 按 dict 的插入顺序
@@ -14,12 +15,17 @@ from __future__ import annotations
 
 import copy
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 import pytest
 from ruamel.yaml import YAML
 
-from module.game_data.theme_packs import THEME_PACK_BY_KEYWORD, THEME_PACKS, set_theme_pack_weight
+from module.game_data.theme_packs import (
+    THEME_PACK_BY_KEYWORD,
+    THEME_PACKS,
+    load_theme_pack_names,
+    set_theme_pack_weight,
+)
 
 REPO_ROOT: Path = Path(__file__).resolve().parents[1]
 CATALOG_PATH: Path = REPO_ROOT / "assets" / "config" / "theme_pack_list.example.yaml"
@@ -45,10 +51,6 @@ def _keywords(*sections: str) -> List[str]:
     """按 get_effective_theme_pack_list 合并名单的顺序取出关键词"""
     catalog = _catalog()
     return [key for section in sections for key in catalog[section]]
-
-
-def _english_fallbacks() -> List[Tuple[str, str]]:
-    return [(alias, pack.keyword_en) for pack in THEME_PACKS for alias in pack.ocr_aliases_en]
 
 
 def _match(text: str, keywords: List[str]) -> Optional[str]:
@@ -127,6 +129,29 @@ def test_editing_one_keyword_updates_the_whole_theme_pack(edited_keyword: str, s
     assert weights == expected
 
 
+def test_every_game_theme_pack_resolves_to_the_entry_that_declares_it() -> None:
+    # 普通名单先于困难名单合并，困难模式按合并后的顺序匹配；
+    # 游戏或零协会改名、新增卡包抢走片段时，这里会指出是哪个 ID 认错了
+    names = load_theme_pack_names()
+    en_keywords = _keywords("theme_pack_list", "theme_pack_list_hard")
+    zh_keywords = _keywords("theme_pack_list_cn", "theme_pack_list_hard_cn")
+    mismatches = []
+    for pack in THEME_PACKS:
+        for theme_id in pack.theme_ids:
+            name = names[theme_id]
+            for text, keywords in ((name.en, en_keywords), (name.zh, zh_keywords)):
+                matched = _match(text, keywords)
+                if THEME_PACK_BY_KEYWORD.get(matched) is not pack:
+                    mismatches.append((theme_id, text, matched, pack.keyword_en))
+    assert mismatches == []
+
+
+def test_every_theme_pack_except_the_unknown_fallback_declares_game_ids() -> None:
+    declared = [theme_id for pack in THEME_PACKS for theme_id in pack.theme_ids]
+    assert len(declared) == len(set(declared)), "同一个游戏 ID 登记在了多个主题包下"
+    assert [pack.keyword_en for pack in THEME_PACKS if not pack.theme_ids] == ["unknown"]
+
+
 def test_renamed_translations_keep_old_and_new_keywords() -> None:
     # 零协会把「无作为者」改为「未曾面对」、「无慈悲者」改为「无法去爱」
     # 新旧译名没有公共子串，两边都要能命中且权重一致
@@ -142,105 +167,6 @@ def test_renamed_translations_keep_old_and_new_keywords() -> None:
     assert _match("无法去爱", keywords) == "无法去爱"
 
 
-def test_rerun_theme_packs_share_the_original_keyword() -> None:
-    # 复刻卡包和本体共用一套关键词和一份权重，短关键词的 OCR 容错率也更高
-    cn_keywords = _keywords("theme_pack_list_cn", "theme_pack_list_hard_cn")
-    for original, rerun, expected in (
-        ("LCB定期体检", "LCB定期体检 复刻", "体检"),
-        ("深夜清扫", "深夜清扫 复刻", "清扫"),
-        ("肉斩骨断", "肉斩骨断 复刻", "骨断"),
-        ("时间杀人时间", "时间杀人时间 复刻", "时间杀人"),
-        ("WARP快车谋杀案", "WARP快车谋杀案 复刻", "谋杀"),
-        ("20区的奇迹", "20区的奇迹 复刻", "区的奇"),
-    ):
-        assert _match(original, cn_keywords) == expected, original
-        assert _match(rerun, cn_keywords) == expected, rerun
-
-    en_keywords = _keywords("theme_pack_list", "theme_pack_list_hard")
-    assert _match("Miracle in District 20", en_keywords) == "miracle"
-    assert _match("Miracle in District 20 BokGak", en_keywords) == "miracle"
-
-
-def test_wrath_keywords_separate_normal_and_hard_variants() -> None:
-    # 压抑的暴怒是普通主题包，解放的暴怒是困难独有，两者不能互相抢匹配
-    cn_keywords = _keywords("theme_pack_list_cn", "theme_pack_list_hard_cn")
-    assert _match("压抑的暴怒", cn_keywords) == "压抑的"
-    assert _match("解放的暴怒", cn_keywords) == "解放的"
-
-
-def test_emotion_keywords_match_their_own_theme_pack() -> None:
-    # 情感系卡包关键词密集，改动展示名时容易互相抢匹配
-    cn_keywords = _keywords("theme_pack_list_cn")
-    assert _match("因情感困惑者", cn_keywords) == "情感困惑"
-    assert _match("空转的怠惰", cn_keywords) == "空转"
-    assert _match("于情感沉溺者", cn_keywords) == "沉溺者"
-
-
-def test_english_keywords_do_not_shadow_other_theme_packs() -> None:
-    # 关键词是卡包名的片段，短片段容易被别的卡包名包含。
-    # 下列卡包名取自游戏 EN_MirrorDungeonTheme-1.json，普通与困难同名系列成对列出，
-    # 普通名单先于困难名单合并，普通侧的片段一旦过短就会抢走困难侧的卡包。
-    en_keywords = _keywords("theme_pack_list", "theme_pack_list_hard")
-    for name, expected in (
-        ("Nagel and Hammer", "nagel"),
-        ("Thunder and Lightning", "thunder"),
-        ("To be Crushed", "crushed"),
-        ("Crushers & Breakers", "crushers"),
-        ("Repressed Wrath", "repressed"),
-        ("Unbound Wrath", "unbound"),
-        ("Treadwheel Sloth", "treadwheel"),
-        ("Inert Sloth", "inert"),
-        ("Devoured Gluttony", "devoured"),
-        ("Excessive Gluttony", "excessive"),
-        ("Degraded Gloom", "degraded"),
-        ("Sunk Gloom", "sunk"),
-        ("Mnestic Experience", "mnestic"),
-        ("Crushing External Force", "external"),
-    ):
-        assert _match(name, en_keywords) == expected, name
-
-
-def test_english_ocr_fallbacks_are_short_unique_fragments() -> None:
-    # 兜底片段必须比主关键词短，且只出现在自己卡包的英文名里，
-    # 否则会像修掉的 und/wrath 一样抢走别的卡包
-    english_names = {pack.keyword_en: Path(pack.cover).stem.lower().replace(" ", "") for pack in THEME_PACKS}
-    english_names["mnestic"] = "mnesticexperience"
-
-    for fallback, main in _english_fallbacks():
-        assert len(fallback) < len(main), f"英文 OCR 兜底 {fallback} 没有缩短关键词"
-        if "·" in fallback:
-            # 带点号的兜底只匹配 OCR 误识别，官方卡包名里不会出现点号
-            assert not any(fallback in name for name in english_names.values()), (
-                f"英文 OCR 兜底 {fallback} 不应出现在任何官方卡包名中"
-            )
-        else:
-            fallback_names = {name for name in english_names.values() if fallback in name}
-            main_names = {name for name in english_names.values() if main in name}
-            assert fallback_names == main_names and fallback_names, (
-                f"英文 OCR 兜底 {fallback} 不是主关键词 {main} 的专属片段：{fallback_names}"
-            )
-
-
-def test_english_keywords_do_not_cover_each_other() -> None:
-    # 除设计内的主备对（ocr_aliases_en）外，任意两个英文关键词不得
-    # 互为子串：过短的片段会抢走别的卡包（und/wrath 教训）。后续新增短链
-    # 与其他关键词冲突时，此测试会先报出未登记或缺失的覆盖关系
-    keywords = _keywords("theme_pack_list", "theme_pack_list_hard")
-    expected_covers = {
-        frozenset((fallback, main))
-        for fallback, main in _english_fallbacks()
-        if fallback.lower() in main.lower() or main.lower() in fallback.lower()
-    }
-    covers = set()
-    for index, first in enumerate(keywords):
-        for second in keywords[index + 1 :]:
-            if first.lower() in second.lower() or second.lower() in first.lower():
-                covers.add(frozenset((first, second)))
-    assert covers == expected_covers, (
-        f"英文关键词存在未登记的覆盖关系：{covers - expected_covers}；登记但实际不覆盖：{expected_covers - covers}"
-    )
-
-
 def test_unknown_fallback_weight_is_configurable() -> None:
     # 识别不到任何关键词时兜底到「未知 / unknown」的权重，而不是硬编码常量
     catalog = _catalog()
@@ -252,17 +178,6 @@ def test_unknown_fallback_weight_is_configurable() -> None:
     assert 'theme_pack_list_zh.get("未知"' in source, "兜底权重未从中文名单读取"
     assert 'theme_pack_list_en.get("unknown"' in source, "兜底权重未从英文名单读取"
     assert "theme_pack_weight = unknown_weight" in source, "未命中分支未使用兜底权重"
-
-
-def test_unknown_keyword_never_shadows_a_real_theme_pack() -> None:
-    # 兜底项也在名单里参与子串匹配，不能抢走任何真实卡包
-    for sections, fallback, samples in (
-        (("theme_pack_list_cn", "theme_pack_list_hard_cn"), "未知", ("因情感困惑者", "经验记忆", "善意的巡礼")),
-        (("theme_pack_list", "theme_pack_list_hard"), "unknown", ("Mnestic Experience", "Repressed Wrath")),
-    ):
-        keywords = _keywords(*sections)
-        for sample in samples:
-            assert _match(sample, keywords) != fallback, sample
 
 
 def test_configured_covers_exist() -> None:
