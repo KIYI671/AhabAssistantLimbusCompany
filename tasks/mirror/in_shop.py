@@ -1233,16 +1233,14 @@ class Shop:
                 module_position[1] + 100 * my_scale,
             )
             sinner_nums = {0: 1, 1: 3, 2: 7}.get(self.skill_replacement_select, 12)
-            sinner_en = [
-                SINNERS[self.sinner_team.index(i + 1)].key
-                for i in range(sinner_nums)
-                if (i + 1) in self.sinner_team
+            # sinner_team 是 sinner_order：第 n 格罪人的出场顺序
+            replaced = [
+                SINNERS[self.sinner_team.index(order)]
+                for order in range(1, sinner_nums + 1)
+                if order in self.sinner_team
             ]
-            sinner_zh = [
-                SINNERS[self.sinner_team.index(i + 1)].ocr_name_zh
-                for i in range(sinner_nums)
-                if (i + 1) in self.sinner_team
-            ]
+            sinner_en = [sinner.key for sinner in replaced]
+            sinner_zh = [sinner.ocr_name_zh for sinner in replaced]
             if auto.find_language_text(sinner_zh, sinner_en, my_crop=bbox):
                 auto.mouse_click(module_position[0], module_position[1] - 100 * my_scale)
                 sleep(0.5)

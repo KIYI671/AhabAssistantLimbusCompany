@@ -41,7 +41,7 @@ from app.common.bindings import FieldObserver, show_spin_value
 from app.common.ui_config import get_setting_layout_style
 from app.common.value_store import ValueStore
 from module.config import cfg
-from module.game_data.sinners import SINNER_INDEX
+from module.game_data.sinners import SINNER_BY_KEY
 
 
 class BaseLayout(QFrame):
@@ -169,7 +169,7 @@ class BaseCheckBox(BaseLayout):
             teams_be_select = cfg.get_value("teams_be_select")
             if number <= len(teams_be_select) and teams_be_select[number - 1] is True:
                 self.check_box.setChecked(True)
-        elif self.config_name in SINNER_INDEX:
+        elif self.config_name in SINNER_BY_KEY:
             mediator.sinner_be_selected.emit()
 
     def load(self) -> None:
