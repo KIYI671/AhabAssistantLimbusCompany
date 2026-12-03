@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from module.game_data.theme_pack_matching import match_theme_pack
+from module.game_data.theme_pack_matching import identify_theme_pack, match_theme_pack
 from module.game_data.theme_packs import load_theme_pack_names, theme_pack_candidates
 
 CARD_NOISE = ["LIMBUS", "COMPANY", "CAUTION", "IV"]
@@ -77,3 +77,20 @@ def test_partial_or_misread_chinese_titles_seen_in_game_are_recognized(ocr_line:
 def test_text_that_fits_no_single_pack_is_unknown(ocr_lines: list[str]) -> None:
     language = "zh_cn" if "号线" in ocr_lines else "en"
     assert match_theme_pack(ocr_lines, theme_pack_candidates(language)) is None
+
+
+@pytest.mark.parametrize(
+    ("ocr_lines", "language", "expected"),
+    [
+        (["20区的奇迹"], None, (1103, "zh_cn")),
+        (["Miracle in District 20"], None, (1103, "en")),
+        (["Miracle in District 20"], "en", (1103, "en")),
+        (["Miracle in District 20"], "zh_cn", None),
+        (CARD_NOISE, None, None),
+    ],
+)
+def test_game_language_decides_which_names_are_tried(
+    ocr_lines: list[str], language: str | None, expected: tuple[int, str] | None
+) -> None:
+    # 游戏语言还不知道时先试中文再试英文，认出来的语言用来同步 path_manager
+    assert identify_theme_pack(ocr_lines, language) == expected

@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from ruamel.yaml import YAML
 
 from module.config import TeamSetting, cfg, theme_list
+from module.config.theme_pack_weights import normalize_theme_pack_weights
 from module.logger import log
 from utils.file_utils import sanitize_filename
 
@@ -107,12 +108,10 @@ def apply_team_settings(team_num: int, team_setting: TeamSetting, theme_pack_wei
     cfg.config.teams[str(team_num)] = team_setting
 
     if theme_pack_weight:
-        theme_pack_weight_path = Path(theme_list.build_team_weight_path(team_num))
-        theme_pack_weight_path.parent.mkdir(parents=True, exist_ok=True)
-
-        yaml = YAML()
-        with open(theme_pack_weight_path, "w", encoding="utf-8") as f:
-            yaml.dump(theme_pack_weight, f)
+        theme_list.save_config(
+            path=theme_list.build_team_weight_path(team_num),
+            config_data=normalize_theme_pack_weights(theme_pack_weight, theme_list.config),
+        )
 
         log.info(f"已创建/更新队伍 {team_num} 的主题包权重文件")
 

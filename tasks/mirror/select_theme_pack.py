@@ -1,11 +1,28 @@
 from time import sleep
 
-from module.automation import TextMatchResult, auto
+from module.automation import auto
 from module.config import cfg, theme_list
 from module.decorator.decorator import begin_and_finish_time_log
+from module.game_data.theme_pack_matching import identify_theme_pack
+from module.game_data.theme_packs import load_theme_pack_names
 from module.logger import log
 from tasks.base.back_init_menu import back_init_menu
 from utils.path_manager import path_manager
+
+THEME_PACK_NAMES = load_theme_pack_names()
+
+
+def recognize_theme_pack(ocr_lines: list[str]) -> int | None:
+    """认出卡包的主题包 ID；游戏语言未知时用认出时的语言同步 path_manager"""
+    result = identify_theme_pack(ocr_lines, path_manager.current_language)
+    if result is None:
+        return None
+    theme_pack_id, language = result
+    if path_manager.current_language != language:
+        path_manager.set_language(language)
+        if language == "en" and path_manager.eliminate_zh_cn_paths():
+            auto.clear_img_cache()
+    return theme_pack_id
 
 
 def get_theme_pack_difficulty():
@@ -37,25 +54,10 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
     loop_count = 30
     auto.model = "clam"
     scale = cfg.set_win_size / 1080
-    if path_manager.current_language == "zh_cn":
-        theme_pack_list_zh = theme_list.get_effective_theme_pack_list(
-            hard_mode, "zh_cn", team_num, use_custom_theme_pack_weight
-        )
-        theme_pack_list_en = {}
-    elif path_manager.current_language == "en":
-        theme_pack_list_zh = {}
-        theme_pack_list_en = theme_list.get_effective_theme_pack_list(
-            hard_mode, "en", team_num, use_custom_theme_pack_weight
-        )
-    else:
-        theme_pack_list_zh = theme_list.get_effective_theme_pack_list(
-            hard_mode, "zh_cn", team_num, use_custom_theme_pack_weight
-        )
-        theme_pack_list_en = theme_list.get_effective_theme_pack_list(
-            hard_mode, "en", team_num, use_custom_theme_pack_weight
-        )
-    # 游戏更新后新增的主题包尚未收录时的兜底权重，取自「未知 / unknown」配置项
-    unknown_weight = int(theme_pack_list_zh.get("未知", theme_pack_list_en.get("unknown", -5)))
+    weight_config = theme_list.get_effective_weights(team_num, use_custom_theme_pack_weight)
+    theme_pack_weights = weight_config["theme_pack_weights"]
+    # 认不出的卡包（游戏新增、OCR 没读出来）用的兜底权重
+    unknown_weight = weight_config["unknown_weight"]
     refresh_times = 3
     if auto.find_element("mirror/road_in_mir/legend_assets.png", take_screenshot=True):
         return
@@ -97,13 +99,13 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
                         min(pack[1] + 390 * scale, cfg.set_win_size),
                     )
                     crop = (top_left[0], top_left[1], bottom_right[0], bottom_right[1])
-                    result = auto.find_language_text(theme_pack_list_zh, theme_pack_list_en, crop)
-                    if isinstance(result, TextMatchResult):
-                        theme_pack_weight = result.value
-                        theme_pack_name = result.text
-                    else:
+                    theme_pack_id = recognize_theme_pack(auto.get_text_from_screenshot(crop))
+                    if theme_pack_id is None:
                         theme_pack_weight = unknown_weight
                         theme_pack_name = "unknown"
+                    else:
+                        theme_pack_weight = theme_pack_weights.get(theme_pack_id, unknown_weight)
+                        theme_pack_name = f"{theme_pack_id} {THEME_PACK_NAMES[theme_pack_id].for_language(path_manager.current_language)}"
 
                     weight_list.append(theme_pack_weight)  # 采用最大值的形式，权重越大，优先级越高
                     pack_name.append(theme_pack_name)
@@ -118,7 +120,7 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
                     auto.mouse_drag_down(pack[0], pack[1])
                     log.debug(f"选择卡包: {pack}")
                     sleep(3)
-                    msg = f"此次选择卡包关键词：{pack_name[max_index]}"
+                    msg = f"此次选择卡包：{pack_name[max_index]}"
                     log.info(msg)
                     return
 
@@ -144,7 +146,7 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
                 log.debug(f"选择卡包: {pack}")
                 sleep(3)
                 log.debug("无匹配最低阈值的主题包，选择最高权重主题包")
-                msg = f"无匹配最低阈值的主题包，选择最高权重主题包\n此次选择卡包关键词：{pack_name[max_index]}"
+                msg = f"无匹配最低阈值的主题包，选择最高权重主题包\n此次选择卡包：{pack_name[max_index]}"
                 log.info(msg)
                 return
             except Exception as e:

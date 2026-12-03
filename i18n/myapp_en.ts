@@ -2980,10 +2980,10 @@ Use the default values and continue?</translation>
         <location filename="../app/theme_pack_setting_interface.py" line="1179"/>
         <source>权重说明: 正数=优先选择(值越大优先级越高), 负数=避免选择, 0=无特殊偏好
 优选阈值说明: 当主题包权重大于或等于优选阈值时，会被优先选中
-保存时会自动同步其他语言配置权重 (如有)</source>
+未知卡包权重: 认不出名字的卡包（游戏新增或没读清）使用的权重</source>
         <translation>Positive weights increase priority. Negative weights discourage selection. A weight of 0 gives no preference.
 Theme Packs at or above the priority threshold take precedence.
-Saving also syncs weights across any other language configurations.</translation>
+Unknown pack weight applies to packs whose name can't be read or that the game added recently.</translation>
     </message>
     <message>
         <location filename="../app/theme_pack_setting_interface.py" line="594"/>
@@ -2994,14 +2994,12 @@ Saving also syncs weights across any other language configurations.</translation
     <message>
         <location filename="../app/theme_pack_setting_interface.py" line="607"/>
         <location filename="../app/theme_pack_setting_interface.py" line="1181"/>
-        <source>普通模式主题包</source>
-        <translation>Normal Mode Theme Packs</translation>
+        <source>主题包</source>
+        <translation>Theme Packs</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="614"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1182"/>
-        <source>困难模式主题包</source>
-        <translation>Hard Mode Theme Packs</translation>
+        <source>未知卡包权重</source>
+        <translation>Unknown Pack Weight</translation>
     </message>
     <message>
         <location filename="../app/theme_pack_setting_interface.py" line="628"/>
