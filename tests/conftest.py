@@ -10,8 +10,9 @@ import pytest
 def pytest_configure(config: pytest.Config) -> None:
     # 收集测试时 import module.config 就可能创建 ./config.yaml。
     sandbox = tempfile.TemporaryDirectory(prefix="aalc-tests-", ignore_cleanup_errors=True)
-    assets = Path(__file__).resolve().parents[1] / "assets" / "config"
-    shutil.copytree(assets, Path(sandbox.name) / "assets" / "config")
+    assets = Path(__file__).resolve().parents[1] / "assets"
+    for folder in ("config", "game_data"):
+        shutil.copytree(assets / folder, Path(sandbox.name) / "assets" / folder)
     os.chdir(sandbox.name)
 
     def cleanup() -> None:
