@@ -152,6 +152,7 @@ class LabelWithComboBox(QFrame):
         vbox=True,
         parent=None,
         tips: str | None = None,
+        item_text=None,
     ):
         super().__init__(parent)
         self.setObjectName(config_name)
@@ -166,7 +167,7 @@ class LabelWithComboBox(QFrame):
         self.layout_.setContentsMargins(0, 0, 0, 0)
         self.label = BaseLabel(label_text)
         self.combo_box = BaseComboBox(config_name)
-        self.combo_box.add_items(items)
+        self.combo_box.add_items(items, item_text)
         self.layout_.addWidget(self.label)
         if vbox is not True:
             self.layout_.addSpacing(10)

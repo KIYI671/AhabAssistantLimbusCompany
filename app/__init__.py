@@ -4,7 +4,6 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP
 
 from app.mediator import Mediator
 from module.config import cfg
-from module.game_data.sinners import SINNERS
 from module.game_data.systems import SYSTEMS
 
 mediator = Mediator()
@@ -62,18 +61,7 @@ set_after_completion_options = {
 }
 all_teams = {f"Team{i}": i for i in range(1, 41)}
 coutinuous_times = {f"{count} 次": count for count in range(1, 11)}
-all_systems = {
-    QT_TRANSLATE_NOOP("BaseComboBox", "烧伤"): 0,
-    QT_TRANSLATE_NOOP("BaseComboBox", "流血"): 1,
-    QT_TRANSLATE_NOOP("BaseComboBox", "震颤"): 2,
-    QT_TRANSLATE_NOOP("BaseComboBox", "破裂"): 3,
-    QT_TRANSLATE_NOOP("BaseComboBox", "呼吸"): 4,
-    QT_TRANSLATE_NOOP("BaseComboBox", "沉沦"): 5,
-    QT_TRANSLATE_NOOP("BaseComboBox", "充能"): 6,
-    QT_TRANSLATE_NOOP("BaseComboBox", "斩击"): 7,
-    QT_TRANSLATE_NOOP("BaseComboBox", "突刺"): 8,
-    QT_TRANSLATE_NOOP("BaseComboBox", "打击"): 9,
-}
+all_systems = {system.name.zh: index for index, system in enumerate(SYSTEMS)}
 shop_strategy = {
     QT_TRANSLATE_NOOP("BaseComboBox", "出售"): 0,
     QT_TRANSLATE_NOOP("BaseComboBox", "合成"): 1,
@@ -139,10 +127,6 @@ mirror_floor_options = {
 blank_team_setting = {}
 
 
-all_sinners_name = [sinner.key for sinner in SINNERS]
-
-all_systems_name = {index: system.key for index, system in enumerate(SYSTEMS)}
-
 second_system_mode = [
     "second_system_fuse_IV",
     "second_system_buy",
@@ -170,16 +154,7 @@ all_combobox_config_name = [
 ]
 
 all_checkbox_config_name = [
-    "system_burn",
-    "system_bleed",
-    "system_tremor",
-    "system_rupture",
-    "system_poise",
-    "system_sinking",
-    "system_charge",
-    "system_slash",
-    "system_pierce",
-    "system_blunt",
+    *(f"system_{system.key}" for system in SYSTEMS),
     "do_not_heal",
     "do_not_buy",
     "do_not_fuse",

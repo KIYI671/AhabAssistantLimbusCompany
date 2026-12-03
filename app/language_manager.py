@@ -168,3 +168,7 @@ class LanguageManager(metaclass=SingletonMeta):
     @staticmethod
     def _component_name(component) -> str:
         return component.objectName() or str(component)
+
+
+def current_language() -> str:
+    return LanguageManager().current_lang or cfg.language_in_program
