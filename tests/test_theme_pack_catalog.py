@@ -2,8 +2,7 @@
 theme pack catalog test
 
 主题包权重的唯一来源是 assets/config/theme_pack_list.example.yaml
-app/theme_pack_setting_interface.py 只负责把权重 key 映射到展示名和封面
-用 AST + ruamel 静态比对两边，不 import UI 模块，避免依赖图形环境
+module/game_data/theme_packs.py 以主题包为单位登记中英关键词、OCR 备用片段和封面
 
 主题包选择走 Automation.find_str_in_text 的子串匹配（忽略空格），
 因此 key 是卡包名的片段而不是全名。find_str_in_text 按 dict 的插入顺序
@@ -13,15 +12,17 @@ app/theme_pack_setting_interface.py 只负责把权重 key 映射到展示名和
 
 from __future__ import annotations
 
-import ast
+import copy
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
+import pytest
 from ruamel.yaml import YAML
+
+from module.game_data.theme_packs import THEME_PACK_BY_KEYWORD, THEME_PACKS, set_theme_pack_weight
 
 REPO_ROOT: Path = Path(__file__).resolve().parents[1]
 CATALOG_PATH: Path = REPO_ROOT / "assets" / "config" / "theme_pack_list.example.yaml"
-INTERFACE_PATH: Path = REPO_ROOT / "app" / "theme_pack_setting_interface.py"
 COVER_DIR: Path = REPO_ROOT / "assets" / "app" / "theme_packs"
 
 
@@ -40,22 +41,14 @@ def _catalog() -> Dict[str, Dict[str, int]]:
     }
 
 
-def _interface_dict(name: str) -> Dict[str, str]:
-    """从 theme_pack_setting_interface.py 的 AST 里提取指定的字面量字典"""
-    tree: ast.Module = ast.parse(INTERFACE_PATH.read_text(encoding="utf-8"))
-    for node in tree.body:
-        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Dict):
-            continue
-        for target in node.targets:
-            if isinstance(target, ast.Name) and target.id == name:
-                return ast.literal_eval(node.value)
-    raise AssertionError(f"theme_pack_setting_interface.py 里找不到 {name}")
-
-
 def _keywords(*sections: str) -> List[str]:
     """按 get_effective_theme_pack_list 合并名单的顺序取出关键词"""
     catalog = _catalog()
     return [key for section in sections for key in catalog[section]]
+
+
+def _english_fallbacks() -> List[Tuple[str, str]]:
+    return [(alias, pack.keyword_en) for pack in THEME_PACKS for alias in pack.ocr_aliases_en]
 
 
 def _match(text: str, keywords: List[str]) -> Optional[str]:
@@ -89,12 +82,49 @@ def test_user_config_merge_drops_keywords_removed_from_the_example() -> None:
     assert merged["theme_pack_list_hard"] == {"excessive": -5}
 
 
-def test_ocr_alternatives_are_configured_on_both_sides() -> None:
-    # 备用名称在 GUI 中不展示，但必须和主名称一样在 yaml 里有独立权重
-    cn_keys = set(_keywords("theme_pack_list_cn", "theme_pack_list_hard_cn"))
-    for alternative, main_name in _interface_dict("CN_OCR_ALTERNATIVES").items():
-        assert alternative in cn_keys, f"OCR 备用名称 {alternative} 未配置权重"
-        assert main_name in cn_keys, f"OCR 主名称 {main_name} 未配置权重"
+def test_example_yaml_lists_exactly_the_catalog_keywords() -> None:
+    # 主关键词和 OCR 备用片段在 yaml 里都要有独立权重，yaml 里也不能有目录外的 key
+    catalog = _catalog()
+    for section, weights in catalog.items():
+        keywords = [
+            keyword for pack in THEME_PACKS for name, keys in pack.weight_keys() if name == section for keyword in keys
+        ]
+        assert len(keywords) == len(set(keywords)), f"{section} 有关键词属于多个主题包"
+        assert set(weights) == set(keywords), section
+
+
+def test_every_keyword_of_a_pack_shares_one_default_weight() -> None:
+    # 同一主题包的中英关键词与备用片段权重必须一致，否则选包行为会随界面语言或 OCR 结果变化
+    catalog = _catalog()
+    for pack in THEME_PACKS:
+        weights = {catalog[section][key] for section, keys in pack.weight_keys() for key in keys}
+        assert len(weights) == 1, f"{pack.keyword_en} 的默认权重不一致：{weights}"
+
+
+@pytest.mark.parametrize(
+    ("edited_keyword", "synced"),
+    [
+        (
+            "未曾面对",
+            {"theme_pack_list": ["unconf"], "theme_pack_list_cn": ["无作为", "未曾面对"]},
+        ),
+        (
+            "Theb",
+            {"theme_pack_list_hard": ["Theb", "b·e"], "theme_pack_list_hard_cn": ["凤·皇", "凤皇"]},
+        ),
+    ],
+)
+def test_editing_one_keyword_updates_the_whole_theme_pack(edited_keyword: str, synced: Dict[str, List[str]]) -> None:
+    # 权重弹窗只展示当前语言的主关键词，改一个卡片要同步另一种语言和所有 OCR 备用片段
+    weights = YAML().load(CATALOG_PATH.read_text(encoding="utf-8"))
+    expected = copy.deepcopy(weights)
+    for section, keys in synced.items():
+        for key in keys:
+            expected[section][key] = 7
+
+    set_theme_pack_weight(weights, THEME_PACK_BY_KEYWORD[edited_keyword], 7)
+
+    assert weights == expected
 
 
 def test_renamed_translations_keep_old_and_new_keywords() -> None:
@@ -170,38 +200,13 @@ def test_english_keywords_do_not_shadow_other_theme_packs() -> None:
         assert _match(name, en_keywords) == expected, name
 
 
-def test_english_ocr_fallbacks_are_configured_on_both_sides() -> None:
-    # 英文 OCR 短片段兜底与中文侧（海边/切琢/凤皇）同构：yaml 里紧跟主
-    # 关键词配置独立权重。备用 key 不能进 NAME_MAP，否则反向映射会被它
-    # 覆盖，主 key 的权重不再随中文界面调整而同步（Theb/b·e 先例）
-    catalog = _catalog()
-    name_maps = {
-        False: _interface_dict("THEME_PACK_NAME_MAP"),
-        True: _interface_dict("THEME_PACK_HARD_NAME_MAP"),
-    }
-    for fallback, main in _interface_dict("EN_OCR_ALTERNATIVES").items():
-        hard = main in catalog["theme_pack_list_hard"]
-        weights = catalog["theme_pack_list_hard" if hard else "theme_pack_list"]
-        assert main in weights, f"英文 OCR 主关键词 {main} 未在 yaml 中配置权重"
-        assert fallback in weights, f"英文 OCR 兜底 {fallback} 未在 yaml 中配置权重"
-        assert weights[fallback] == weights[main], f"英文 OCR 兜底 {fallback} 与主关键词 {main} 权重不一致"
-        assert fallback not in name_maps[hard], f"英文 OCR 兜底 {fallback} 不应进入 NAME_MAP"
-
-
 def test_english_ocr_fallbacks_are_short_unique_fragments() -> None:
     # 兜底片段必须比主关键词短，且只出现在自己卡包的英文名里，
     # 否则会像修掉的 und/wrath 一样抢走别的卡包
-    image_maps = {
-        **_interface_dict("THEME_PACK_IMAGE_MAP"),
-        **_interface_dict("THEME_PACK_HARD_IMAGE_MAP"),
-    }
-    english_names = {
-        key: Path(filename).stem.lower().replace(" ", "")
-        for key, filename in image_maps.items()
-    }
+    english_names = {pack.keyword_en: Path(pack.cover).stem.lower().replace(" ", "") for pack in THEME_PACKS}
     english_names["mnestic"] = "mnesticexperience"
 
-    for fallback, main in _interface_dict("EN_OCR_ALTERNATIVES").items():
+    for fallback, main in _english_fallbacks():
         assert len(fallback) < len(main), f"英文 OCR 兜底 {fallback} 没有缩短关键词"
         if "·" in fallback:
             # 带点号的兜底只匹配 OCR 误识别，官方卡包名里不会出现点号
@@ -217,44 +222,23 @@ def test_english_ocr_fallbacks_are_short_unique_fragments() -> None:
 
 
 def test_english_keywords_do_not_cover_each_other() -> None:
-    # 除设计内的主备对（EN_OCR_ALTERNATIVES）外，任意两个英文关键词不得
+    # 除设计内的主备对（ocr_aliases_en）外，任意两个英文关键词不得
     # 互为子串：过短的片段会抢走别的卡包（und/wrath 教训）。后续新增短链
     # 与其他关键词冲突时，此测试会先报出未登记或缺失的覆盖关系
     keywords = _keywords("theme_pack_list", "theme_pack_list_hard")
     expected_covers = {
         frozenset((fallback, main))
-        for fallback, main in _interface_dict("EN_OCR_ALTERNATIVES").items()
+        for fallback, main in _english_fallbacks()
         if fallback.lower() in main.lower() or main.lower() in fallback.lower()
     }
     covers = set()
     for index, first in enumerate(keywords):
-        for second in keywords[index + 1:]:
+        for second in keywords[index + 1 :]:
             if first.lower() in second.lower() or second.lower() in first.lower():
                 covers.add(frozenset((first, second)))
     assert covers == expected_covers, (
-        f"英文关键词存在未登记的覆盖关系：{covers - expected_covers}；"
-        f"登记但实际不覆盖：{expected_covers - covers}"
+        f"英文关键词存在未登记的覆盖关系：{covers - expected_covers}；登记但实际不覆盖：{expected_covers - covers}"
     )
-
-
-def test_weights_match_between_languages() -> None:
-    # 同一卡包的中英默认权重必须一致，否则选包行为会随界面语言变化
-    catalog = _catalog()
-    name_map = _interface_dict("THEME_PACK_NAME_MAP")
-    hard_name_map = _interface_dict("THEME_PACK_HARD_NAME_MAP")
-    for en_section, cn_section, mapping in (
-        ("theme_pack_list", "theme_pack_list_cn", name_map),
-        ("theme_pack_list_hard", "theme_pack_list_hard_cn", hard_name_map),
-    ):
-        en_weights, cn_weights = catalog[en_section], catalog[cn_section]
-        mismatched = {
-            en_key: (weight, mapping[en_key], cn_weights[mapping[en_key]])
-            for en_key, weight in en_weights.items()
-            if en_key in mapping
-            and mapping[en_key] in cn_weights
-            and weight != cn_weights[mapping[en_key]]
-        }
-        assert mismatched == {}, f"{en_section} 与 {cn_section} 权重不一致：{mismatched}"
 
 
 def test_unknown_fallback_weight_is_configurable() -> None:
@@ -283,9 +267,5 @@ def test_unknown_keyword_never_shadows_a_real_theme_pack() -> None:
 
 def test_configured_covers_exist() -> None:
     # 展示名和封面都以权重 key 为准，配置了封面就必须有对应图片
-    for name in ("THEME_PACK_IMAGE_MAP", "THEME_PACK_HARD_IMAGE_MAP"):
-        missing = sorted(
-            cover for cover in _interface_dict(name).values()
-            if not (COVER_DIR / cover).is_file()
-        )
-        assert missing == [], f"{name} 配置了不存在的封面：{missing}"
+    missing = sorted(pack.cover for pack in THEME_PACKS if not (COVER_DIR / pack.cover).is_file())
+    assert missing == [], f"配置了不存在的封面：{missing}"
