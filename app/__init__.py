@@ -61,7 +61,7 @@ set_after_completion_options = {
 }
 all_teams = {f"Team{i}": i for i in range(1, 41)}
 coutinuous_times = {f"{count} 次": count for count in range(1, 11)}
-all_systems = {system.name.zh: index for index, system in enumerate(SYSTEMS)}
+all_systems = {system.name.zh: system.key for system in SYSTEMS}
 shop_strategy = {
     QT_TRANSLATE_NOOP("BaseComboBox", "出售"): 0,
     QT_TRANSLATE_NOOP("BaseComboBox", "合成"): 1,
