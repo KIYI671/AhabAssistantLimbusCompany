@@ -15,6 +15,18 @@ def load_theme_pack_names() -> dict[int, LocalizedName]:
     return {theme_id: LocalizedName(**name) for theme_id, name in data.items()}
 
 
+# EXTREME 专用主题包，AALC 跑不到 EXTREME 楼层
+EXTREME_ONLY_THEME_IDS = range(1501, 1521)
+
+
+def theme_pack_candidates(language: str) -> dict[int, str]:
+    return {
+        theme_id: name.for_language(language)
+        for theme_id, name in load_theme_pack_names().items()
+        if theme_id not in EXTREME_ONLY_THEME_IDS
+    }
+
+
 @dataclass(frozen=True, kw_only=True)
 class ThemePack:
     keyword_en: str
