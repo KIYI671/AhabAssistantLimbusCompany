@@ -114,7 +114,7 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
                 max_weight = max(weight_list)
                 log.debug(f"当前主题包权重列表：{list(zip(pack_name, weight_list))}")
                 # 如果存在权重最大值大于等于优选阈值的主题包，则选择该主题包
-                if max_weight >= int(theme_list.preferred_thresholds):
+                if max_weight >= weight_config["preferred_thresholds"]:
                     max_index = weight_list.index(max_weight)
                     pack = all_theme_pack[max_index]
                     auto.mouse_drag_down(pack[0], pack[1])
