@@ -118,7 +118,7 @@ THEME_PACKS: tuple[ThemePack, ...] = (
     ThemePack("Theb", "凤·皇", "The BE.png", hard=True, ocr_aliases_en=("b·e",), ocr_aliases_zh=("凤皇",)),
     ThemePack("anarchy", "纷繁", "An Anarchy of Colors.png", hard=True),
     ThemePack("creed", "保存的", "Creed of Preservation.png", hard=True),
-    ThemePack("readvent", "暴食", "Readvent of Gluttony.png", hard=True),
+    ThemePack("readvent", "重临", "Readvent of Gluttony.png", hard=True),
 )
 
 THEME_PACK_BY_KEYWORD: dict[str, ThemePack] = {
