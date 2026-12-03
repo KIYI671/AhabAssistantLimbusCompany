@@ -3,20 +3,16 @@ from dataclasses import dataclass
 
 from ruamel.yaml import YAML
 
+from module.game_data.names import LocalizedName
+
 THEME_PACK_COVER_DIR = "./assets/app/theme_packs"
 THEME_PACK_NAMES_PATH = "./assets/game_data/theme_pack_names.yaml"
 
 
-@dataclass(frozen=True)
-class ThemePackName:
-    en: str
-    zh: str
-
-
-def load_theme_pack_names() -> dict[int, ThemePackName]:
+def load_theme_pack_names() -> dict[int, LocalizedName]:
     with open(THEME_PACK_NAMES_PATH, encoding="utf-8") as file:
         data = YAML(typ="safe").load(file)
-    return {theme_id: ThemePackName(**name) for theme_id, name in data.items()}
+    return {theme_id: LocalizedName(**name) for theme_id, name in data.items()}
 
 
 @dataclass(frozen=True, kw_only=True)

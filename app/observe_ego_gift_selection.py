@@ -9,20 +9,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-# 体系值与下拉框选项保持一致，用于校验配置是否合法。
-OBSERVE_SYSTEM_KEYS = (
-    "burn",
-    "bleed",
-    "tremor",
-    "rupture",
-    "sinking",
-    "poise",
-    "charge",
-    "slash",
-    "pierce",
-    "blunt",
-    "general",
-)
+from module.game_data.systems import OBSERVE_SYSTEMS
+
+OBSERVE_SYSTEM_KEYS = tuple(system.key for system in OBSERVE_SYSTEMS)
 OBSERVE_LEVEL_VALUES = (1, 2, 3)
 OBSERVE_ROW_VALUES = tuple(range(1, 11))
 OBSERVE_COL_VALUES = tuple(range(1, 9))
