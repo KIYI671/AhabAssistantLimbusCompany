@@ -182,6 +182,8 @@ AALC的项目离不开以下开源项目的帮助
 
 [ChineseFont.ttf](./assets/app/fonts/ChineseFont.ttf)文件来源于[更纱黑体](https://github.com/be5invis/Sarasa-Gothic)，该部分代码遵循 **SIL Open Font License** 许可证。
 
+[theme_pack_names.yaml](./assets/game_data/theme_pack_names.yaml)中的主题包中文名来源于[零协会汉化](https://github.com/LocalizeLimbusCompany/LocalizeLimbusCompany)，该部分内容遵循 **CC BY-NC-SA 4.0** 许可证。
+
 ### 统一致谢
 
 直接或间接参与到本软件开发的所有人员

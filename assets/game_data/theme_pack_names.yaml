@@ -1,0 +1,371 @@
+# 由 scripts/sync_theme_pack_names.py 生成，请勿手动修改。
+# key 是游戏内主题包 ID。
+# en：游戏本体 EN_MirrorDungeonTheme-1.json。
+# zh：零协会汉化 LocalizeLimbusCompany Release 2026120302（https://github.com/LocalizeLimbusCompany/LocalizeLimbusCompany），
+#     以 CC BY-NC-SA 4.0 授权（https://creativecommons.org/licenses/by-nc-sa/4.0/），本文件中文名部分沿用该协议。
+1001:
+  en: The Forgotten
+  zh: 被遗忘者们
+1002:
+  en: The Outcast
+  zh: 无归属者
+1003:
+  en: Flat-broke Gamblers
+  zh: 身无分文的赌徒
+1004:
+  en: Automated Factory
+  zh: 自动工厂
+1005:
+  en: The Unloving
+  zh: 无法去爱
+1006:
+  en: Nagel und Hammer
+  zh: 钉与锤
+1007:
+  en: Faith & Erosion
+  zh: 信仰与侵蚀
+1008:
+  en: The Unconfronting
+  zh: 未曾面对
+1009:
+  en: Nest, Workshop, and Technology
+  zh: 巢、工坊、技术
+1010:
+  en: Falling Flowers
+  zh: 落花
+1011:
+  en: Tearful Things
+  zh: 落泪者们
+1012:
+  en: The Unchanging
+  zh: 无改变者
+1013:
+  en: Lake World
+  zh: 湖的世界
+1014:
+  en: Crawling Abyss
+  zh: 伏行深渊
+1015:
+  en: The Evil Defining
+  zh: 定义为恶
+1016:
+  en: Dregs of the Manor
+  zh: 宅邸的副产物
+1017:
+  en: A Certain World
+  zh: 某个世界
+1018:
+  en: The Heartbreaking
+  zh: 心意相悖
+1019:
+  en: La Manchaland Re-opening
+  zh: 重新开园的拉·曼却领
+1020:
+  en: The Infinite Procession
+  zh: 无尽的游行
+1021:
+  en: The Dream Ending
+  zh: 梦之终焉
+1022:
+  en: Four Houses and Greed
+  zh: 四大家族与欲念
+1023:
+  en: The Surrendered Witnessing
+  zh: 不思观望
+1024:
+  en: Charm, Wander, Doubt
+  zh: 魅惑、彷徨、猜疑
+1025:
+  en: Textbook
+  zh: 教材
+1026:
+  en: Blade and Artwork
+  zh: 刀与作品
+1027:
+  en: The Unsevering
+  zh: 无割舍者
+1028:
+  en: Storefront Campout
+  zh: 开店抢购
+1029:
+  en: An Anarchy of Colors
+  zh: 纷繁的色彩
+1030:
+  en: Creed of Preservation
+  zh: 保存的信念
+1031:
+  en: Readvent of Gluttony
+  zh: 暴食重临
+1101:
+  en: Hell's Chicken
+  zh: 地狱鸡
+1102:
+  en: S.E.A.
+  zh: 去·海·边
+1103:
+  en: Miracle in District 20
+  zh: 20区的奇迹
+1104:
+  en: Yield My Flesh to Claim Their Bones
+  zh: 肉斩骨断
+1105:
+  en: Timekilling Time
+  zh: 时间杀人时间
+1106:
+  en: Murder on the WARP Express
+  zh: WARP快车谋杀案
+1107:
+  en: The Noon of Violet
+  zh: 紫罗兰的正午
+1108:
+  en: Line 1
+  zh: 1号线
+1109:
+  en: Line 2
+  zh: 2号线
+1110:
+  en: Line 3
+  zh: 3号线
+1111:
+  en: 'Line 4 - Section #3'
+  zh: 4号线 - 第3区段
+1112:
+  en: 'Line 4 - Section #4'
+  zh: 4号线 - 第4区段
+1113:
+  en: Miracle in District 20 BokGak
+  zh: 20区的奇迹 复刻
+1114:
+  en: Full-Stopped by a Bullet
+  zh: 由子弹画下的句点
+1115:
+  en: LCB Regular Check-up
+  zh: LCB定期体检
+1116:
+  en: Yield My Flesh to Claim Their Bones BokGak
+  zh: 肉斩骨断 复刻
+1117:
+  en: Nocturnal Sweeping
+  zh: 深夜清扫
+1118:
+  en: Line 5
+  zh: 5号线
+1119:
+  en: Hatred and Despair
+  zh: 憎恶与绝望
+1120:
+  en: Timekilling Time BokGak
+  zh: 时间杀人时间 复刻
+1121:
+  en: Spring Cultivation
+  zh: 切磋琢春
+1122:
+  en: Pilgrimage of Compassion
+  zh: 善意的巡礼
+1123:
+  en: Murder on the WARP Express BokGak
+  zh: WARP快车谋杀案 复刻
+1124:
+  en: The Dusk of Amber
+  zh: 琥珀色的黄昏
+1125:
+  en: LCB Regular Check-up BokGak
+  zh: LCB定期体检 复刻
+1126:
+  en: Twining Threads
+  zh: 绞丝结线
+1127:
+  en: Nocturnal Sweeping BokGak
+  zh: 深夜清扫 复刻
+1128:
+  en: Mnestic Experience
+  zh: 经验记忆
+1129:
+  en: The Wedge in the Wake of Dawnbreak
+  zh: 黎明后贯穿而来之楔
+1201:
+  en: Slicers & Dicers
+  zh: 斩切者们
+1202:
+  en: To be Cleaved
+  zh: 当斩之物
+1203:
+  en: Piercers & Penetrators
+  zh: 穿刺者们
+1204:
+  en: To be Pierced
+  zh: 当贯之物
+1205:
+  en: Crushers & Breakers
+  zh: 粉碎者们
+1206:
+  en: To be Crushed
+  zh: 当碎之物
+1301:
+  en: Repressed Wrath
+  zh: 压抑的暴怒
+1302:
+  en: Unbound Wrath
+  zh: 解放的暴怒
+1303:
+  en: Emotional Repression
+  zh: 受情感压迫者
+1304:
+  en: Addicting Lust
+  zh: 沉迷的色欲
+1305:
+  en: Tangling Lust
+  zh: 束缚的色欲
+1306:
+  en: Emotional Seduction
+  zh: 因情感困惑者
+1307:
+  en: Treadwheel Sloth
+  zh: 空转的怠惰
+1308:
+  en: Inert Sloth
+  zh: 停滞的怠惰
+1309:
+  en: Emotional Indolence
+  zh: 待情感懒惰者
+1310:
+  en: Devoured Gluttony
+  zh: 吞噬的暴食
+1311:
+  en: Excessive Gluttony
+  zh: 漫溢的暴食
+1312:
+  en: Emotional Craving
+  zh: 对情感饥渴者
+1313:
+  en: Degraded Gloom
+  zh: 堕落的忧郁
+1314:
+  en: Sunk Gloom
+  zh: 沉溺的忧郁
+1315:
+  en: Emotional Flood
+  zh: 于情感沉溺者
+1316:
+  en: Vain Pride
+  zh: 虚张声势的傲慢
+1317:
+  en: Tyrannical Pride
+  zh: 自以为是的傲慢
+1318:
+  en: Emotional Subservience
+  zh: 向情感屈从者
+1319:
+  en: Insignificant Envy
+  zh: 寒微的嫉妒
+1320:
+  en: Pitiful Envy
+  zh: 凄惨的嫉妒
+1321:
+  en: Emotional Judgment
+  zh: 被情感评判者
+1401:
+  en: Burning Haze
+  zh: 燃烧的摇曳
+1402:
+  en: Season of the Flame
+  zh: 盛火时节
+1403:
+  en: Trickled Sanguine Blood
+  zh: 渗出的赤血
+1404:
+  en: Mountain of Corpses, Sea of Blood
+  zh: 尸山血海
+1405:
+  en: Dizzying Waves
+  zh: 缭乱的波动
+1406:
+  en: Abnormal Seismic Zone
+  zh: 异常地震带
+1407:
+  en: Crushing External Force
+  zh: 破坏性外力
+1408:
+  en: Unrelenting Might
+  zh: 破竹之势
+1409:
+  en: Sinking Pang
+  zh: 沉于苦痛
+1410:
+  en: Sinking Deluge
+  zh: 沉沦泛滥
+1411:
+  en: Deep Sigh
+  zh: 深沉叹息
+1412:
+  en: Poised Breathing
+  zh: 循环呼吸
+1413:
+  en: Rising Power Supply
+  zh: 动力渐盈
+1414:
+  en: Thunder and Lightning
+  zh: 电闪雷鸣
+1501:
+  en: N Corp. New League of Nine Littérateurs
+  zh: N公司 新九人会
+1502:
+  en: Efflorescing Greenery
+  zh: 绽放的绿林
+1503:
+  en: Line 3 - Terminus
+  zh: 3号线 - 终点站
+1504:
+  en: Bridle of Infinity
+  zh: 永劫的枷锁
+1505:
+  en: S.E.A. C.R
+  zh: 去·海·边·激·蟹
+1506:
+  en: Impenetrable Path
+  zh: 无尽的死路
+1507:
+  en: Who Couldn't be Bloodfiends
+  zh: 无法成为血魔的人们
+1508:
+  en: A Beautiful Voice
+  zh: 美妙的嗓音
+1509:
+  en: The Dawn of Green
+  zh: 绿色的黎明
+1510:
+  en: Into a Certain Library's Book
+  zh: 进入某座图书馆的某本藏书
+1511:
+  en: Code Purple
+  zh: 紫色编码
+1512:
+  en: Bearers of Weight
+  zh: 身负重担者们
+1513:
+  en: 'Line 1 : MADNESS'
+  zh: '1号线 : 疯狂'
+1514:
+  en: Blessed Carnival
+  zh: 充满祝福的嘉年华
+1515:
+  en: Fairy Tale
+  zh: 精灵童话
+1516:
+  en: Bloodtinged Ichthyic Odor
+  zh: 血腥味
+1517:
+  en: Complete & Total Extermination
+  zh: 即刻处刑时间
+1518:
+  en: The Master of La Manchaland
+  zh: 拉·曼却领之主
+1519:
+  en: Chachihu
+  zh: 插翅虎
+1520:
+  en: A Midspring Night's Dream 2
+  zh: 仲春夜之梦2
+3001:
+  en: The B.E.
+  zh: 凤·皇
