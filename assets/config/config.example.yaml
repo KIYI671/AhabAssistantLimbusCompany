@@ -149,7 +149,7 @@ mirror_keyboard_simple_pathfinding: False # 简单键盘寻路（始终按↑，
 teams_active_queue: [] # 镜牢启用队伍的执行队列（单一事实源）
 teams:
   '1':
-    team_system: 0 # 队伍使用的体系
+    team_system: burn # 队伍使用的体系
     team_number: 1 # 使用的队伍序号
     shop_strategy: 0 # 商店策略
     sinners_be_select: 0 # 有几名罪人被选中
@@ -159,7 +159,7 @@ teams:
     system_bleed: False # 弃置流血饰品
     system_tremor: False # 弃置震颤饰品
     system_rupture: False # 弃置破裂饰品
-    system_poise: False # 弃置呼吸饰品
+    system_poise: False # 弃置呼吸法饰品
     system_sinking: False # 弃置沉沦饰品
     system_charge: False # 弃置充能饰品
     system_slash: False # 弃置斩击饰品
@@ -191,9 +191,9 @@ teams:
     shopping_strategy_select: 0 # 购物策略
     opening_items: False # 自定义开局道具
     opening_items_select: 0 # 开局道具选择顺序
-    opening_items_system: 0 # 开局道具体系
+    opening_items_system: burn # 开局道具体系
     second_system: False # 启用第二体系
-    second_system_select: 0 # 第二体系
+    second_system_select: burn # 第二体系
     second_system_setting: 0 # 第二体系启用时间
     second_system_action: [0, 0, 0, 0] # 第二体系行动模式
     skill_replacement: False # 自定义技能替换
