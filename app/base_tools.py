@@ -417,11 +417,7 @@ class BaseComboBox(BaseLayout):
         self.items = items
         saved_value = cfg.get_value(self.config_name)
         if saved_value is not None:
-            items_list = list(items.items())
-            for i, (_, value) in enumerate(items_list):
-                if value == saved_value:
-                    self.combo_box.setCurrentIndex(i)
-                    break
+            self.set_value(saved_value)
         self.combo_box.currentIndexChanged.connect(self.on_change)
 
     def times_text(self, count: int) -> str:
@@ -436,8 +432,11 @@ class BaseComboBox(BaseLayout):
         else:
             self.send_switch_signal({self.config_name: value})
 
-    def set_options(self, index):
-        self.combo_box.setCurrentIndex(index)
+    def set_value(self, value):
+        for index, item_value in enumerate(self.items.values()):
+            if item_value == value:
+                self.combo_box.setCurrentIndex(index)
+                return
 
     def set_box_enabled(self, b: bool):
         self.combo_box.setEnabled(b)

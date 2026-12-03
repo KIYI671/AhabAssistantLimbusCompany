@@ -354,14 +354,11 @@ class TeamSettingCard(QFrame):
 
         for combobox in all_combobox_config_name:
             if self.findChild(BaseComboBox, combobox):
-                if combobox == "team_number":
-                    self.findChild(BaseComboBox, combobox).set_options(getattr(self.team_setting, combobox) - 1)
-                else:
-                    self.findChild(BaseComboBox, combobox).set_options(getattr(self.team_setting, combobox))
-                    if combobox == "team_system":
-                        self.foolproof(getattr(self.team_setting, combobox))
+                self.findChild(BaseComboBox, combobox).set_value(getattr(self.team_setting, combobox))
+                if combobox == "team_system":
+                    self.foolproof(getattr(self.team_setting, combobox))
 
-        self.findChild(BaseComboBox, "defense_for_solo_turns").set_options(self.team_setting.defense_for_solo_turns - 1)
+        self.findChild(BaseComboBox, "defense_for_solo_turns").set_value(self.team_setting.defense_for_solo_turns)
 
         # 读取编队码设置
         if team_code_input := self.findChild(BaseLineEdit, "team_code"):
