@@ -34,6 +34,7 @@ from app.page_card import (
     PageSetWindows,
 )
 from app.team_setting_card import TeamSettingCard
+from app.workers.script_task import create_ui_task_hooks, my_script_task
 from module.after_completion_types import (
     ACTION_EXIT_AALC,
     ACTION_EXIT_EMULATOR,
@@ -54,7 +55,7 @@ from module.system_actions import (
     get_after_completion_config,
     set_after_completion_config,
 )
-from tasks.base.script_task_scheme import my_script_task
+from tasks.base.task_hooks import set_task_hooks
 from utils.utils import check_hard_mirror_time
 
 
@@ -801,6 +802,7 @@ class FarmingInterfaceLeft(QWidget):
     def connect_mediator(self):
         # 连接所有可能信号
         screen.set_stop_callback(mediator.link_start.emit)
+        set_task_hooks(create_ui_task_hooks())
         mediator.link_start.connect(self.my_stop_shortcut)
         mediator.pause_resume.connect(self.pause_or_resume_tasks)
         mediator.kill_signal.connect(self.stop_AALC)
