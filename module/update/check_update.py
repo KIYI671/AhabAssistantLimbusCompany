@@ -495,6 +495,10 @@ def update(assets_url):
         log.error(f"下载失败，请检查网络: {e}")
     except OSError as e:
         log.error(f"文件操作失败: {e}")
+    finally:
+        # 无论下载成功、失败还是中途结束，都通知主窗口隐藏进度环，
+        # 避免进度环以最终百分比常驻界面、遮挡页面右下角的操作按钮。
+        mediator.download_finished.emit()
 
 
 def start_update_thread(assets_url):
