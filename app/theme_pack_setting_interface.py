@@ -46,7 +46,7 @@ from module.config.theme_pack_import_export import (
     import_theme_pack_weight_from_base64,
 )
 from module.game_data.names import LocalizedName
-from module.game_data.theme_packs import load_theme_pack_names, theme_pack_cover_path
+from module.game_data.theme_packs import load_theme_pack_names, theme_pack_cover_path, theme_pack_ids_only_in
 
 THEME_PACK_PREVIEW_SIZE = QSize(150, 272)
 THEME_PACK_CARD_BATCH_SIZE = 5
@@ -340,12 +340,19 @@ class ThemePackSettingDialog(FramelessDialog):
         self.threshold_layout.addWidget(self.unknown_weight_spinbox)
         self.threshold_layout.addStretch()
 
-        # 主题包按游戏 ID 排列
-        self.pack_group_label = SubtitleLabel(self.tr("主题包"), self)
-        self.grid_widget = QWidget()
-        self.grid_layout = QGridLayout(self.grid_widget)
-        self.grid_layout.setSpacing(16)
-        self.grid_layout.setContentsMargins(0, 0, 0, 0)
+        # 普通模式分组：普通模式会出现的主题包（困难模式也会出现）
+        self.normal_group_label = SubtitleLabel(self.tr("普通模式主题包"), self)
+        self.normal_grid_widget = QWidget()
+        self.normal_grid_layout = QGridLayout(self.normal_grid_widget)
+        self.normal_grid_layout.setSpacing(16)
+        self.normal_grid_layout.setContentsMargins(0, 0, 0, 0)
+
+        # 困难模式分组：只在困难模式出现的主题包
+        self.hard_group_label = SubtitleLabel(self.tr("困难模式主题包"), self)
+        self.hard_grid_widget = QWidget()
+        self.hard_grid_layout = QGridLayout(self.hard_grid_widget)
+        self.hard_grid_layout.setSpacing(16)
+        self.hard_grid_layout.setContentsMargins(0, 0, 0, 0)
 
         # 按钮区域
         self.button_widget = QWidget()
@@ -422,8 +429,11 @@ class ThemePackSettingDialog(FramelessDialog):
         self.scroll_layout.addWidget(self.info_label)
         self.scroll_layout.addWidget(self.threshold_widget)
         self.scroll_layout.addSpacing(10)
-        self.scroll_layout.addWidget(self.pack_group_label)
-        self.scroll_layout.addWidget(self.grid_widget)
+        self.scroll_layout.addWidget(self.normal_group_label)
+        self.scroll_layout.addWidget(self.normal_grid_widget)
+        self.scroll_layout.addSpacing(10)
+        self.scroll_layout.addWidget(self.hard_group_label)
+        self.scroll_layout.addWidget(self.hard_grid_widget)
         self.scroll_layout.addStretch()
         # 注意：按钮区域不再添加到滚动布局中
 
@@ -482,14 +492,21 @@ class ThemePackSettingDialog(FramelessDialog):
 
         # 直接设置各内容区域的背景色
         self.scroll_widget.setStyleSheet(f"background-color: {bg_color};")
-        self.grid_widget.setStyleSheet(f"background-color: {bg_color};")
+        self.normal_grid_widget.setStyleSheet(f"background-color: {bg_color};")
+        self.hard_grid_widget.setStyleSheet(f"background-color: {bg_color};")
 
     def load_theme_packs(self):
         """排队加载主题包卡片，让对话框先完成显示。"""
         col_count = 5  # 每行5个卡片
-        for index, theme_id in enumerate(sorted(self.config_data["theme_pack_weights"])):
-            weight = self.config_data["theme_pack_weights"][theme_id]
-            self._pending_cards.append((theme_id, weight, *divmod(index, col_count)))
+        theme_ids = sorted(self.config_data["theme_pack_weights"])
+        hard_only = theme_pack_ids_only_in("hard")
+        for grid_layout, group in (
+            (self.normal_grid_layout, [theme_id for theme_id in theme_ids if theme_id not in hard_only]),
+            (self.hard_grid_layout, [theme_id for theme_id in theme_ids if theme_id in hard_only]),
+        ):
+            for index, theme_id in enumerate(group):
+                weight = self.config_data["theme_pack_weights"][theme_id]
+                self._pending_cards.append((theme_id, weight, grid_layout, *divmod(index, col_count)))
 
         self._set_card_actions_enabled(False)
         self._card_load_timer.start(0)
@@ -497,11 +514,11 @@ class ThemePackSettingDialog(FramelessDialog):
     def _load_theme_pack_batch(self):
         """每轮创建少量卡片，避免打开对话框前长时间阻塞 UI 线程。"""
         for _ in range(min(THEME_PACK_CARD_BATCH_SIZE, len(self._pending_cards))):
-            theme_id, weight, row, col = self._pending_cards.popleft()
+            theme_id, weight, grid_layout, row, col = self._pending_cards.popleft()
             card = ThemePackCard(theme_id, self.theme_pack_names[theme_id], weight)
             card.weight_changed.connect(self._on_weight_changed)
             self.cards[theme_id] = card
-            self.grid_layout.addWidget(card, row, col)
+            grid_layout.addWidget(card, row, col)
 
         if self._pending_cards:
             self._card_load_timer.start(0)
@@ -673,13 +690,25 @@ class ThemePackSettingDialog(FramelessDialog):
         code = export_theme_pack_weight_to_base64(team_num)
         if code:
             QApplication.clipboard().setText(code)
-            BaseInfoBar.success(title=self.tr("导出成功"), content=self.tr("配置码已复制到剪贴板"),
-                orient=Qt.Orientation.Horizontal, isClosable=True,
-                position=InfoBarPosition.TOP, duration=3000, parent=self)
+            BaseInfoBar.success(
+                title=self.tr("导出成功"),
+                content=self.tr("配置码已复制到剪贴板"),
+                orient=Qt.Orientation.Horizontal,
+                isClosable=True,
+                position=InfoBarPosition.TOP,
+                duration=3000,
+                parent=self,
+            )
         else:
-            BaseInfoBar.error(title=self.tr("导出失败"), content=self.tr("无法导出配置码"),
-                orient=Qt.Orientation.Horizontal, isClosable=True,
-                position=InfoBarPosition.TOP, duration=3000, parent=self)
+            BaseInfoBar.error(
+                title=self.tr("导出失败"),
+                content=self.tr("无法导出配置码"),
+                orient=Qt.Orientation.Horizontal,
+                isClosable=True,
+                position=InfoBarPosition.TOP,
+                duration=3000,
+                parent=self,
+            )
 
     def on_import_code(self):
         """从配置码导入主题包权重"""
@@ -699,13 +728,25 @@ class ThemePackSettingDialog(FramelessDialog):
         if import_theme_pack_weight_from_base64(code.strip(), team_num):
             self._show_config(theme_list.load_weights(self.save_path))
             self._has_unsaved_changes = False
-            BaseInfoBar.success(title=self.tr("导入成功"), content=self.tr("主题包权重已导入"),
-                orient=Qt.Orientation.Horizontal, isClosable=True,
-                position=InfoBarPosition.TOP, duration=3000, parent=self)
+            BaseInfoBar.success(
+                title=self.tr("导入成功"),
+                content=self.tr("主题包权重已导入"),
+                orient=Qt.Orientation.Horizontal,
+                isClosable=True,
+                position=InfoBarPosition.TOP,
+                duration=3000,
+                parent=self,
+            )
         else:
-            BaseInfoBar.error(title=self.tr("导入失败"), content=self.tr("无法解析配置码"),
-                orient=Qt.Orientation.Horizontal, isClosable=True,
-                position=InfoBarPosition.TOP, duration=3000, parent=self)
+            BaseInfoBar.error(
+                title=self.tr("导入失败"),
+                content=self.tr("无法解析配置码"),
+                orient=Qt.Orientation.Horizontal,
+                isClosable=True,
+                position=InfoBarPosition.TOP,
+                duration=3000,
+                parent=self,
+            )
 
     def save_and_close(self):
         """保存配置到文件并关闭对话框"""
@@ -729,7 +770,8 @@ class ThemePackSettingDialog(FramelessDialog):
         )
         self.threshold_label.setText(self.tr("优选阈值"))
         self.unknown_weight_label.setText(self.tr("未知卡包权重"))
-        self.pack_group_label.setText(self.tr("主题包"))
+        self.normal_group_label.setText(self.tr("普通模式主题包"))
+        self.hard_group_label.setText(self.tr("困难模式主题包"))
         self.batch_menu_button.setText(self.tr("批量操作"))
         self.reset_action.setText(self.tr("重置为默认"))
         self.set_to_global_action.setText(self.tr("拉取全局配置"))
