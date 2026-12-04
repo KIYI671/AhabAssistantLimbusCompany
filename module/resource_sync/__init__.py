@@ -11,6 +11,7 @@ from .manifest import (
 from .service import (
     DEFAULT_LOCAL_IMAGES_DIR,
     ResourceApplyResult,
+    ResourceCheckPayload,
     ResourceCheckResult,
     ResourceCheckStatus,
     ResourceSyncPlan,
@@ -18,8 +19,6 @@ from .service import (
 )
 from .source import get_default_sources
 from .state import LOCAL_STATE_PATH
-from .worker import ResourceCheckPayload, ResourceSyncWorker, ResourceWorkerMode
-
 
 __all__ = [
     "DEFAULT_LOCAL_IMAGES_DIR",
@@ -34,7 +33,5 @@ __all__ = [
     "ResourcePackageEntry",
     "ResourceSyncPlan",
     "ResourceSyncService",
-    "ResourceSyncWorker",
-    "ResourceWorkerMode",
     "get_default_sources",
 ]
