@@ -800,6 +800,7 @@ class FarmingInterfaceLeft(QWidget):
 
     def connect_mediator(self):
         # 连接所有可能信号
+        screen.set_stop_callback(mediator.link_start.emit)
         mediator.link_start.connect(self.my_stop_shortcut)
         mediator.pause_resume.connect(self.pause_or_resume_tasks)
         mediator.kill_signal.connect(self.stop_AALC)
