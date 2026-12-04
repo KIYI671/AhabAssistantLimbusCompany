@@ -23,6 +23,7 @@ from qfluentwidgets import (
 from app import mediator
 from app.base_combination import *
 from app.base_tools import *
+from app.common.log_dispatcher import ui_log_dispatcher
 from app.common.ui_config import get_log_text_edit_qss, set_border_style
 from app.language_manager import LanguageManager
 from app.page_card import (
@@ -49,7 +50,6 @@ from module.config import TeamSetting, cfg
 from module.game_and_screen import screen
 from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
-from module.logger.my_log import ui_log_dispatcher
 from module.system_actions import (
     get_after_completion_config,
     set_after_completion_config,
