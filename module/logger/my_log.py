@@ -25,7 +25,10 @@ class TranslationFormatter(colorlog.ColoredFormatter):
     def format(self, record):
         if self._translator is not None:
             record.msg = self._translator(str(record.msg))
-        record.pathname = os.path.relpath(record.pathname, self.project_root)
+        try:
+            record.pathname = os.path.relpath(record.pathname, self.project_root)
+        except ValueError:
+            pass
 
         return super().format(record)
 
