@@ -38,6 +38,7 @@
   - 强调色统一用 `qfluentwidgets.themeColor()`。
   - 强调色底上的前景色用 `on_accent()`，按 W3C WCAG 2.x 对比度自动选黑色或白色。
   - 柔和强调底色用 `accent_tint()`。
+  - 浅一些的强调色用 `accent_tone(AccentTone.SOFT)`（强调色占 60%，其余混白色）或 `accent_tone(AccentTone.PALE)`（占 30%）。不用 `ThemeColor.LIGHT_1/2/3`：浅色主题下它们只把亮度乘 1.05，深红强调色看不出区别。
   - 拼接单个 QSS 颜色用 `qss_color()`（不透明返回 `#RRGGBB`，半透明返回 `#AARRGGBB`）。
 - **实例隔离**：`theme_palette()` 每次调用都返回新对象，避免调用方 `QColor.setAlpha()` 改坏共享实例。
 - **主题切换响应**：
@@ -45,7 +46,7 @@
   - 使用 `setCustomStyleSheet()` 的控件直接用 `--ThemeColorPrimary`。
   - 直接调用 `setStyleSheet()` 的控件需要同时连接 `qconfig.themeChanged` 和 `qconfig.themeColorChanged`。
 
-## 间距与圆角（`app/common/theme.py`）
+## 间距、圆角与字号（`app/common/theme.py`）
 
 - **间距 `Spacing`**：按 4px 网格取值，`XS=4`、`S=8`、`M=12`、`L=16`、`XL=24`、`XXL=32`。常见搭配：
   - 同组控件之间（按钮组、导航项、表单行）：`XS` 或 `S`。
@@ -55,7 +56,8 @@
   - `SMALL=4`：徽章、标签、Tooltip 等小元素。
   - `CONTROL=5`：按钮、输入框、分段控件、普通卡片（同 `PushButton`、`LineEdit`、`CardWidget`）。
   - `OVERLAY=8`：弹窗、Flyout、浮层面板、悬浮卡片（同 `ElevatedCardWidget`、`Flyout`）。
-- **Python 布局与自绘**：`Spacing`、`Radius` 是 `IntEnum`，可直接传给 Qt：
+- **字号 `FontSize`**（px）：`CAPTION=12`、`BODY=14`、`BODY_LARGE=16`、`SUBTITLE=20`、`TITLE=28`。`CAPTION`、`BODY`、`SUBTITLE`、`TITLE` 和 qfluentwidgets 的同名 Label 一致；`BODY_LARGE` 用于正文偏大场景。代码里不写裸的字号数字，用 `setFont(widget, FontSize.BODY_LARGE)` 或 `getFont(FontSize.BODY)`。
+- **Python 布局与自绘**：`Spacing`、`Radius`、`FontSize` 是 `IntEnum`，可直接传给 Qt：
 
   ```python
   layout.setSpacing(Spacing.S)
@@ -63,7 +65,7 @@
   painter.drawRoundedRect(rect, Radius.CONTROL, Radius.CONTROL)
   ```
 
-- **QSS 模板**：`render_qss()` / `render_qss_pair()` 默认提供 `$spacing_xs` … `$spacing_xxl` 与 `$radius_small`、`$radius_control`、`$radius_overlay`（已带 `px` 单位），与配色占位符一起使用；个别控件需要特殊值时，用同名关键字参数覆盖（如 `radius_control="0px"`）：
+- **QSS 模板**：`render_qss()` / `render_qss_pair()` 默认提供 `$spacing_xs` … `$spacing_xxl`、`$radius_small`、`$radius_control`、`$radius_overlay` 与 `$font_caption` … `$font_title`（已带 `px` 单位），与配色占位符一起使用；个别控件需要特殊值时，用同名关键字参数覆盖（如 `radius_control="0px"`）：
 
   ```python
   QSS = """
