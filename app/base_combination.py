@@ -57,6 +57,7 @@ from app.card.messagebox_custom import (
     MessageBoxEdit,
     MessageBoxSpinbox,
 )
+from app.common.font_manager import font_manager
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
     OBSERVE_COL_VALUES,
@@ -64,7 +65,6 @@ from app.observe_ego_gift_selection import (
     OBSERVE_ROW_VALUES,
     ObserveGiftSelection,
 )
-from module.font_manager import font_manager
 from module.logger import log
 from module.my_error.my_error import settingsTypeError
 from module.update.check_update import check_update
