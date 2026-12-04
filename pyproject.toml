@@ -73,7 +73,7 @@ files = [
     "app/language_manager.py",
     "app/windows_toast.py",
     "app/announcement_board.py",
-    "module/update/check_update.py",
+    "app/workers/update.py",
     "tasks/base/script_task_scheme.py",
     "tasks/tools/production_module.py",
     "app/theme_pack_setting_interface.py",
