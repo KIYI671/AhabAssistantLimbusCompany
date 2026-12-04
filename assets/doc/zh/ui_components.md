@@ -40,6 +40,7 @@
   - 柔和强调底色用 `accent_tint()`。
   - 浅一些的强调色用 `accent_tone(AccentTone.SOFT)`（强调色占 60%，其余混白色）或 `accent_tone(AccentTone.PALE)`（占 30%）。不用 `ThemeColor.LIGHT_1/2/3`：浅色主题下它们只把亮度乘 1.05，深红强调色看不出区别。
   - 拼接单个 QSS 颜色用 `qss_color()`（不透明返回 `#RRGGBB`，半透明返回 `#AARRGGBB`）。
+- **帮助页 Markdown 样式**：`assets/styles/github-markdown-{light,dark}.css` 是生成的，不要直接改。改样式改 `scripts/github_markdown.template.css`；改完运行 `uv run python scripts/update_github_markdown_css.py`，它按 CSS 第一行记的 github-markdown-css 版本重新生成；加 `--latest` 改用 npm 上的最新版。
 - **实例隔离**：`theme_palette()` 每次调用都返回新对象，避免调用方 `QColor.setAlpha()` 改坏共享实例。
 - **主题切换响应**：
   - 手写 `QPainter` 控件在 `paintEvent()` / `paint()` 中现取 `theme_palette()` 和 `themeColor()`。
