@@ -65,9 +65,9 @@ from app.observe_ego_gift_selection import (
     OBSERVE_ROW_VALUES,
     ObserveGiftSelection,
 )
+from app.workers.update import check_update
 from module.logger import log
 from module.my_error.my_error import settingsTypeError
-from module.update.check_update import check_update
 from utils.utils import decrypt_string, encrypt_string
 
 

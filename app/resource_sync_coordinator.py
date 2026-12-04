@@ -12,6 +12,7 @@ from qfluentwidgets import InfoBarPosition, isDarkTheme
 from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm
 from app.common.theme import qss_color, theme_palette
 from app.workers.resource_sync import ResourceCheckPayload, ResourceSyncWorker, ResourceWorkerMode
+from app.workers.update import UpdateStatus, check_update
 from module.config import cfg
 from module.logger import log
 from module.resource_sync import (
@@ -20,10 +21,6 @@ from module.resource_sync import (
     ResourceCheckStatus,
     ResourceSyncPlan,
     ResourceSyncService,
-)
-from module.update.check_update import (
-    UpdateStatus,
-    check_update,
 )
 
 
