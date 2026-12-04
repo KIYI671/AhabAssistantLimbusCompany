@@ -74,7 +74,7 @@ files = [
     "app/windows_toast.py",
     "app/announcement_board.py",
     "app/workers/update.py",
-    "tasks/base/script_task_scheme.py",
+    "app/workers/script_task.py",
     "tasks/tools/production_module.py",
     "app/theme_pack_setting_interface.py",
     "i18n/myapp_en.ts",
