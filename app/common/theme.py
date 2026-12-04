@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor
 from qfluentwidgets import isDarkTheme, themeColor
 
 
+# 尺寸
 class Spacing(IntEnum):
     XS = 4
     S = 8
@@ -22,13 +23,17 @@ class Radius(IntEnum):
     OVERLAY = 8
 
 
-_GEOMETRY_QSS_VALUES = {
-    f"{prefix}_{token.name.lower()}": f"{token.value}px"
-    for prefix, scale in (("spacing", Spacing), ("radius", Radius))
-    for token in scale
-}
+class FontSize(IntEnum):
+    """字号（px）；CAPTION / BODY / SUBTITLE / TITLE 与 qfluentwidgets 的 CaptionLabel、BodyLabel、SubtitleLabel、TitleLabel 一致"""
+
+    CAPTION = 12
+    BODY = 14
+    BODY_LARGE = 16
+    SUBTITLE = 20
+    TITLE = 28
 
 
+# 配色
 @dataclass(frozen=True, slots=True)
 class ThemePalette:
     text_primary: QColor
@@ -92,6 +97,33 @@ def theme_palette(is_dark: bool | None = None) -> ThemePalette:
     return _dark_palette() if is_dark else _light_palette()
 
 
+# 强调色
+class AccentTone(IntEnum):
+    """强调色的深浅档，值是强调色所占的百分比，其余部分混白色；越往后越浅"""
+
+    FULL = 100
+    SOFT = 60
+    PALE = 30
+
+
+def accent_tone(tone: AccentTone, accent: QColor | None = None) -> QColor:
+    # 不用 ThemeColor.LIGHT_1/2/3：浅色主题下它们只把亮度乘 1.05，深红强调色几乎看不出变化
+    if accent is None:
+        accent = themeColor()
+    weight = tone / 100
+    return QColor.fromRgbF(*(c * weight + (1 - weight) for c in (accent.redF(), accent.greenF(), accent.blueF())))
+
+
+def accent_tint(accent: QColor | None = None, is_dark: bool | None = None) -> QColor:
+    if accent is None:
+        accent = themeColor()
+    if is_dark is None:
+        is_dark = isDarkTheme()
+    tint = QColor(accent)
+    tint.setAlpha(40 if is_dark else 28)
+    return tint
+
+
 def _relative_luminance(color: QColor) -> float:
     # W3C WCAG 2.x 相对亮度算法：先做 sRGB 去 gamma 线性化，再按人眼 RGB 权重加权
     def lin(c: float) -> float:
@@ -110,14 +142,12 @@ def on_accent(accent: QColor | None = None) -> QColor:
     return QColor(255, 255, 255) if contrast_white >= contrast_black else QColor(0, 0, 0)
 
 
-def accent_tint(accent: QColor | None = None, is_dark: bool | None = None) -> QColor:
-    if accent is None:
-        accent = themeColor()
-    if is_dark is None:
-        is_dark = isDarkTheme()
-    tint = QColor(accent)
-    tint.setAlpha(40 if is_dark else 28)
-    return tint
+# QSS 模板
+_GEOMETRY_QSS_VALUES = {
+    f"{prefix}_{token.name.lower()}": f"{token.value}px"
+    for prefix, scale in (("spacing", Spacing), ("radius", Radius), ("font", FontSize))
+    for token in scale
+}
 
 
 def qss_color(color: QColor) -> str:
