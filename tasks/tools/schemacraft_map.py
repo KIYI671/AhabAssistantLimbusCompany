@@ -134,7 +134,8 @@ class FloorMap:
         while queue:
             cell = queue.popleft()
             node = view.nodes.get(cell)
-            if node and node.kind == self.kinds[cell] == "boss_node" and node.highlighted and cell not in self.rejected:
+            # 新版首领保持红色，以本次投掷点亮的完整路线判断可达性。
+            if node and node.kind == self.kinds[cell] == "boss_node" and cell not in self.rejected:
                 return cell
             neighbors = lit_roads.get(cell, set()) - reachable
             reachable.update(neighbors)
