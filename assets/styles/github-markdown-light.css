@@ -1,15 +1,15 @@
-/* light - Qt-compatible styles only */
+/* light：scripts/update_github_markdown_css.py 用 github-markdown-css 5.9.0 (MIT, sindresorhus) 的配色生成，改样式请改 scripts/github_markdown.template.css */
 QTextBrowser {
-  color: rgba(0, 0, 0, 0.75);
-  background-color: rgb(255, 255, 255);
+  color: #1f2328;
+  background-color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, "Microsoft YaHei", sans-serif;
   font-size: 16px;
   line-height: 1.5;
 }
 
 body {
-  color: rgba(0, 0, 0, 0.75);
-  background-color: rgb(255, 255, 255);
+  color: #1f2328;
+  background-color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, "Microsoft YaHei", sans-serif;
   font-size: 16px;
   line-height: 1.5;
@@ -41,7 +41,7 @@ h1 {
   font-weight: 600;
   padding-bottom: 5px;
   font-size: 32px;
-  border-bottom: 1px solid #d1d9e0;
+  border-bottom: 1px solid #dfe4e9;
 }
 
 h2 {
@@ -50,7 +50,7 @@ h2 {
   font-weight: 600;
   padding-bottom: 5px;
   font-size: 24px;
-  border-bottom: 1px solid #d1d9e0;
+  border-bottom: 1px solid #dfe4e9;
 }
 
 h3 {
@@ -167,8 +167,8 @@ kbd {
   color: #1f2328;
   vertical-align: middle;
   background-color: #f6f8fa;
-  border: 1px solid #d1d9e0;
-  border-bottom-color: #d1d9e0;
+  border: 1px solid #dfe4e9;
+  border-bottom-color: #dfe4e9;
 }
 
 table {
@@ -184,7 +184,7 @@ th {
 
 table tr {
   background-color: #ffffff;
-  border-top: 1px solid #d1d9e0;
+  border-top: 1px solid #dfe4e9;
 }
 
 table th {
@@ -214,7 +214,7 @@ tt {
   margin: 0px;
   font-size: 14px;
   white-space: pre;
-  background-color: #f0f0f0;
+  background-color: #f0f1f2;
 }
 
 pre code {
@@ -273,149 +273,4 @@ div.markdown-alert-tip {
 
 div.markdown-alert-caution {
   border-left-color: #cf222e;
-}
-
-/* Syntax highlighting colors (simplified for Qt compatibility) */
-span.pl-c {
-  color: #59636e;
-}
-
-span.pl-c1 {
-  color: #0550ae;
-}
-
-span.pl-v {
-  color: #0550ae;
-}
-
-span.pl-e {
-  color: #6639ba;
-}
-
-span.pl-en {
-  color: #6639ba;
-}
-
-span.pl-smi {
-  color: #1f2328;
-}
-
-span.pl-s1 {
-  color: #1f2328;
-}
-
-span.pl-ent {
-  color: #0550ae;
-}
-
-span.pl-k {
-  color: #cf222e;
-}
-
-span.pl-s {
-  color: #0a3069;
-}
-
-span.pl-pds {
-  color: #0a3069;
-}
-
-span.pl-pse {
-  color: #0a3069;
-}
-
-span.pl-sr {
-  color: #0a3069;
-}
-
-span.pl-cce {
-  color: #0a3069;
-}
-
-span.pl-sre {
-  color: #0a3069;
-}
-
-span.pl-sra {
-  color: #0a3069;
-}
-
-span.pl-smw {
-  color: #953800;
-}
-
-span.pl-bu {
-  color: #82071e;
-}
-
-span.pl-ii {
-  color: #f6f8fa;
-  background-color: #82071e;
-}
-
-span.pl-c2 {
-  color: #f6f8fa;
-  background-color: #cf222e;
-}
-
-span.pl-ml {
-  color: #3b2300;
-}
-
-span.pl-mh {
-  font-weight: bold;
-  color: #0550ae;
-}
-
-span.pl-ms {
-  font-weight: bold;
-  color: #0550ae;
-}
-
-span.pl-mi {
-  font-style: italic;
-  color: #1f2328;
-}
-
-span.pl-mb {
-  font-weight: bold;
-  color: #1f2328;
-}
-
-span.pl-md {
-  color: #82071e;
-  background-color: #ffebe9;
-}
-
-span.pl-mi1 {
-  color: #116329;
-  background-color: #dafbe1;
-}
-
-span.pl-mc {
-  color: #953800;
-  background-color: #ffd8b5;
-}
-
-span.pl-mi2 {
-  color: #d1d9e0;
-  background-color: #0550ae;
-}
-
-span.pl-mdr {
-  font-weight: bold;
-  color: #8250df;
-}
-
-span.pl-ba {
-  color: #59636e;
-}
-
-span.pl-sg {
-  color: #818b98;
-}
-
-span.pl-corl {
-  text-decoration: underline;
-  color: #0a3069;
 }
