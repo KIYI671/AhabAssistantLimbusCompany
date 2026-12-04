@@ -2994,8 +2994,14 @@ Unknown pack weight applies to packs whose name can't be read or that the game a
     <message>
         <location filename="../app/theme_pack_setting_interface.py" line="607"/>
         <location filename="../app/theme_pack_setting_interface.py" line="1181"/>
-        <source>主题包</source>
-        <translation>Theme Packs</translation>
+        <source>普通模式主题包</source>
+        <translation>Normal Mode Theme Packs</translation>
+    </message>
+    <message>
+        <location filename="../app/theme_pack_setting_interface.py" line="614"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1182"/>
+        <source>困难模式主题包</source>
+        <translation>Hard Mode Theme Packs</translation>
     </message>
     <message>
         <source>未知卡包权重</source>
