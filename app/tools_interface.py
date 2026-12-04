@@ -12,7 +12,7 @@ from qfluentwidgets import FluentIcon as FIF
 from app.base_combination import BasePushSettingCard, BaseSettingCardGroup
 from app.card.messagebox_custom import BaseInfoBar
 from app.language_manager import LanguageManager
-from tasks import tools
+from app.tools import manager as tool_manager
 
 
 class ToolsInterface(ScrollArea):
@@ -108,7 +108,7 @@ class ToolsInterface(ScrollArea):
             return
         if self.schemacraft_running():
             return
-        tool = tools.start(tool_name)
+        tool = tool_manager.start(tool_name)
         self.tools[tool_name] = tool
         while tool.initialized is False:
             QApplication.processEvents()

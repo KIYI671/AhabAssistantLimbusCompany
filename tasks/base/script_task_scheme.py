@@ -7,30 +7,14 @@ from time import sleep, time
 import win32api
 import win32con
 from playsound3 import playsound
-from PySide6.QtCore import QT_TRANSLATE_NOOP, QMutex, QThread
 
-from app import mediator
-from app.windows_toast import TemplateToast, send_toast
 from module.automation import auto
 from module.config import TeamSetting, cfg
 from module.decorator.decorator import begin_and_finish_time_log
 from module.game_and_screen import game_process, screen
 from module.game_and_screen.hdr import get_monitor_hdr_info
 from module.logger import log
-from module.my_error.my_error import (
-    backMainWinError,
-    cannotOperateGameError,
-    netWorkUnstableError,
-    notWaitError,
-    unableToFindTeamError,
-    unexpectNumError,
-    userStopError,
-    withOutAdminError,
-    withOutGameWinError,
-    withOutPicError,
-)
 from module.system_actions import (
-    apply_power_keep_awake,
     execute_after_completion,
     get_after_completion_config,
 )
@@ -40,6 +24,7 @@ from tasks.base.make_enkephalin_module import (
     make_enkephalin_module,
 )
 from tasks.base.retry_monitor import retry_monitor
+from tasks.base.task_hooks import TaskHooks, get_task_hooks
 from tasks.battle import battle
 from tasks.daily.get_prize import get_mail_prize, get_pass_prize
 from tasks.daily.luxcavation import EXP_luxcavation, thread_luxcavation
@@ -174,7 +159,7 @@ def init_game():
             screen.set_win()
 
 
-def _warn_if_game_monitor_hdr_enabled() -> None:
+def _warn_if_game_monitor_hdr_enabled(hooks: TaskHooks | None = None) -> None:
     if cfg.simulator or not bool(cfg.get_value("experimental_hdr_warning", True)):
         return
 
@@ -196,10 +181,12 @@ def _warn_if_game_monitor_hdr_enabled() -> None:
     if info is None or not info.hdr_enabled:
         return
 
-    acknowledged = Event()
     log.warning("检测到游戏所在显示器已开启 HDR，可能导致图像识别问题")
-    mediator.hdr_warning.emit(acknowledged)
-    acknowledged.wait()
+    active_hooks = hooks or get_task_hooks()
+    if active_hooks.on_hdr_warning is not None:
+        acknowledged = Event()
+        active_hooks.on_hdr_warning(acknowledged)
+        acknowledged.wait()
 
 
 def Resonate_with_Ahab():
@@ -286,7 +273,8 @@ def Buy_enkephalin():
     lunacy_to_enkephalin(times=times)
 
 
-def Mirror_task():
+def Mirror_task(hooks: TaskHooks | None = None):
+    active_hooks = hooks or get_task_hooks()
     # 判断执行镜牢任务的次数
     mir_times = cfg.set_mirror_count
     if cfg.infinite_dungeons:
@@ -295,7 +283,8 @@ def Mirror_task():
         mir_times = 1
         log.info("启用了保存困牢奖励，将只执行一次困牢，并且不结算")
     finish_times = 0
-    mediator.mirror_signal.emit(0, mir_times)
+    if active_hooks.on_mirror_progress is not None:
+        active_hooks.on_mirror_progress(0, mir_times)
     cfg.normalize_and_sync_team_state(persist=False)
     # 开始执行镜牢任务
     while mir_times > 0:
@@ -342,22 +331,25 @@ def Mirror_task():
 
             # 更新进度条
             finish_times += 1
-            mediator.mirror_signal.emit(finish_times, mir_times)
+            if active_hooks.on_mirror_progress is not None:
+                active_hooks.on_mirror_progress(finish_times, mir_times)
             msg = f"已完成 {finish_times} 次镜牢"
             log.info(msg)
             if finish_times == 1 and cfg.re_claim_rewards:  # 完成第一次镜牢后重新领取奖励
                 to_get_reward()
 
-    mediator.mirror_bar_kill_signal.emit()
+    if active_hooks.on_mirror_finished is not None:
+        active_hooks.on_mirror_finished()
     if cfg.re_claim_rewards and finish_times > 1:
         to_get_reward()
 
 
-def script_task() -> None | int:
+def script_task(hooks: TaskHooks | None = None) -> None | int:
+    active_hooks = hooks or get_task_hooks()
     start_time = time()
     # 获取（启动）游戏对游戏窗口进行设置
     init_game()
-    _warn_if_game_monitor_hdr_enabled()
+    _warn_if_game_monitor_hdr_enabled(active_hooks)
 
     if cfg.skip_enkephalin:
         log.info("设置了跳过合成脑啡肽，将不会自动合成\nSet to skip make enkephalin, it will not to do")
@@ -395,7 +387,7 @@ def script_task() -> None | int:
 
     # 执行镜牢任务
     if cfg.mirror:
-        task_list.append(Mirror_task)
+        task_list.append(lambda: Mirror_task(hooks=active_hooks))
 
     for task in task_list:
         task()
@@ -405,8 +397,6 @@ def script_task() -> None | int:
         screen.reset_win(activate=False)
 
     log.info("脚本任务已经完成")
-    QT_TRANSLATE_NOOP("WindowsToast", "AALC 运行结束")
-    QT_TRANSLATE_NOOP("WindowsToast", "所有任务已完成")
     dt_start = datetime.fromtimestamp(start_time)
     dt_end = datetime.fromtimestamp(time())
     duration = dt_end - dt_start
@@ -414,11 +404,8 @@ def script_task() -> None | int:
     minutes, seconds = divmod(secends, 60)
     hours, minutes = divmod(minutes, 60)
     run_time = f"{int(hours):02}:{int(minutes):02}:{int(seconds):02}"
-    send_toast(
-        "AALC 运行结束",
-        ["所有任务已完成", run_time],
-        template=TemplateToast.NormalTemplate,
-    )
+    if active_hooks.on_task_completed is not None:
+        active_hooks.on_task_completed(run_time)
     if cfg.resonate_with_Ahab:
         Resonate_with_Ahab()
 
@@ -443,62 +430,4 @@ def script_task() -> None | int:
 
     if should_exit_aalc:
         return 0
-
-
-class my_script_task(QThread):
-    def __init__(self):
-        # 初始化，构造函数
-        super().__init__()
-        self.mutex = QMutex()
-
-    def run(self):
-        self.mutex.lock()
-
-        try:
-            self._run()
-        except (
-            ConnectionError,
-            userStopError,
-            unableToFindTeamError,
-            unexpectNumError,
-            cannotOperateGameError,
-            netWorkUnstableError,
-            backMainWinError,
-            withOutGameWinError,
-            notWaitError,
-            withOutPicError,
-            withOutAdminError,
-        ) as e:
-            self.exception = e
-        except Exception as e:
-            self.exception = e
-            log.exception("脚本线程执行失败")
-        finally:
-            retry_monitor.stop()
-            self.mutex.unlock()
-
-    def terminate(self):
-        retry_monitor.stop()
-        super().terminate()
-        # TerminateThread 不会释放被杀线程持有的 RLock,换新锁防止后续任务取锁永久阻塞
-        auto.reset_safety_locks()
-
-    """def stop(self):
-        self.running=False
-        self.finished_signal.emit()"""
-
-    def _run(self):
-        keep_awake_enabled = bool(cfg.get_value("experimental_keep_screen_awake", False))
-        try:
-            if keep_awake_enabled:
-                apply_power_keep_awake(True)
-            ret = script_task()
-            if ret == 0:
-                mediator.kill_signal.emit()
-        finally:
-            if keep_awake_enabled:
-                # 先切回 AALC 再释放线程级防息屏，避免游戏仍持有前台时继续阻止息屏。
-                mediator.request_focus.emit()
-                self.msleep(800)  # 覆盖 WinRT toast 异步归还焦点（延迟约 600ms），再释放防息屏
-                apply_power_keep_awake(False)
-            auto.clear_img_cache()
+    return None

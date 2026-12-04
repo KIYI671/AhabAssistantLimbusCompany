@@ -39,6 +39,7 @@ from qframelesswindow.titlebar.title_bar_buttons import TitleBarButtonState
 from app import AnnouncementStatus, mediator
 from app.announcement_board import AnnouncementBoard, AnnouncementThread
 from app.card.messagebox_custom import MessageBoxConfirm, MessageBoxWarning
+from app.common.font_manager import font_manager
 from app.custom_pivot import FullWidthPivot
 from app.farming_interface import FarmingInterface
 from app.language_manager import LanguageManager
@@ -53,7 +54,6 @@ from module.after_completion_types import (
     normalize_after_completion_config,
 )
 from module.config import cfg
-from module.font_manager import font_manager
 from module.logger import log
 from module.system_actions import autodaily_exit_to_after_completion_config, suspend_completion_actions
 
