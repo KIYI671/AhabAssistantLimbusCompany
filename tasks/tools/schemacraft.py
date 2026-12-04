@@ -2,13 +2,12 @@ from dataclasses import dataclass
 from re import IGNORECASE, findall, search
 from threading import Event
 from time import monotonic, time_ns
+from typing import Callable
 
 import cv2
 import numpy as np
 import win32gui
 from PIL import Image
-from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 from win32con import WHEEL_DELTA
 
 from module.automation import auto
@@ -20,7 +19,6 @@ from module.logger import log
 from module.ocr import ocr
 from tasks.base.retry import get_task_stall_timeout, retry
 from tasks.tools.schemacraft_map import FloorMap, read_map
-from tasks.tools.ui_style import apply_tool_window_theme
 from utils.image_utils import ImageUtils
 from utils.path_manager import path_manager
 
@@ -162,11 +160,9 @@ class RewardChoice:
     deadline: float
 
 
-class SchemacraftRun(QThread):
-    status = Signal(str)
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
+class SchemacraftRunner:
+    def __init__(self, on_status: Callable[[str], None] | None = None):
+        self._on_status = on_status
         self.completed_rounds = 0
         self.stop_requested = Event()
         self.waiting_for_battle = False
@@ -194,12 +190,16 @@ class SchemacraftRun(QThread):
         self.map_since: float | None = None
         self.inactive_since: float | None = None
 
+    def _emit_status(self, message: str) -> None:
+        if self._on_status is not None:
+            self._on_status(message)
+
     def run(self):
         try:
             self._play()
         except Exception as error:
             log.exception("图式构筑运行出错")
-            self.status.emit(f"图式构筑已停止（{error}）")
+            self._emit_status(f"图式构筑已停止（{error}）")
         finally:
             self.log_node(interrupted=True)
 
@@ -208,7 +208,7 @@ class SchemacraftRun(QThread):
         if cfg.simulator:
             from tasks.base.script_task_scheme import init_game
 
-            self.status.emit("正在连接模拟器")
+            self._emit_status("正在连接模拟器")
             init_game()
             mouse = auto.input_handler
             capture = ScreenShot.take_screenshot
@@ -223,7 +223,7 @@ class SchemacraftRun(QThread):
                 try:
                     screen.handle.setForeground()
                 except win32gui.error:
-                    self.status.emit("请将游戏切到前台")
+                    self._emit_status("请将游戏切到前台")
             auto.init_input()
             mouse = BackgroundInput()
             capture = ScreenShot.take_screenshot_gdi
@@ -238,7 +238,7 @@ class SchemacraftRun(QThread):
         last_click = last_progress
         last_connection_check = last_progress
         battle_turn = 0
-        self.status.emit("正在识别游戏画面")
+        self._emit_status("正在识别游戏画面")
         while not self.stop_requested.is_set():
             if hwnd is not None and (screen.handle.hwnd != hwnd or not win32gui.IsWindow(hwnd)):
                 raise RuntimeError("游戏窗口已关闭")
@@ -246,7 +246,7 @@ class SchemacraftRun(QThread):
                 if self.inactive_since is None:
                     self.inactive_since = monotonic()
                     log.info("图式构筑：等待游戏窗口回到前台")
-                    self.status.emit("等待游戏窗口回到前台")
+                    self._emit_status("等待游戏窗口回到前台")
                 self.stop_requested.wait(0.75)
                 continue
             if self.inactive_since is not None:
@@ -257,7 +257,7 @@ class SchemacraftRun(QThread):
                 if self.pending_reward is not None:
                     self.pending_reward.deadline += foreground_wait
                 self.inactive_since = None
-                self.status.emit("继续识别游戏画面")
+                self._emit_status("继续识别游戏画面")
             frame = None
             if (image := capture(gray=False)) is not None:
                 width, height = image.size
@@ -322,7 +322,7 @@ class SchemacraftRun(QThread):
                     label, position = action
                     if position is None:
                         log.info(f"图式构筑：{label}")
-                        self.status.emit(label)
+                        self._emit_status(label)
                         return
                     if self.stop_requested.is_set():
                         break
@@ -339,7 +339,7 @@ class SchemacraftRun(QThread):
                                 foreground.mouse_scroll(-5 * WHEEL_DELTA)
                         else:
                             mouse.mouse_click(x, y)
-                        self.status.emit(label)
+                        self._emit_status(label)
                         log.info(f"图式构筑：{label}")
                         last_click = monotonic()
                         if action != last_action:
@@ -365,7 +365,7 @@ class SchemacraftRun(QThread):
             if monotonic() - last_progress > timeout:
                 raise RuntimeError(f"等待下一步超过 {timeout} 秒。请查看游戏当前画面，再点开始可继续")
             self.stop_requested.wait(0.75)
-        self.status.emit("图式构筑已停止")
+        self._emit_status("图式构筑已停止")
 
     def next_action(self, frame: SchemacraftFrame):
         if position := (
@@ -774,56 +774,3 @@ class SchemacraftRun(QThread):
                 self.pending_reward = RewardChoice(label, position, category, count, monotonic() + 8)
                 return label, position
         return None
-
-
-class SchemacraftTool(QWidget):
-    def __init__(self):
-        super().__init__()
-        self.worker = None
-        self.can_start = None
-        self.closing = False
-        self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setWindowTitle("图式构筑")
-        self.status = QLabel("击败第一层首领后结算并自动重开。请使用英文游戏界面。Steam 模式需保持游戏在前台。")
-        self.status.setWordWrap(True)
-        self.button = QPushButton("开始")
-        self.button.clicked.connect(self.toggle_run)
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.status)
-        layout.addWidget(self.button)
-        self.resize(380, 120)
-        apply_tool_window_theme(self, "SchemacraftTool")
-
-    def is_running(self):
-        return self.worker is not None and self.worker.isRunning()
-
-    def toggle_run(self):
-        if self.worker is not None:
-            self.worker.stop_requested.set()
-            self.button.setEnabled(False)
-            return
-        if self.can_start is not None and not self.can_start():
-            self.status.setText("请先停止主任务并关闭其他小工具。")
-            return
-        self.worker = SchemacraftRun(self)
-        self.worker.status.connect(self.status.setText)
-        self.worker.finished.connect(self.on_finished)
-        self.button.setText("停止")
-        self.worker.start()
-
-    def on_finished(self):
-        self.worker.deleteLater()
-        self.worker = None
-        if self.closing:
-            self.close()
-            return
-        self.button.setText("开始")
-        self.button.setEnabled(True)
-
-    def closeEvent(self, event):
-        if self.is_running():
-            self.closing = True
-            self.worker.stop_requested.set()
-            event.ignore()
-            return
-        super().closeEvent(event)
