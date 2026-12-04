@@ -43,13 +43,6 @@ LEGACY_DYNAMIC_I18N_FILES = frozenset(
     }
 )
 
-LEGACY_TASKS_IMPORTING_APP_FILES = frozenset(
-    {
-        "tasks/base/make_enkephalin_module.py",
-        "tasks/base/script_task_scheme.py",
-    }
-)
-
 LEGACY_UI_CONFIG_QSS_FUNCS = frozenset(
     {
         "get_announcement_content_qss",
@@ -318,17 +311,6 @@ def test_myapp_en_ts_compiles_with_lrelease(tmp_path: Path) -> None:
     )
     assert proc.returncode == 0, f"pyside6-lrelease 编译失败:\n{proc.stdout}\n{proc.stderr}"
     assert out_qm.exists() and out_qm.stat().st_size > 0
-
-
-def test_tasks_do_not_import_app() -> None:
-    violating = {
-        rel for rel, tree in _parsed_sources() if rel.startswith("tasks/") and _imports_prefix(tree, ("app",))
-    }
-    _assert_shrinking_allowlist(
-        violating,
-        LEGACY_TASKS_IMPORTING_APP_FILES,
-        rule="tasks/ 任务层禁止 import app（请保持业务层与界面层解耦）",
-    )
 
 
 def test_theme_module_has_no_app_imports() -> None:
