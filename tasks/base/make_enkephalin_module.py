@@ -1,4 +1,5 @@
 from time import sleep
+from typing import Callable
 
 from module.automation import auto
 from module.config import cfg
@@ -6,6 +7,7 @@ from module.decorator.decorator import begin_and_finish_time_log
 from module.logger import log
 
 from .retry import retry
+from .task_hooks import get_task_hooks
 
 
 def get_the_timing(return_time=False):
@@ -76,7 +78,13 @@ def get_current_enkephalin():
 
 
 @begin_and_finish_time_log(task_name="体力换饼", calculate_time=False)
-def make_enkephalin_module(cancel=True, skip=True, *, task_name: str = "体力换饼"):
+def make_enkephalin_module(
+    cancel=True,
+    skip=True,
+    *,
+    task_name: str = "体力换饼",
+    on_stall: Callable[[str], None] | None = None,
+):
     """体力换饼的模块
     Args:
         cancel (bool): 是否点击取消按钮 (即关闭换体界面)
@@ -105,15 +113,14 @@ def make_enkephalin_module(cancel=True, skip=True, *, task_name: str = "体力�
                 log.warning(msg)
                 last_log_time = now_time
         if now_time - start_time > 60:
-            from app import mediator
-
             if first_popup_warning and (last_log_time is None or now_time - last_log_time > 5):
                 # only do it once
                 first_popup_warning = False
                 log.warning(f"已尝试{task_name}超过1分钟，脚本将停止运行，请先检查语言配置，或检查电脑配置是否支持")
-                mediator.link_start.emit()
                 message = f"脚本卡死在{task_name}，请检查语言配置，或检查电脑配置是否支持"
-                mediator.warning.emit(message)
+                stall_callback = on_stall or get_task_hooks().on_enkephalin_stall
+                if stall_callback is not None:
+                    stall_callback(message)
         # 自动截图
         if auto.take_screenshot() is None:
             continue
