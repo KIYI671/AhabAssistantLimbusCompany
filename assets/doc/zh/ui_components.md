@@ -45,6 +45,40 @@
   - 使用 `setCustomStyleSheet()` 的控件直接用 `--ThemeColorPrimary`。
   - 直接调用 `setStyleSheet()` 的控件需要同时连接 `qconfig.themeChanged` 和 `qconfig.themeColorChanged`。
 
+## 间距与圆角（`app/common/theme.py`）
+
+- **间距 `Spacing`**：按 4px 网格取值，`XS=4`、`S=8`、`M=12`、`L=16`、`XL=24`、`XXL=32`。常见搭配：
+  - 同组控件之间（按钮组、导航项、表单行）：`XS` 或 `S`。
+  - 卡片、面板内边距：`M` 或 `L`。
+  - 页面边距、分组之间：`XL` 或 `XXL`。
+- **圆角 `Radius`**：与 `qfluentwidgets` 自带控件保持一致，只分三档：
+  - `SMALL=4`：徽章、标签、Tooltip 等小元素。
+  - `CONTROL=5`：按钮、输入框、分段控件、普通卡片（同 `PushButton`、`LineEdit`、`CardWidget`）。
+  - `OVERLAY=8`：弹窗、Flyout、浮层面板、悬浮卡片（同 `ElevatedCardWidget`、`Flyout`）。
+- **Python 布局与自绘**：`Spacing`、`Radius` 是 `IntEnum`，可直接传给 Qt：
+
+  ```python
+  layout.setSpacing(Spacing.S)
+  layout.setContentsMargins(Spacing.L, Spacing.M, Spacing.L, Spacing.M)
+  painter.drawRoundedRect(rect, Radius.CONTROL, Radius.CONTROL)
+  ```
+
+- **QSS 模板**：`render_qss()` / `render_qss_pair()` 默认提供 `$spacing_xs` … `$spacing_xxl` 与 `$radius_small`、`$radius_control`、`$radius_overlay`（已带 `px` 单位），与配色占位符一起使用；个别控件需要特殊值时，用同名关键字参数覆盖（如 `radius_control="0px"`）：
+
+  ```python
+  QSS = """
+      #panel {
+          background: $surface;
+          border: 1px solid $divider;
+          border-radius: $radius_overlay;
+          padding: $spacing_m $spacing_l;
+      }
+  """
+  light_qss, dark_qss = render_qss_pair(QSS)
+  ```
+
+- 新代码不要再写 `6px`、`10px` 这类网格外的数值；确实需要时（如 1px 描边、指示条高度）可以直接写，不必强行套用 token。
+
 ## Qt / PySide6 i18n 约定
 
 - **静态表与常量**：静态映射表、常量定义处用 `QT_TRANSLATE_NOOP("FixedContext", "原文")`，取值处用 `QCoreApplication.translate(CONTEXT, text)`。
