@@ -227,10 +227,18 @@ pre code {
 }
 
 pre {
-    padding: 16px;
     font-size: 14px;
     line-height: 1.45;
     color: #c9d1d9;
+}
+
+table.codeblock {
+    margin-bottom: 16px;
+}
+
+table.codeblock td {
+    padding: 16px;
+    border: 0px;
     background-color: rgb(52, 52, 52);
 }
 
