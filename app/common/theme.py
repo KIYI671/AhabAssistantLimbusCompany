@@ -1,8 +1,32 @@
 from dataclasses import dataclass, fields
+from enum import IntEnum
 from string import Template
 
 from PySide6.QtGui import QColor
 from qfluentwidgets import isDarkTheme, themeColor
+
+
+class Spacing(IntEnum):
+    XS = 4
+    S = 8
+    M = 12
+    L = 16
+    XL = 24
+    XXL = 32
+
+
+class Radius(IntEnum):
+    # 与 qfluentwidgets 自带控件对齐：PushButton / LineEdit / CardWidget 为 5，Flyout / ElevatedCard 为 8
+    SMALL = 4
+    CONTROL = 5
+    OVERLAY = 8
+
+
+_GEOMETRY_QSS_VALUES = {
+    f"{prefix}_{token.name.lower()}": f"{token.value}px"
+    for prefix, scale in (("spacing", Spacing), ("radius", Radius))
+    for token in scale
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,7 +134,8 @@ def render_qss(
 ) -> str:
     # 用 $token 渲染单份 QSS 模板，避免在 Python f-string 里双写 {{}}
     palette = theme_palette(is_dark)
-    values = {field.name: qss_color(getattr(palette, field.name)) for field in fields(ThemePalette)}
+    values = dict(_GEOMETRY_QSS_VALUES)
+    values.update((field.name, qss_color(getattr(palette, field.name))) for field in fields(ThemePalette))
     for key, value in extra.items():
         values[key] = qss_color(value) if isinstance(value, QColor) else value
     return Template(template).substitute(values)
