@@ -148,3 +148,18 @@ def test_renumbering_teams_moves_a_newer_weight_file_as_is(tmp_path: Path, start
     theme_list.set_team_weight_config_from_team(1, 2)
 
     assert Path(theme_list.build_team_weight_path(1)).read_bytes() == source.read_bytes()
+
+
+@pytest.mark.parametrize(
+    ("content", "reason"),
+    [("", "文件为空"), ("format_version: 2\nteam_number: 很多\n", "team_number"), ("team_system: [\n", "line")],
+    ids=["empty", "invalid value", "broken yaml"],
+)
+def test_unreadable_team_export_reports_why(tmp_path: Path, content: str, reason: str) -> None:
+    exported = tmp_path / "bad.yaml"
+    exported.write_text(content, encoding="utf-8")
+
+    team_setting, weights, [error] = import_team_settings(str(exported), 1)
+
+    assert (team_setting, weights) == (None, None)
+    assert reason in error
