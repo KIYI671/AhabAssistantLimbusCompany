@@ -10,6 +10,7 @@ from module.config.format_version import (
     FORMAT_VERSION_KEY,
     UnsupportedFormatError,
     check_format_version,
+    current_version,
     upgrade_to_current,
 )
 from module.config.legacy.team_setting import upgrade_team_setting
@@ -18,7 +19,7 @@ from module.logger import log
 from utils.file_utils import sanitize_filename
 
 TEAM_FILE_UPGRADES = (upgrade_team_setting,)
-TEAM_FILE_FORMAT_VERSION = len(TEAM_FILE_UPGRADES)
+TEAM_FILE_FORMAT_VERSION = current_version(TEAM_FILE_UPGRADES)
 
 
 def generate_team_export_filename(team_num: int) -> str:
