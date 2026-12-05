@@ -17,7 +17,7 @@ class Mediator(QObject):
     download_complete = Signal(str)
     warning = Signal(str)
     hdr_warning = Signal(object)
-    finished_signal = Signal()
+    finished_signal = Signal(object)
     script_finished = Signal()
     kill_signal = Signal()
     pause_resume = Signal()
@@ -25,8 +25,9 @@ class Mediator(QObject):
     completion_suppressed_changed = Signal(bool)
     # 任务线程通过信号请求主窗口抢回前台，避免跨层直接操作 UI。
     request_focus = Signal()
-    mirror_signal = Signal(int, int)  # 运行的当前次数和总次数
+    mirror_signal = Signal(int, int, bool)  # 运行的当前次数、总次数、是否困难模式
     mirror_bar_kill_signal = Signal()
+    task_item_started = Signal(str)  # 当前正在执行的任务 id，结束时发空串
     hotkey_listener_stop_signal = Signal()
     hotkey_listener_start_signal = Signal()
 

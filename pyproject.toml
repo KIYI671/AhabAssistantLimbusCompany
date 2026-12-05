@@ -77,6 +77,9 @@ files = [
     "tasks/base/script_task_scheme.py",
     "tasks/tools/production_module.py",
     "app/theme_pack_setting_interface.py",
+    "app/task_queue/queue_panel.py",
+    "app/task_queue/queue_view.py",
+    "app/task_queue/texts.py",
     "i18n/myapp_en.ts",
 ]
 
