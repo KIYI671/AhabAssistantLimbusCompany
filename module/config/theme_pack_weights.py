@@ -4,15 +4,24 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Mapping
+from functools import partial
 from typing import Any
 
 from ruamel.yaml import YAML
 
 from module import THEME_PACK_LIST_EXAMPLE_PATH
+from module.config.format_version import upgrade_to_current
 from module.config.legacy.theme_pack_weights import upgrade_theme_pack_weights
 
 WEIGHTS_KEY = "theme_pack_weights"
 SCALAR_KEYS = ("preferred_thresholds", "unknown_weight")
+
+
+def _upgrades(base: Mapping[str, Any]):
+    return (partial(upgrade_theme_pack_weights, base=base),)
+
+
+WEIGHTS_FORMAT_VERSION = len(_upgrades({}))
 
 
 def _is_weight(value: object) -> bool:
@@ -48,8 +57,11 @@ def normalize_theme_pack_weights(data: Mapping[str, Any], base: Mapping[str, Any
 
 
 def read_theme_pack_weights(data: Mapping[str, Any], base: Mapping[str, Any]) -> dict[str, Any]:
-    """读入外部数据（权重文件、导入内容，可能是旧格式），返回完整的配置。"""
-    return normalize_theme_pack_weights(upgrade_theme_pack_weights(data, base), base)
+    """读入外部数据（权重文件、导入内容，可能是旧格式），返回完整的配置。
+
+    数据来自更新版本的 AALC 时抛 UnsupportedFormatError。
+    """
+    return normalize_theme_pack_weights(upgrade_to_current(data, _upgrades(base)), base)
 
 
 def load_default_weights(path: str = THEME_PACK_LIST_EXAMPLE_PATH) -> dict[str, Any]:

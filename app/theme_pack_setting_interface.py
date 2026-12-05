@@ -36,8 +36,10 @@ from qframelesswindow import FramelessDialog, StandardTitleBar
 
 from app.base_tools import BaseSpinBox
 from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm, MessageBoxEdit
+from app.format_notices import show_unsupported_format_error
 from app.language_manager import LanguageManager
 from module.config import cfg, theme_list
+from module.config.format_version import UnsupportedFormatError
 from module.config.theme_pack_import_export import (
     export_theme_pack_weight,
     export_theme_pack_weight_to_base64,
@@ -654,7 +656,11 @@ class ThemePackSettingDialog(FramelessDialog):
             return
 
         team_num = self._extract_team_num_from_path()
-        success = import_theme_pack_weight(file_path, team_num)
+        try:
+            success = import_theme_pack_weight(file_path, team_num)
+        except UnsupportedFormatError:
+            show_unsupported_format_error(self)
+            return
 
         if success:
             self._show_config(theme_list.load_weights(self.save_path))
@@ -725,7 +731,12 @@ class ThemePackSettingDialog(FramelessDialog):
         if not confirm.exec():
             return
         team_num = self._extract_team_num_from_path()
-        if import_theme_pack_weight_from_base64(code.strip(), team_num):
+        try:
+            success = import_theme_pack_weight_from_base64(code.strip(), team_num)
+        except UnsupportedFormatError:
+            show_unsupported_format_error(self)
+            return
+        if success:
             self._show_config(theme_list.load_weights(self.save_path))
             self._has_unsaved_changes = False
             BaseInfoBar.success(
