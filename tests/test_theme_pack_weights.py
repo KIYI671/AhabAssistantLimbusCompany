@@ -100,3 +100,34 @@ def test_normalizing_onto_a_team_config_keeps_values_not_in_the_import(default: 
     team = read_theme_pack_weights({"theme_pack_weights": {1001: 9}}, default)
     imported = read_theme_pack_weights({"theme_pack_list": {"outcast": 5}}, team)
     assert (imported["theme_pack_weights"][1001], imported["theme_pack_weights"][1002]) == (9, 5)
+
+
+def test_legacy_zero_weights_with_comments_survive_the_upgrade(default: dict) -> None:
+    # 默认权重不是 0 的主题包，用户改成的 0 要保留；ruamel 把写作 0 的整数读成 ScalarInt
+    legacy = YAML().load("theme_pack_list_cn:\n  无归属: 0 # 道中打击建议\n  未知: 0 # 没收录的主题包\n")
+
+    migrated = read_theme_pack_weights(legacy, default)
+
+    assert (default["theme_pack_weights"][1002], default["unknown_weight"]) != (0, 0)
+    assert (migrated["theme_pack_weights"][1002], migrated["unknown_weight"]) == (0, 0)
+
+
+def test_current_format_zero_values_are_read_from_yaml_text(default: dict) -> None:
+    base = {**default, "preferred_thresholds": 3}
+    current = YAML().load(
+        "format_version: 2\n"
+        "preferred_thresholds: 0 # 优选阈值\n"
+        "unknown_weight: 0\n"
+        "theme_pack_weights:\n"
+        "  1002: 0 # 无归属\n"
+    )
+
+    loaded = read_theme_pack_weights(current, base)
+
+    assert (loaded["preferred_thresholds"], loaded["unknown_weight"], loaded["theme_pack_weights"][1002]) == (0, 0, 0)
+
+
+@pytest.mark.parametrize(("scalar", "weight"), [("true", "true"), ("&a true", "&b true")])
+def test_boolean_in_yaml_is_not_read_as_weight(default: dict, scalar: str, weight: str) -> None:
+    data = YAML().load(f"unknown_weight: {scalar}\ntheme_pack_weights:\n  1002: {weight}\n")
+    assert read_theme_pack_weights(data, default) == default

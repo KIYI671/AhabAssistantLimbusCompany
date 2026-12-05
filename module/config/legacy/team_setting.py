@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from module.config.yaml_values import is_int
+
 # 旧格式存体系下标，顺序是呼吸法在沉沦前面，与游戏顺序不同
 SYSTEM_INDEX_ORDER: tuple[str, ...] = (
     "burn",
@@ -27,7 +29,7 @@ def _upgrade_system_index(data: dict[str, Any]) -> dict[str, Any]:
     data = dict(data)
     for field in SYSTEM_FIELDS:
         index = data.get(field)
-        if type(index) is int and index in range(len(SYSTEM_INDEX_ORDER)):
+        if is_int(index) and index in range(len(SYSTEM_INDEX_ORDER)):
             data[field] = SYSTEM_INDEX_ORDER[index]
     return data
 
