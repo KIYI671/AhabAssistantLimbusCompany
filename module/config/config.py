@@ -19,7 +19,7 @@ from module.logger import log
 from utils.singletonmeta import SingletonMeta
 
 from .config_typing import ConfigModel
-from .theme_pack_weights import SCALAR_KEYS, WEIGHTS_KEY, load_default_weights, normalize_theme_pack_weights
+from .theme_pack_weights import SCALAR_KEYS, WEIGHTS_KEY, load_default_weights, read_theme_pack_weights
 
 
 class Config(metaclass=SingletonMeta):
@@ -701,7 +701,7 @@ class Theme_pack_list(metaclass=SingletonMeta):
             loaded_config = self.load_config(str(path))
             if loaded_config is None and path != Path(self.theme_pack_list_path):
                 continue
-            normalized = normalize_theme_pack_weights(loaded_config or {}, self.default_config)
+            normalized = read_theme_pack_weights(loaded_config or {}, self.default_config)
             if loaded_config != normalized:
                 self.save_config(path=str(path), config_data=normalized)
 
@@ -741,7 +741,7 @@ class Theme_pack_list(metaclass=SingletonMeta):
         loaded = self.load_config(path)
         if loaded is None:
             return None
-        return normalize_theme_pack_weights(loaded, self.default_config)
+        return read_theme_pack_weights(loaded, self.default_config)
 
     def save_config(self, path, config_data):
         """把完整的新格式配置写到 path，沿用示例文件的注释和顺序"""
