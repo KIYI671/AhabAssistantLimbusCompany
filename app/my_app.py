@@ -132,7 +132,7 @@ class MainWindow(FramelessWindow):
         self.titleBar.hBoxLayout.insertWidget(3, self.resource_sync_status_label, 0, Qt.AlignLeft)
 
         available = QApplication.primaryScreen().availableGeometry()
-        self.resize(min(1280, available.width() * 9 // 10), min(800, available.height() * 9 // 10))
+        self.resize(min(1280, available.width() * 9 // 10), min(800, available.height() * 9 // 10))  # ui-size: 默认窗口 1280x800，且不超过屏幕的九成
         # 恢复窗口位置
         saved_x = cfg.get_value("window_position_x", None)
         saved_y = cfg.get_value("window_position_y", None)
@@ -669,7 +669,7 @@ class MainWindow(FramelessWindow):
         self.progress_ring.raise_()  # 保持最上层显示
         self.progress_ring.setValue(0)
         self.progress_ring.setTextVisible(True)
-        self.progress_ring.setFixedSize(80, 80)
+        self.progress_ring.setFixedSize(80, 80)  # ui-size: 进度环绘制大小
         x = self.width() - 100
         y = self.height() - 100
         self.progress_ring.move(x, y)

@@ -389,7 +389,7 @@ class BaseLabel(BaseLayout):
 
     def add_icon(self, icon):
         self.iconLabel = SettingIconWidget(icon, self)
-        self.iconLabel.setFixedSize(20, 20)
+        self.iconLabel.setFixedSize(20, 20)  # ui-size: 图标大小
         self.hBoxLayout.insertWidget(0, self.iconLabel)
         self.hBoxLayout.insertSpacing(1, Spacing.L)
 

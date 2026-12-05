@@ -250,7 +250,7 @@ class PageDailyTask(PageCard):
         combat_box.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
         combat_margins = self.coutinuous_combat.hBoxLayout.contentsMargins()
         self.coutinuous_combat.hBoxLayout.setContentsMargins(0, combat_margins.top(), 0, combat_margins.bottom())
-        self.coutinuous_combat.combo_box.setFixedWidth(100)
+        self.coutinuous_combat.combo_box.setFixedWidth(100)  # ui-size: 次数下拉框很窄，默认宽度会撑宽整列
         self.coutinuous_combat.add_items(coutinuous_times, BaseComboBox.times_text)
 
         self.targeted_teaming_EXP = BaseCheckBox(
@@ -460,7 +460,7 @@ class PageMirror(PageCard):
 
         self.add_team = QHBoxLayout()
         self.add_team_button = TransparentToolButton(FIF.ADD, None)
-        self.add_team_button.setMinimumWidth(200)
+        self.add_team_button.setMinimumWidth(200)  # ui-size: 加宽只有图标的添加队伍按钮
         self.add_team_button.clicked.connect(self.show_team_creation_menu)
 
         self.hard_mirror = BaseCheckBox(

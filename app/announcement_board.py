@@ -227,15 +227,15 @@ class AnnouncementBoard(FramelessDialog):
         self.main_layout.setContentsMargins(0, TITLE_BAR_HEIGHT, 0, 0)  # 留出标题栏高度
         self.main_layout.setSpacing(0)
         self.setLayout(self.main_layout)
-        self.resize(800, 580)
-        self.setMinimumSize(700, 500)
+        self.resize(800, 580)  # ui-size: 公告窗口默认大小
+        self.setMinimumSize(700, 500)  # ui-size: 公告窗口最小大小
         self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
         self.setWindowTitle(self.tr("公告"))
 
         # ========== 左侧侧边栏 ==========
         self.sidebar = QFrame()
         self.sidebar.setObjectName("announcementSidebar")
-        self.sidebar.setFixedWidth(180)
+        self.sidebar.setFixedWidth(180)  # ui-size: 侧栏固定宽度
         self.sidebar_layout = QVBoxLayout(self.sidebar)
         self.sidebar_layout.setContentsMargins(0, 0, 0, 0)
         self.sidebar_layout.setSpacing(0)
@@ -281,7 +281,7 @@ class AnnouncementBoard(FramelessDialog):
 
         # 确认按钮
         self.yesButton = PrimaryPushButton(self.tr("确认"))
-        self.yesButton.setMinimumWidth(100)
+        self.yesButton.setMinimumWidth(100)  # ui-size: 两个字的按钮自然宽度太窄
         self.yesButton.setAttribute(Qt.WA_LayoutUsesWidgetRect)
         self.yesButton.clicked.connect(self.accept)
         self.yesButton.setEnabled(False)  # 初始禁用，滚动到底部后启用

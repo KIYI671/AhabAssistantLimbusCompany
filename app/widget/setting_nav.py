@@ -26,7 +26,7 @@ class SettingNav(SimpleCardWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent=parent)
-        self.setFixedWidth(200)
+        self.setFixedWidth(200)  # ui-size: 导航栏固定宽度
 
         self.nav_list = ListWidget(self)
         self.nav_list.itemClicked.connect(self.__on_item_clicked)
