@@ -48,6 +48,13 @@ class Config(metaclass=SingletonMeta):
 
         # 加载实际配置，此方法会根据实际配置覆盖默认配置
         self._load_config()
+        # 桌面分身里键鼠本来就不占用户电脑，必须用前台模式；后台模式在分身中会识别失败。
+        # 只在内存中覆盖，不写回共享的 config.yaml。
+        from utils.desktop_twin_env import in_desktop_twin
+        if in_desktop_twin():
+            self.config.background_click = False
+            self.config.win_input_type = "foreground"
+            log.info("桌面分身：已强制使用前台输入模式")
         log.debug(f"配置文件已加载，版本号：{self.version}, 配置版本: {self.get_value('config_version', '未知')}")
         # 进程退出前确保落盘
         atexit.register(self.flush)

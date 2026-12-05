@@ -1,0 +1,771 @@
+# coding: utf-8
+"""桌面分身控制窗口。
+
+从三月七移植并精简：保留会话连接/重连/注销、定向启动分身 AALC、自动登录、
+静音/隐藏、错误处理的完整生命周期；去掉自适应按钮栏、主题图标、复杂说明页等装饰。
+RDP 原生控件独占一个画面区，按钮放在其下方，避免 Z-order 遮挡。
+"""
+import os
+import tempfile
+import time
+
+import win32con
+import win32gui
+from PySide6.QtCore import QRect, QSize, Qt, QTimer
+from PySide6.QtWidgets import (
+    QDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLayout,
+    QMessageBox,
+    QVBoxLayout,
+    QWidget,
+)
+from qfluentwidgets import BodyLabel, ComboBox, PrimaryPushButton, PushButton, SubtitleLabel
+from qfluentwidgets import FluentIcon as FIF
+
+from app.tools.desktop_twin_credentials import saved_account
+from app.tools.desktop_twin_password_dialog import TwinPasswordDialog
+from app.tools.desktop_twin_policy import TwinAuthPolicy
+from app.tools.process_audio import ProcessAudioMuter
+from app.tools.rdp_control import RdpControl
+from module.localization import tr
+from module.logger import log
+from utils.desktop_twin import (
+    ScheduledLauncher,
+    check_child_available,
+    check_parent_session,
+    claim_child_session,
+    connection_reserved,
+    disconnected_child_session,
+    logoff_owned_session,
+    owned_session_info,
+    reserve_connection,
+    reserve_disconnected_child,
+    session_exists,
+)
+from utils.desktop_twin_support import is_user_admin
+from utils.windows_session import child_sessions_enabled, enable_child_sessions, process_session_id, session_info
+
+_CONNECT_TIMEOUT = 90
+_LAUNCH_TIMEOUT = 45
+_DESKTOP_ASPECT = 16 / 9
+
+
+class _AspectLayout(QLayout):
+    """让画面区保持 16:9 并在剩余空间中居中，不拉伸变形。"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._item = None
+
+    def addItem(self, item):
+        self._item = item
+
+    def count(self):
+        return 0 if self._item is None else 1
+
+    def itemAt(self, index):
+        return self._item if index == 0 else None
+
+    def takeAt(self, index):
+        item = self.itemAt(index)
+        if item is not None:
+            self._item = None
+        return item
+
+    def minimumSize(self):
+        size = self._item.minimumSize() if self._item is not None else QSize()
+        return size.grownBy(self.contentsMargins())
+
+    def sizeHint(self):
+        return self.minimumSize()
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        if self._item is None:
+            return
+        area = rect.marginsRemoved(self.contentsMargins())
+        width, height = area.width(), area.height()
+        if width > round(height * _DESKTOP_ASPECT) + 1:
+            width = round(height * _DESKTOP_ASPECT)
+        elif height > round(width / _DESKTOP_ASPECT) + 1:
+            height = round(width / _DESKTOP_ASPECT)
+        size = QSize(width, height).expandedTo(self._item.minimumSize())
+        self._item.setGeometry(QRect(
+            area.x() + (area.width() - size.width()) // 2,
+            area.y() + (area.height() - size.height()) // 2,
+            size.width(), size.height()))
+
+
+class DesktopTwinDialog(QDialog):
+    """独立的桌面分身控制窗口。"""
+
+    def __init__(self, parent=None, check_ready=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("桌面分身"))
+        self.setObjectName("desktopTwinDialog")
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
+        self.setWindowFlag(Qt.WindowType.WindowMinMaxButtonsHint)
+        self.setMinimumSize(720, 500)
+        self.resize(1024, 660)
+
+        self._check_ready = check_ready
+        self._lease = None
+        self._child_lease = None
+        self._logoff_lease = None
+        self._session = None
+        self._recovery_session = None
+        self._recovery_check_at = 0.0
+        self._connected = False
+        self._connect_until = None
+        self._launcher = None
+        self._launch_until = None
+        self._replace_assistant = False
+        self._quit_until = None
+        self._logoff_until = None
+        self._auth_policy = TwinAuthPolicy()
+        self._force_guest_available = False
+        self._error = ""
+        # 分身声音由本进程的 RDP 控件在本机播放，隐藏窗口时静音这些会话
+        self._audio = ProcessAudioMuter(marker=os.path.join(
+            tempfile.gettempdir(), "aalc_desktop_twin_muted"))
+        self._audio_check_at = 0.0
+        self._audio_error = ""
+
+        self._init_ui()
+        self._timer = QTimer(self, interval=250)
+        self._timer.timeout.connect(self._poll)
+        self._timer.start()
+        self.retranslateUi()
+        self._show_screen(False)
+
+    # ---------------------------------------------------------------- UI
+    def _init_ui(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(16, 12, 16, 12)
+        root.setSpacing(10)
+
+        self._intro = QWidget(self)
+        intro = QVBoxLayout(self._intro)
+        intro.setContentsMargins(8, 8, 8, 8)
+        intro.setSpacing(12)
+        self._title = SubtitleLabel(self._intro)
+        self._desc = BodyLabel(self._intro)
+        self._desc.setWordWrap(True)
+        intro.addWidget(self._title)
+        intro.addWidget(self._desc)
+
+        tips = BodyLabel(self._intro)
+        tips.setWordWrap(True)
+        tips.setText(tr(
+            "桌面分身会在本机用你的 Windows 账户再登录一个独立桌面，游戏和 AALC 在里面运行，\n"
+            "不占用你当前的鼠标键盘。需要 Windows 专业版/企业版，账户需设置登录密码。\n"
+            "首次使用需管理员权限开启本地子会话；打过 RDPWrap 等远程桌面补丁的系统可能无法使用。"
+        ))
+        intro.addWidget(tips)
+        intro.addStretch(1)
+        root.addWidget(self._intro, 1)
+
+        # 画面区：RDP 原生控件独占，周围不放其它 Qt 控件
+        self._screen = QWidget(self)
+        screen_layout = _AspectLayout(self._screen)
+        screen_layout.setContentsMargins(0, 0, 0, 0)
+        self._screenFrame = QFrame(self._screen)
+        self._screenFrame.setObjectName("screenFrame")
+        self._screenFrame.setStyleSheet("QFrame#screenFrame { border: 1px solid #d0d0d0; background: #1a1a1a; }")
+        frame_layout = QVBoxLayout(self._screenFrame)
+        frame_layout.setContentsMargins(1, 1, 1, 1)
+        self._rdp = RdpControl(self._screenFrame)
+        self._rdp.setMinimumSize(480, 270)
+        self._rdp.hide()
+        frame_layout.addWidget(self._rdp)
+        screen_layout.addWidget(self._screenFrame)
+        self._screen.hide()
+        root.addWidget(self._screen, 1)
+
+        # 错误提示放在按钮栏上方，连接后也能看到（说明页在连接后会隐藏）
+        self._error_label = BodyLabel(self)
+        self._error_label.setWordWrap(True)
+        self._error_label.hide()
+        root.addWidget(self._error_label)
+
+        # 按钮栏
+        self._bar = QWidget(self)
+        bar = QHBoxLayout(self._bar)
+        bar.setContentsMargins(0, 0, 0, 0)
+        bar.setSpacing(10)
+        self._indicator = QLabel(self._bar)
+        self._indicator.setFixedSize(10, 10)
+        bar.addWidget(self._indicator)
+        self._status = QLabel(self._bar)
+        self._status.setWordWrap(True)
+        bar.addWidget(self._status, 1)
+
+        from utils.desktop_twin_paths import current_resolution, resolution_options
+        self._resolution_combo = ComboBox(self._bar)
+        for label in resolution_options():
+            self._resolution_combo.addItem(label)
+        self._resolution_combo.setCurrentText(current_resolution())
+        self._resolution_combo.setFixedWidth(140)
+        self._resolution_combo.setFixedHeight(38)
+        self._resolution_combo.setToolTip(tr("分身桌面分辨率，下次启动分身生效"))
+        self._resolution_combo.currentTextChanged.connect(self._on_resolution_changed)
+        bar.addWidget(self._resolution_combo)
+
+        self._credentials_button = PushButton(FIF.FINGERPRINT, "", self._bar)
+        self._connect_button = PrimaryPushButton(self._bar)
+        self._assistant_button = PushButton(self._bar)
+        self._mute_button = PushButton(self._bar)
+        self._mute_button.setCheckable(True)
+        self._hide_button = PushButton(FIF.HIDE, "", self._bar)
+        self._logoff_button = PushButton(FIF.POWER_BUTTON, "", self._bar)
+        for button in (self._credentials_button, self._connect_button, self._assistant_button,
+                       self._mute_button, self._hide_button, self._logoff_button):
+            button.setFixedHeight(38)
+            bar.addWidget(button)
+
+        self._credentials_button.clicked.connect(self._manage_credentials)
+        self._connect_button.clicked.connect(self._toggle_connection)
+        self._assistant_button.clicked.connect(self._open_assistant)
+        self._mute_button.clicked.connect(self._toggle_mute)
+        self._hide_button.clicked.connect(self.hide)
+        self._logoff_button.clicked.connect(self._request_logoff)
+        root.addWidget(self._bar)
+
+    def _on_resolution_changed(self, value):
+        from utils.desktop_twin_paths import set_resolution
+        try:
+            set_resolution(value)
+            self._show_error("")
+            self._show_error(tr("分辨率已设为 {value}，下次启动分身生效").format(value=value))
+        except Exception as error:
+            self._show_error(error)
+
+    def retranslateUi(self):
+        self.setWindowTitle(tr("桌面分身"))
+        self._title.setText(tr("桌面分身（实验性）"))
+        self._desc.setText(tr(
+            "在独立的 Windows 桌面中运行 AALC 和游戏，任务期间不占用你的鼠标和键盘。"
+        ))
+        self._credentials_button.setText(tr("自动登录"))
+        self._credentials_button.setToolTip(tr("自动登录"))
+
+        connecting = bool(self._connect_until)
+        self._connect_button.setVisible(not (self._connected or self._quit_until or self._logoff_until))
+        self._connect_button.setText(
+            tr("取消连接") if connecting else
+            tr("重新连接") if (self._session or self._recovery_session) else tr("启动分身")
+        )
+        self._connect_button.setEnabled(not self._quit_until and not self._logoff_until)
+
+        self._assistant_button.setText(tr("打开 AALC"))
+        self._assistant_button.setVisible(self._connected)
+        muted = self._mute_button.isChecked()
+        self._mute_button.setText(tr("声音关闭") if muted else tr("声音开启"))
+        self._mute_button.setIcon(FIF.MUTE if muted else FIF.VOLUME)
+        self._mute_button.setToolTip(tr("取消静音") if muted else tr("静音"))
+        self._mute_button.setVisible(self._connected)
+        self._hide_button.setText(tr("隐藏"))
+        self._hide_button.setToolTip(tr("隐藏此窗口并静音分身，分身继续在后台运行。可从工具箱重新打开"))
+        self._hide_button.setVisible(self._connected)
+        self._logoff_button.setText(tr("注销分身"))
+        self._logoff_button.setVisible(self._session is not None or self._recovery_session is not None)
+        self._logoff_button.setEnabled(not self._logoff_until)
+
+        indicator_color = "#2ab36a" if self._connected else ("#e8a33d" if connecting else "#9aa0a6")
+        self._indicator.setStyleSheet(
+            f"QLabel {{ background: {indicator_color}; border-radius: 5px; }}")
+        self._indicator.setToolTip(self._status_text())
+
+        if self._error:
+            self._error_label.setText(self._error)
+            self._error_label.show()
+        else:
+            self._error_label.hide()
+        self._status.setText(self._status_text())
+
+    def _status_text(self):
+        if self._connect_until:
+            return tr("正在连接分身，首次登录可能需要几分钟……")
+        if self._connected:
+            return tr("分身已连接，窗口可最小化，任务会继续运行")
+        if self._session or self._recovery_session:
+            return tr("分身连接已断开，可重新连接或注销")
+        return tr("尚未启动分身")
+
+    def _show_screen(self, visible):
+        self._intro.setVisible(not visible)
+        self._screen.setVisible(visible)
+        # RDP 是原生子窗口：外层容器显示不代表它显示，必须显式 setVisible，
+        # 否则画面区只剩 _screenFrame 的黑底（表现为"已连接但一直黑屏"）。
+        self._rdp.setVisible(visible)
+        if visible:
+            # prepare() 在窗口隐藏时执行，原生子窗口尺寸停在最小尺寸；
+            # 显示后强制走一遍布局并同步 RDP 窗口，否则画面只占左上角一小块。
+            self.layout().activate()
+            QTimer.singleShot(0, self._rdp.sync_size)
+            QTimer.singleShot(100, self._rdp.sync_size)
+        self.retranslateUi()
+
+    def _show_error(self, text):
+        self._error = str(text)
+        if self._error:
+            log.warning(f"桌面分身：{self._error}")
+        self.retranslateUi()
+
+    # ---------------------------------------------------------------- 静音
+    def _toggle_mute(self, checked):
+        if checked:
+            muted = self._mute_audio()
+            if not muted and self._audio.muting:
+                muted = not self._restore_audio()
+        else:
+            muted = not self._restore_audio()
+        self._mute_button.setChecked(muted)
+        self.retranslateUi()
+
+    def _mute_audio(self) -> bool:
+        try:
+            self._audio.mute()
+            return True
+        except Exception as error:
+            self._audio_failed(error)
+            return False
+
+    def _restore_audio(self) -> bool:
+        try:
+            self._audio.restore()
+            return True
+        except Exception as error:
+            self._audio_failed(error)
+            return False
+
+    def _check_audio(self, now):
+        if now < self._audio_check_at:
+            return
+        self._audio_check_at = now + 1
+        try:
+            if self._audio.muting:
+                self._audio.mute()
+            elif self._audio.stale and self._connected and self.isVisible():
+                self._audio.clear_stale()
+        except Exception as error:
+            self._audio_failed(error)
+
+    def _audio_failed(self, error):
+        if str(error) != self._audio_error:
+            self._audio_error = str(error)
+            log.warning(f"桌面分身：无法切换分身声音（{error}）")
+
+    def _show_in_taskbar(self):
+        """分身窗口归属于主窗口，默认没有任务栏按钮，最小化后只会缩成屏幕左下角的小标题栏。"""
+        try:
+            hwnd = int(self.winId())
+            style = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
+            if not style & win32con.WS_EX_APPWINDOW:
+                win32gui.SetWindowLong(hwnd, win32con.GWL_EXSTYLE, style | win32con.WS_EX_APPWINDOW)
+        except Exception:
+            pass
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # closeEvent 在无会话时会 stop 定时器；从工具箱再次打开必须重启，
+        # 否则连接轮询/注销/静音/恢复检测全部停摆，表现为"重开后按钮失灵"。
+        self._timer.start()
+        self._show_in_taskbar()
+        self._recovery_check_at = 0.0
+        self._refresh_recovery_session()
+        if not self._mute_button.isChecked() and not self._restore_audio():
+            self._mute_button.setChecked(True)
+            self.retranslateUi()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        # 隐藏（含最小化）时静音，避免看不到画面却一直在出声
+        if self._session is not None or self._connect_until:
+            self._mute_audio()
+
+    # ---------------------------------------------------------------- 凭据
+    def _manage_credentials(self):
+        try:
+            account = saved_account()
+        except Exception as error:
+            self._show_error(error)
+            return
+        box = TwinPasswordDialog(account or "", self)
+        if box.exec():
+            self._show_error("")
+
+    # ---------------------------------------------------------------- 连接
+    def _refresh_recovery_session(self):
+        if self._lease is not None or self._session is not None or self._connect_until or self._logoff_until:
+            return
+        candidate = None
+        try:
+            # 用 OpenMutex 探测即可：CreateMutex 会真的占用命名锁，多次启停时
+            # 句柄泄漏会让下一次启动被误判成"另一个小助手正在使用"。
+            if not connection_reserved():
+                candidate = disconnected_child_session()
+                if candidate and connection_reserved(candidate.session_id):
+                    candidate = None
+        except Exception:
+            candidate = None
+        if candidate != self._recovery_session:
+            self._recovery_session = candidate
+            self.retranslateUi()
+
+    def _toggle_connection(self):
+        if self._quit_until or self._logoff_until:
+            return
+        self._show_error("")
+        if self._connect_until:
+            if self._rdp.logged_on and self._rdp.error is None:
+                self._poll_connection(time.monotonic())
+            else:
+                self._cancel_connection()
+            return
+        if self._session is None and self._recovery_session is None:
+            self._refresh_recovery_session()
+            if self._recovery_session is not None:
+                return
+        try:
+            if self._session is None:
+                if self._check_ready is not None:
+                    self._check_ready()
+                check_parent_session()
+                if self._recovery_session is not None:
+                    self._lease = reserve_disconnected_child(self._recovery_session)
+                else:
+                    check_child_available()
+                    self._lease = reserve_connection()
+            elif owned_session_info(self._session) is None:
+                raise RuntimeError(tr("会话身份已变化，请在 Windows 中检查分身"))
+            self._rdp.prepare()
+            if not child_sessions_enabled():
+                if not is_user_admin():
+                    raise RuntimeError(tr("请以管理员身份运行 AALC"))
+                answer = QMessageBox.question(
+                    self, tr("开启本地子会话"),
+                    tr("桌面分身依赖 Windows 的本地子会话功能。开启后这项系统设置会一直保留，关闭分身也不会自动还原。\n是否开启？"),
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    self._cancel_connection()
+                    return
+                enable_child_sessions()
+            if self._session is None and self._recovery_session is None:
+                check_child_available()
+                self._login_started_at = session_info(process_session_id()).current_time
+            self._mute_button.setChecked(False)
+            self._restore_audio()
+            self._show_screen(True)
+            self._connect_until = time.monotonic() + _CONNECT_TIMEOUT
+            self._rdp.connect_child()
+        except Exception as error:
+            self._cancel_connection()
+            self._show_error(error)
+        self.retranslateUi()
+
+    def _cancel_connection(self):
+        self._connect_until = None
+        self._connected = False
+        try:
+            self._rdp.dispose()
+        except Exception as error:
+            log.warning(f"桌面分身：断开 RDP 时出错 {error}")
+        if self._session is None:
+            for attr in ("_child_lease", "_lease"):
+                lease = getattr(self, attr)
+                if lease is not None:
+                    lease.Close()
+                    setattr(self, attr, None)
+            # 手动静音只属于本次会话，否则下次启动分身会默认没声音
+            self._mute_button.setChecked(False)
+            self._restore_audio()
+        self._show_screen(False)
+        self._recovery_check_at = 0.0
+        self._refresh_recovery_session()
+        self.retranslateUi()
+
+    def _poll_connection(self, now):
+        rdp_code = self._rdp.error
+        if rdp_code is not None:
+            error = tr("分身连接失败（RDP {code}）").format(code=rdp_code)
+        elif self._rdp.logged_on:
+            first = self._session is None
+            try:
+                identity = self._session or self._recovery_session
+                if identity is None:
+                    identity = claim_child_session(self._login_started_at)
+                else:
+                    info = owned_session_info(identity)
+                    if info is None:
+                        raise RuntimeError(tr("会话身份已变化，请在 Windows 中检查分身"))
+                    if not info.active:
+                        if now < self._connect_until:
+                            return
+                        raise RuntimeError(tr("连接分身超时"))
+                if first:
+                    self._child_lease = reserve_connection(identity.session_id)
+                    self._session = identity
+                    self._replace_assistant = self._recovery_session is not None
+                    self._recovery_session = None
+            except Exception as exc:
+                error = exc
+            else:
+                self._connect_until = None
+                self._connected = True
+                log.info(f"桌面分身已连接：会话 {identity.session_id}")
+                if first or self._replace_assistant:
+                    self._open_assistant()
+                self.retranslateUi()
+                return
+        elif now >= self._connect_until:
+            error = tr("连接分身超时")
+        else:
+            return
+        self._cancel_connection()
+        self._show_error(error)
+
+    # ---------------------------------------------------------------- 分身内 AALC
+    def _listening_pids(self):
+        """返回当前占用分身单实例端口的进程 PID。"""
+        import psutil
+        port = self._twin_port()
+        result = []
+        for conn in psutil.net_connections(kind="inet"):
+            if (conn.status == psutil.CONN_LISTEN and conn.laddr
+                    and conn.laddr[1] == port and conn.pid):
+                result.append(conn.pid)
+        return result
+
+    def _contact_assistant(self):
+        """探测分身中的 AALC 是否已启动。
+
+        只认属于本次分身会话的监听进程：上次注销后残留的 AALC 也占着同一端口，
+        裸 connect 会误判成"已在分身里启动"，导致新会话永远拉不起界面。
+        """
+        import socket
+
+        import win32ts
+
+        if self._session is not None and owned_session_info(self._session) is None:
+            return False
+        port = self._twin_port()
+        target = self._session.session_id if self._session is not None else None
+        if target is not None:
+            try:
+                pids = self._listening_pids()
+                if pids:
+                    for pid in pids:
+                        try:
+                            if win32ts.ProcessIdToSessionId(pid) == target:
+                                return True
+                        except Exception:
+                            continue
+                    return False
+            except Exception:
+                pass  # 权限不足时退回裸连接探测
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=1):
+                return True
+        except OSError:
+            return False
+
+    def _stop_stale_assistant(self):
+        """清掉仍占着分身端口、但属于旧会话的 AALC 进程。"""
+        import win32ts
+
+        if self._session is None:
+            return
+        try:
+            pids = self._listening_pids()
+        except Exception:
+            return
+        for pid in pids:
+            try:
+                if win32ts.ProcessIdToSessionId(pid) == self._session.session_id:
+                    continue
+                log.info(f"桌面分身：清理旧会话残留的 AALC 进程 {pid}")
+                import psutil
+                process = psutil.Process(pid)
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except psutil.TimeoutExpired:
+                    process.kill()
+            except Exception as error:
+                log.warning(f"桌面分身：清理残留进程 {pid} 失败（{error}）")
+
+    def _twin_port(self):
+        from utils.desktop_twin_paths import twin_port
+        return twin_port()
+
+    def _open_assistant(self):
+        if not self._connected or self._launcher or self._launch_until or self._quit_until or self._logoff_until:
+            return
+        self._show_error("")
+        try:
+            if self._child_lease is None:
+                self._child_lease = reserve_connection(self._session.session_id)
+            if not self._contact_assistant():
+                self._replace_assistant = False
+                self._stop_stale_assistant()
+                self._launcher = ScheduledLauncher()
+                self._launcher.start(self._session)
+                self._launch_until = time.monotonic() + _LAUNCH_TIMEOUT
+        except Exception as error:
+            self._finish_launch()
+            self._show_error(error)
+        self.retranslateUi()
+
+    def _poll_assistant_launch(self, now):
+        ready = self._contact_assistant()
+        if self._launcher is not None and ready:
+            self._finish_launch()
+        elif self._launcher is None and not ready:
+            self._launch_until = None
+            self._open_assistant()
+        elif now >= self._launch_until:
+            self._finish_launch(cancel=True)
+            self._show_error(tr("等待分身中的 AALC 启动超时，请点“打开 AALC”重试"))
+
+    def _finish_launch(self, *, cancel=False):
+        launcher = self._launcher
+        self._launcher = None
+        self._launch_until = None
+        if launcher is None:
+            return
+        try:
+            if cancel:
+                launcher.cancel_launch()
+        finally:
+            launcher.remove_registration()
+
+    # ---------------------------------------------------------------- 注销
+    def _ask_logoff(self):
+        """用独立确认框：遮罩式 MessageBox 会被 RDP 原生画面挡住。"""
+        box = QMessageBox(self)
+        box.setWindowTitle(tr("注销桌面分身？"))
+        box.setText(tr(
+            "分身中的 AALC 和游戏会立即关闭，其中未保存的内容将丢失。\n"
+            "只是不想看到这个窗口的话，选择“隐藏”，分身会在后台继续运行。"
+        ))
+        logoff = box.addButton(tr("注销分身"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr("隐藏"), QMessageBox.ButtonRole.ActionRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        box.deleteLater()
+        if clicked is logoff:
+            return "logoff"
+        if clicked is cancel:
+            return None
+        return "hide"
+
+    def _request_logoff(self):
+        if self._session is not None:
+            self.close()
+            return
+        if self._recovery_session is not None and not self._connect_until and not self._logoff_until:
+            try:
+                self._logoff_lease = reserve_disconnected_child(self._recovery_session)
+            except Exception as error:
+                self._show_error(error)
+                self._refresh_recovery_session()
+                return
+            self._start_logoff()
+
+    def _release_logoff_lease(self):
+        if self._logoff_lease is not None:
+            self._logoff_lease.Close()
+            self._logoff_lease = None
+        self._recovery_check_at = 0.0
+        self._refresh_recovery_session()
+
+    def _start_logoff(self):
+        self._quit_until = None
+        self._finish_launch(cancel=True)
+        self._show_error("")
+        try:
+            identity = self._session or self._recovery_session
+            if identity is None:
+                self._cancel_connection()
+                return
+            if not logoff_owned_session(identity) and session_exists(identity):
+                raise RuntimeError(tr("会话身份已变化，请在 Windows 中检查分身"))
+            self._logoff_until = time.monotonic() + 20
+        except Exception as error:
+            self._release_logoff_lease()
+            self._show_error(error)
+        self.retranslateUi()
+
+    def _poll_logoff(self, now):
+        try:
+            gone = not session_exists(self._session or self._recovery_session)
+        except Exception:
+            if now < self._logoff_until:
+                return
+            gone = False
+        if not gone and now < self._logoff_until:
+            return
+        self._logoff_until = None
+        self._release_logoff_lease()
+        if not gone:
+            self._show_error(tr("等待分身注销超时"))
+            return
+        self._show_error("")
+        self._session = None
+        self._recovery_session = None
+        self._cancel_connection()
+        self.retranslateUi()
+
+    # ---------------------------------------------------------------- 定时轮询
+    def _poll(self):
+        now = time.monotonic()
+        try:
+            if self._logoff_until:
+                self._poll_logoff(now)
+                return
+            if self._connect_until:
+                self._poll_connection(now)
+            elif self._connected and self._rdp.error is not None:
+                self._cancel_connection()
+            if self._launch_until and not self._quit_until:
+                self._poll_assistant_launch(now)
+            elif self._session and not self._connected and not self._connect_until and not session_exists(self._session):
+                self._finish_launch(cancel=True)
+                self._replace_assistant = False
+                self._session = None
+                self._cancel_connection()
+            elif self._session is None and self.isVisible() and now >= self._recovery_check_at:
+                # 注销是异步的：刚注销完仍可能短暂显示为已断开的旧会话，
+                # 每秒刷新一次才能及时清掉过期的恢复候选，让下一次"启动分身"直接生效。
+                self._recovery_check_at = now + 1.0
+                self._refresh_recovery_session()
+            self._check_audio(now)
+        except Exception as error:
+            if str(error) != self._error:
+                self._show_error(error)
+
+    def closeEvent(self, event):
+        if self._quit_until or self._logoff_until:
+            event.ignore()
+            return
+        if self._connect_until and self._rdp.logged_on and self._rdp.error is None:
+            self._poll_connection(time.monotonic())
+        if self._session is None:
+            self._timer.stop()
+            self._cancel_connection()
+            self._restore_audio()
+            event.accept()
+            return
+        event.ignore()
+        choice = self._ask_logoff()
+        if choice == "hide":
+            self.hide()
+        elif choice == "logoff":
+            self._start_logoff()
