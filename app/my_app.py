@@ -70,7 +70,8 @@ class Language(Enum):
     AUTO = QLocale()
 
 
-from app.common.theme import TITLE_BAR_HEIGHT, render_qss, theme_palette
+from app.common.fluent_tooltip import install_fluent_tooltips
+from app.common.theme import TITLE_BAR_HEIGHT, Spacing, render_qss, theme_palette
 from app.common.ui_config import apply_font_config
 from app.widget.dev_watermark import DevWatermark
 
@@ -95,9 +96,11 @@ class MainWindow(FramelessWindow):
 
         # 应用全局字体配置
         apply_font_config()
+        install_fluent_tooltips(QApplication.instance())
 
         self.setTitleBar(FluentTitleBar(self))
         self.titleBar.setFixedHeight(TITLE_BAR_HEIGHT)
+        self.titleBar.hBoxLayout.insertSpacing(0, Spacing.XL)
         self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
         self.setWindowTitle(f"Ahab Assistant Limbus Company - {cfg.version}")
         self.setObjectName("MainWindow")
@@ -126,9 +129,10 @@ class MainWindow(FramelessWindow):
         self.resource_sync_status_label.setTextColor(theme_palette(False).attention, theme_palette(True).attention)
         self.resource_sync_status_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.resource_sync_status_label.hide()
-        self.titleBar.hBoxLayout.insertWidget(2, self.resource_sync_status_label, 0, Qt.AlignLeft)
+        self.titleBar.hBoxLayout.insertWidget(3, self.resource_sync_status_label, 0, Qt.AlignLeft)
 
-        self.resize(1080, 600)
+        available = QApplication.primaryScreen().availableGeometry()
+        self.resize(min(1280, available.width() * 9 // 10), min(800, available.height() * 9 // 10))
         # 恢复窗口位置
         saved_x = cfg.get_value("window_position_x", None)
         saved_y = cfg.get_value("window_position_y", None)
@@ -186,11 +190,12 @@ class MainWindow(FramelessWindow):
         # self.addSubInterface(self.team_setting, 'team_setting', '队伍设置')
 
         self.HBoxLayout.addWidget(self.pivot)
-        self.vBoxLayout.addSpacing(10)
+        self.vBoxLayout.setSpacing(0)
         self.vBoxLayout.addLayout(self.HBoxLayout, 0)
+        self.vBoxLayout.addSpacing(Spacing.L)
         self.vBoxLayout.addWidget(self.stackedWidget)
-        self.vBoxLayout.setContentsMargins(30, 20, 30, 0)
-        self.pivot.setMaximumHeight(50)
+        # 标题栏浮在窗口上、不在布局里，顶部边距要先让出它的高度
+        self.vBoxLayout.setContentsMargins(Spacing.XL, self.titleBar.height() + Spacing.M, Spacing.XL, Spacing.XL)
 
         # Tab 切换逻辑：点击 Tab 时切换对应页面
         self.pivot.currentItemChanged.connect(lambda k: self.stackedWidget.setCurrentWidget(self.findChild(QWidget, k)))

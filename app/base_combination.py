@@ -8,6 +8,7 @@ from PySide6.QtCore import (
     QObject,
     QPropertyAnimation,
     QRect,
+    QSize,
     QTime,
     QUrl,
     Signal,
@@ -46,17 +47,22 @@ from qfluentwidgets import (
     SwitchButton,
     TeachingTipTailPosition,
     TimePicker,
+    ToolTipFilter,
+    ToolTipPosition,
+    TransparentToolButton,
+    setFont,
 )
 
 from app.base_tools import *
-from app.base_tools import FluentIconBase, QIcon
+from app.base_tools import GEAR_ICON_SIZE, FluentIconBase, QIcon
 from app.card.messagebox_custom import (
     BaseInfoBar,
     MessageBoxDate,
     MessageBoxEdit,
     MessageBoxSpinbox,
 )
-from app.common.theme import Spacing, theme_palette
+from app.common.icons import AppIcons, LiveColoredIcon
+from app.common.theme import FontSize, Spacing, theme_palette
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
     OBSERVE_COL_VALUES,
@@ -71,22 +77,42 @@ from module.update.check_update import check_update
 from utils.utils import decrypt_string, encrypt_string
 
 
-class CheckBoxWithButton(QFrame):
+# 一键长草任务列表的行：排得紧凑好放下更多任务；左边多留一点，悬停浅底不贴着勾选框
+TASK_ROW_HEIGHT = Spacing.XXL
+TASK_ROW_MARGINS = (Spacing.S, 0, Spacing.XS, 0)
+TASK_ROW_BUTTON_SIZE = TASK_ROW_HEIGHT - Spacing.XS
+
+
+class CheckBoxWithButton(HoverRow):
     def __init__(
         self,
         check_box_name,
         check_box_title,
         check_box_icon: Union[str, QIcon, FluentIconBase, None],
-        button_name,
+        button_name: str | None,
         parent=None,
+        tips: str | None = None,
     ):
+        """button_name 为 None 时这一项没有设置页，右边放一个问号，悬停显示 tips"""
         super().__init__(parent)
-        # self.setFixedHeight(80)
-
+        self.setFixedHeight(TASK_ROW_HEIGHT)
         self.hBoxLayout = QHBoxLayout(self)
+        self.hBoxLayout.setContentsMargins(*TASK_ROW_MARGINS)
         self.box_text = check_box_title
+        self.tips = tips
         self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self, center=False)
-        self.button = ChangePageButton(button_name, parent=self)
+        if button_name is None:
+            self.button = TransparentToolButton(
+                LiveColoredIcon(AppIcons.QUESTION_CIRCLE, lambda: theme_palette().icon_secondary), self
+            )
+            self.button.setIconSize(QSize(GEAR_ICON_SIZE, GEAR_ICON_SIZE))
+            self.button.installEventFilter(ToolTipFilter(self.button, showDelay=0, position=ToolTipPosition.TOP))
+            self.button.setToolTip(self.tr(tips))
+            tool_button = self.button
+        else:
+            self.button = ChangePageButton(button_name, parent=self)
+            tool_button = self.button.button
+        tool_button.setFixedSize(TASK_ROW_BUTTON_SIZE, TASK_ROW_BUTTON_SIZE)
         self.hBoxLayout.addWidget(self.box, stretch=1)
         self.hBoxLayout.addWidget(self.button)
         task_check_box.append(self.box.check_box)
@@ -96,6 +122,8 @@ class CheckBoxWithButton(QFrame):
 
     def retranslateUi(self):
         self.box.check_box.setText(self.tr(self.box_text))
+        if self.tips is not None:
+            self.button.setToolTip(self.tr(self.tips))
 
 
 class CheckBoxWithComboBox(QFrame):
@@ -169,10 +197,9 @@ class LabelWithComboBox(QFrame):
         self.combo_box.add_items(items)
         self.layout_.addWidget(self.label)
         if vbox is not True:
-            self.layout_.addSpacing(10)
+            self.layout_.addSpacing(Spacing.S)
         self.layout_.addWidget(self.combo_box, Qt.AlignmentFlag.AlignLeft)
         self.layout_.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setMaximumHeight(80)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
 
         if tips:
@@ -200,6 +227,7 @@ class LabelWithSpinBox(QFrame):
     ):
         super().__init__(parent)
         self.vbox_layout = QVBoxLayout(self)
+        self.vbox_layout.setContentsMargins(0, 0, 0, 0)
         self.tips = tips
         self.text = label_text
         self.label = BaseLabel(label_text)
@@ -207,7 +235,6 @@ class LabelWithSpinBox(QFrame):
         self.vbox_layout.addWidget(self.label)
         self.vbox_layout.addWidget(self.box)
         self.vbox_layout.setAlignment(Qt.AlignCenter)
-        self.setMaximumHeight(100)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
 
         if tips:
@@ -224,12 +251,13 @@ class MirrorSpinBox(QFrame):
     def __init__(self, label_text, box_name, parent=None, double=False, min_value=0, min_step=1):
         super().__init__(parent)
         self.box_layout = QHBoxLayout(self)
+        self.box_layout.setContentsMargins(0, Spacing.S, 0, Spacing.S)
         self.text = label_text
         self.label = BaseLabel(label_text)
+        setFont(self.label.label, FontSize.BODY_LARGE)
         self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step)
         self.box_layout.addWidget(self.label, stretch=1)
         self.box_layout.addWidget(self.box, stretch=2)
-        self.setMaximumHeight(70)
 
     def retranslateUi(self):
         self.label.label.setText(self.tr(self.text))
@@ -251,26 +279,29 @@ class MirrorTeamCombination(QFrame):
         self.box_text = check_box_title
 
         self.hBoxLayout = QHBoxLayout(self)
+        self.hBoxLayout.setContentsMargins(0, Spacing.XS, 0, Spacing.XS)
+        self.hBoxLayout.setSpacing(Spacing.S)
         self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self)
         self.button = ToSettingButton(button_name, parent=self)
-
-        self.hBoxLayout.setAlignment(Qt.AlignCenter)
 
         self.team_number = team_number
 
         self.remark_name = LineEdit()
-        self.remark_name.setAlignment(Qt.AlignCenter)
         self.remark_name.setPlaceholderText("备注名")
-        self.remark_name.setMaximumWidth(100)
         self.remark_name.textChanged.connect(self.remark_name_changed)
 
+        # 只显示勾选后的出战顺序，不可编辑，不该抢焦点
         self.order = LineEdit()
         self.order.setAlignment(Qt.AlignCenter)
         self.order.setReadOnly(True)
-        self.order.setMaximumWidth(60)
+        self.order.setFocusPolicy(Qt.NoFocus)
+        self.order.setPlaceholderText("-")
+        self.order.setFixedWidth(48)
+        self.order.setToolTip(self.tr("出战顺序"))
+        self.order.installEventFilter(ToolTipFilter(self.order, showDelay=300, position=ToolTipPosition.TOP))
 
         self.hBoxLayout.addWidget(self.box)
-        self.hBoxLayout.addWidget(self.remark_name)
+        self.hBoxLayout.addWidget(self.remark_name, 1)
         self.hBoxLayout.addWidget(self.order)
         self.hBoxLayout.addWidget(self.button)
 
@@ -384,6 +415,7 @@ class MirrorTeamCombination(QFrame):
 
     def retranslateUi(self):
         self.remark_name.setPlaceholderText(self.tr("备注名"))
+        self.order.setToolTip(self.tr("出战顺序"))
         self.button.retranslateUi()
         if self.team_number == 1:
             self.box.check_box.setText(self.tr(self.box_text))
@@ -791,7 +823,7 @@ class PushSettingCardMirrorchyan(SettingCard):
 
         self.button2 = PrimaryPushButton("获取 CDK", self)
         self.hBoxLayout.addWidget(self.button2, 0, Qt.AlignRight)
-        self.hBoxLayout.addSpacing(10)
+        self.hBoxLayout.addSpacing(Spacing.S)
         self.button2.clicked.connect(self.__onclicked2)
 
         self.button = PushButton(text, self)
@@ -1039,7 +1071,7 @@ class AutoDailyView(FlyoutViewBase):
             cb.check_box.clicked.connect(self.__on_checkbox_clicked)
 
         self.vBoxLayout.setSpacing(Spacing.M)
-        self.vBoxLayout.setContentsMargins(20, 16, 20, 16)
+        self.vBoxLayout.setContentsMargins(Spacing.L, Spacing.L, Spacing.L, Spacing.L)
         self.vBoxLayout.addWidget(self.label)
         self.vBoxLayout.addWidget(self.line_1_box)
         self.vBoxLayout.addWidget(self.label2)
@@ -1165,10 +1197,10 @@ class DailySettingCard(SwitchSettingCard):
         self.button = PushButton(self.button_text, self)
         current_count = self.hBoxLayout.count()
         self.hBoxLayout.insertWidget(current_count - 2, self.autodaily_timepicker)
-        self.hBoxLayout.insertSpacing(current_count - 1, 20)
+        self.hBoxLayout.insertSpacing(current_count - 1, Spacing.L)
         current_count = self.hBoxLayout.count()
         self.hBoxLayout.insertWidget(current_count - 2, self.button)
-        self.hBoxLayout.insertSpacing(current_count - 1, 20)
+        self.hBoxLayout.insertSpacing(current_count - 1, Spacing.L)
         self.autodaily_timepicker.setDisabled(not self.switchButton.isChecked())
         self.autodaily_timepicker.timeChanged.connect(self.__onAutoDailyTimepickerChanged)
         self.button.clicked.connect(self.__show_view)
@@ -1606,7 +1638,6 @@ class ObserveGiftSelectionRow(SimpleCardWidget):
         self.level_combo.setFixedWidth(80)
         self.row_combo.setFixedWidth(90)
         self.col_combo.setFixedWidth(90)
-        self.remove_button.setFixedWidth(34)
         self.remove_button.setToolTip(self.tr("移除或清空当前控件组"))
 
         self._init_group_layout(self.system_group, self.system_label, self.system_combo)

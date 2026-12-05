@@ -263,7 +263,7 @@
     <message>
         <location filename="../app/page_card.py" line="379"/>
         <source>不自动兑换脑啡肽 (?)</source>
-        <translation>Skip Auto Enkephalin Module Assembly (?)</translation>
+        <translation>Skip Auto Module Assembly (?)</translation>
     </message>
     <message>
         <location filename="../app/page_card.py" line="380"/>
@@ -952,6 +952,11 @@ Right-click to save this setting as the default.</translation>
 <context>
     <name>BaseLabel</name>
     <message>
+        <location filename="../app/farming_interface.py" line="466"/>
+        <source>窗口设置</source>
+        <translation>Window Settings</translation>
+    </message>
+    <message>
         <location filename="../app/farming_interface.py" line="495"/>
         <source>之后</source>
         <translation>After the Run</translation>
@@ -1190,6 +1195,11 @@ Right-click to save this setting as the default.</translation>
 </context>
 <context>
     <name>CheckBoxWithButton</name>
+    <message>
+        <location filename="../app/farming_interface.py" line="497"/>
+        <source>都是你的错，以实玛利！</source>
+        <translation>The fault lies with you, Ishmael!</translation>
+    </message>
     <message>
         <location filename="../app/farming_interface.py" line="449"/>
         <source>窗口设置</source>
@@ -2167,6 +2177,11 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
         <location filename="../app/base_combination.py" line="386"/>
         <source>备注名</source>
         <translation>Nickname</translation>
+    </message>
+    <message>
+        <location filename="../app/base_combination.py" line="270"/>
+        <source>出战顺序</source>
+        <translation>Run order</translation>
     </message>
     <message>
         <location filename="../app/page_card.py" line="416"/>
