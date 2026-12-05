@@ -5,7 +5,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 from module.config import cfg, theme_list
-from module.config.theme_pack_weights import normalize_theme_pack_weights
+from module.config.theme_pack_weights import read_theme_pack_weights
 from module.logger import log
 from utils.file_utils import sanitize_filename
 
@@ -64,7 +64,7 @@ def _import_theme_pack_weight_data(
 
     target_path = theme_list.build_team_weight_path(team_num)
     current = theme_list.load_weights(target_path) or theme_list.config
-    theme_list.save_config(path=target_path, config_data=normalize_theme_pack_weights(import_data, current))
+    theme_list.save_config(path=target_path, config_data=read_theme_pack_weights(import_data, current))
 
     if success_message:
         log.info(success_message)

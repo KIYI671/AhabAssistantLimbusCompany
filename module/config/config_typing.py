@@ -2,6 +2,7 @@ from typing import Annotated, Any, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from module.config.legacy.team_setting import upgrade_team_setting
 from module.game_data.keywords import StatusKeyword, TeamSystem
 from module.game_data.starlight import STARLIGHT_BONUSES, StarlightLevel
 
@@ -9,21 +10,6 @@ OpeningBonus = Annotated[
     list[Annotated[int, Field(ge=StarlightLevel.NONE, le=StarlightLevel.PLUS_PLUS)]],
     Field(min_length=len(STARLIGHT_BONUSES), max_length=len(STARLIGHT_BONUSES)),
 ]
-
-# 旧配置与旧版导出的队伍文件按这个顺序存体系下标（呼吸法在沉沦前面，与游戏顺序不同），只用于读入旧值
-LEGACY_SYSTEM_INDEX_ORDER: tuple[str, ...] = (
-    "burn",
-    "bleed",
-    "tremor",
-    "rupture",
-    "poise",
-    "sinking",
-    "charge",
-    "slash",
-    "pierce",
-    "blunt",
-)
-LEGACY_SYSTEM_FIELDS: tuple[str, ...] = ("team_system", "opening_items_system", "second_system_select")
 
 
 class TeamSetting(BaseModel):
@@ -232,34 +218,8 @@ class TeamSetting(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _upcast_legacy_system_index(cls, data: Any) -> Any:
-        if not isinstance(data, dict):
-            return data
-        data = dict(data)
-        for field in LEGACY_SYSTEM_FIELDS:
-            index = data.get(field)
-            if type(index) is int and index in range(len(LEGACY_SYSTEM_INDEX_ORDER)):
-                data[field] = LEGACY_SYSTEM_INDEX_ORDER[index]
-        return data
-
-    @model_validator(mode="before")
-    @classmethod
-    def _upcast_legacy_opening_bonus(cls, data: Any) -> Any:
-        # 旧格式：choose_opening_bonus 开关 + opening_bonus 0/1 勾选 + opening_bonus_level 加号档位；
-        # 旧 config.yaml 与旧版导出的队伍文件都会带着它进来
-        if not isinstance(data, dict) or "choose_opening_bonus" not in data:
-            return data
-        data = dict(data)
-        chosen = data.pop("choose_opening_bonus")
-        selected = data.get("opening_bonus")
-        plus_levels = data.pop("opening_bonus_level", None)
-        if not chosen or selected is None:
-            data.pop("opening_bonus", None)
-            return data
-        if plus_levels is None:
-            plus_levels = [0] * len(selected)
-        data["opening_bonus"] = [bonus * (level + 1) for bonus, level in zip(selected, plus_levels)]
-        return data
+    def _upgrade_legacy_format(cls, data: Any) -> Any:
+        return upgrade_team_setting(data) if isinstance(data, dict) else data
 
 
 class ConfigModel(BaseModel):
