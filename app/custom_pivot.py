@@ -1,194 +1,70 @@
-# coding:utf-8
-"""
-Custom Pivot component with full-width indicator and bottom divider line
-
-采用自定义PivotItem类的方案：
-1. 创建专用的PivotItem类，管理自己的选中状态
-2. 使用setCustomStyleSheet管理样式，通过属性选择器控制样式
-"""
-
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QWidget
-from qfluentwidgets import Pivot, isDarkTheme, qconfig, themeColor
+from PySide6.QtWidgets import QWidget
+from qfluentwidgets import Pivot, SegmentedWidget, setCustomStyleSheet, themeColor
 
-from app.common.ui_config import get_pivot_item_qss
-
-
-class PivotItem(QPushButton):
-    """自定义Pivot Item，管理自己的选中状态"""
-
-    def __init__(self, routeKey: str, text: str, parent=None):
-        super().__init__(text, parent)
-        self._routeKey = routeKey
-        self._selected = False
-
-        # 设置基础属性
-        self.setCursor(Qt.PointingHandCursor)
-        self.setProperty("pivotItem", "true")
-        self.setProperty("selected", "false")
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-
-    @property
-    def routeKey(self) -> str:
-        return self._routeKey
-
-    @property
-    def isSelected(self) -> bool:
-        return self._selected
-
-    def setSelected(self, selected: bool):
-        """设置选中状态"""
-        if self._selected == selected:
-            return
-
-        self._selected = selected
-        self.setProperty("selected", "true" if selected else "false")
-
-        # 刷新样式属性
-        self.style().unpolish(self)
-        self.style().polish(self)
-
-    def setTextColor(self, light_qss: str, dark_qss: str):
-        """设置文本颜色样式"""
-        # 根据当前主题直接设置样式表
-        qss = dark_qss if isDarkTheme() else light_qss
-        self.setStyleSheet(qss)
+from app.common.theme import Radius, Spacing, theme_palette
 
 
 class FullWidthPivot(Pivot):
-    """
-    Custom Pivot with:
-    - 使用自定义PivotItem管理状态
-    - 全宽指示器
-    - 底部分割线
-    """
+    """qfluentwidgets 的 Pivot，选中指示条铺满整个 item，底部多一条全宽分割线"""
+
+    _INDICATOR_HEIGHT = 3
+    _DIVIDER_WIDTH = 2
+
+    def paintEvent(self, e):
+        QWidget.paintEvent(self, e)
+        painter = QPainter(self)
+        painter.setRenderHints(QPainter.RenderHint.Antialiasing)
+
+        y = self.height() - self._INDICATOR_HEIGHT
+        painter.setPen(QPen(theme_palette().divider, self._DIVIDER_WIDTH))
+        painter.drawLine(0, y, self.width(), y)
+
+        item = self.currentItem()
+        if item:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(themeColor())
+            painter.drawRoundedRect(QRectF(self.slideAni.value(), y, item.width(), self._INDICATOR_HEIGHT), 1, 1)
+
+
+class FullWidthSegmentedWidget(SegmentedWidget):
+    """qfluentwidgets 的 SegmentedWidget，选中指示条铺满整个 item（左右让出圆角），和顶部 Tab 一样"""
+
+    _INDICATOR_HEIGHT = 3
+    _HEIGHT = Spacing.XXL + Spacing.S
+    # 文字到选中底块顶边和到指示条的距离相同；选择器要带 isSelected，否则比不过 pivot.qss 里的同名规则
+    _ITEM_QSS = (
+        "SegmentedItem[isSelected=true], SegmentedItem[isSelected=false] "
+        f"{{ padding-top: 0px; padding-bottom: {_INDICATOR_HEIGHT * 2}px; margin: 0px; }}"
+    )
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._indicatorHeight = 3
-        self._dividerHeight = 2
-        self._currentIndicatorRect = QRectF()
+        self.setFixedHeight(self._HEIGHT)
+        # 父类会在 item 正中画一段 16px 的短条，让它透明，再自己画全宽的
+        transparent = QColor(Qt.GlobalColor.transparent)
+        self.setIndicatorColor(transparent, transparent)
 
-        # 连接主题变化信号
-        qconfig.themeChanged.connect(self._updateTheme)
-
-        # 初始化样式
-        self._updateTheme()
-
-    def _updateTheme(self):
-        """主题变化时更新样式"""
-        # 获取当前主题色和对应的QSS
-        color = themeColor().name()
-        light_qss, dark_qss = get_pivot_item_qss(color)
-
-        # 更新所有子项的样式
-        for item in self.items.values():
-            item.setTextColor(light_qss, dark_qss)
-
-        self.update()
-
-    def createItem(self, routeKey: str, text: str) -> QPushButton:
-        """重写创建item的方法，返回自定义PivotItem"""
-        item = PivotItem(routeKey, text, self)
-
-        # 初始化单个item的样式
-        color = themeColor().name()
-        light_qss, dark_qss = get_pivot_item_qss(color)
-        item.setTextColor(light_qss, dark_qss)
-
-        item.clicked.connect(lambda: self._onUiItemClicked(routeKey))
+    def insertItem(self, index, routeKey, text, onClick=None, icon=None):
+        item = super().insertItem(index, routeKey, text, onClick, icon)
+        # 父类按 item.rect() 从顶上画选中底块，item 不和控件一样高时指示条会掉到底块外面
+        if item is not None:
+            item.setFixedHeight(self._HEIGHT)
+            setCustomStyleSheet(item, self._ITEM_QSS, self._ITEM_QSS)
         return item
-
-    def insertItem(self, index: int, routeKey: str, text: str, onClick=None, icon=None):
-        """重写插入item的方法"""
-        item = self.createItem(routeKey, text)
-        self.items[routeKey] = item
-
-        layout = self.layout()
-        if not layout:
-            layout = QHBoxLayout(self)
-            self.setLayout(layout)
-
-        if index < 0:
-            layout.addWidget(item)
-        else:
-            layout.insertWidget(index, item)
-
-        if onClick:
-            item.clicked.connect(onClick)
-
-        item.setSelected(routeKey == self.currentRouteKey())
-        return item
-
-    def _onUiItemClicked(self, routeKey: str):
-        """处理UI点击事件"""
-        if routeKey != self.currentRouteKey():
-            self.setCurrentItem(routeKey)
-
-    def setCurrentItem(self, routeKey: str):
-        """重写设置当前item的方法"""
-        for key, item in self.items.items():
-            item.setSelected(key == routeKey)
-
-        super().setCurrentItem(routeKey)
-        self._updateIndicator()
-
-    def _updateIndicator(self):
-        """更新指示器位置及重绘"""
-        self._currentIndicatorRect = self._getIndicatorGeometry()
-        self.update()
-
-    def showEvent(self, e):
-        super().showEvent(e)
-        self._updateIndicator()
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self._updateIndicator()
-
-    def _getIndicatorGeometry(self) -> QRectF:
-        """计算指示器位置"""
-        item = self.currentItem()
-        if not item:
-            return QRectF(0, self.height() - self._indicatorHeight, 0, self._indicatorHeight)
-
-        rect = item.geometry()
-        return QRectF(
-            rect.x(),
-            self.height() - self._indicatorHeight,
-            rect.width(),
-            self._indicatorHeight,
-        )
 
     def paintEvent(self, e):
-        """绘制指示器和分割线"""
-        QWidget.paintEvent(self, e)
-
+        super().paintEvent(e)
+        item = self.currentItem()
+        if not item:
+            return
         painter = QPainter(self)
-        painter.setRenderHints(QPainter.Antialiasing)
-
-        # 绘制底部分割线
-        self._drawBottomDivider(painter)
-
-        # 绘制选中指示器
-        if self.currentItem():
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(themeColor())
-            painter.drawRoundedRect(self._currentIndicatorRect, 1, 1)
-
-        painter.end()
-
-    def _drawBottomDivider(self, painter: QPainter):
-        """绘制底部全宽分割线"""
-        if isDarkTheme():
-            dividerColor = QColor(255, 255, 255, 30)
-        else:
-            dividerColor = QColor(0, 0, 0, 20)
-
-        pen = QPen(dividerColor)
-        pen.setWidth(self._dividerHeight)
-        painter.setPen(pen)
-
-        y = self.height() - self._indicatorHeight
-        painter.drawLine(0, y, self.width(), y)
+        painter.setRenderHints(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(themeColor())
+        x = self.slideAni.value() + Radius.CONTROL
+        width = item.width() - 2 * Radius.CONTROL
+        # 贴着选中底块的下边（父类的底块比 item 每边缩进 1px）
+        y = item.geometry().bottom() - 1 - self._INDICATOR_HEIGHT
+        painter.drawRoundedRect(QRectF(x, y, width, self._INDICATOR_HEIGHT), 1.5, 1.5)

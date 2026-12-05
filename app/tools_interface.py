@@ -11,6 +11,7 @@ from qfluentwidgets import FluentIcon as FIF
 
 from app.base_combination import BasePushSettingCard, BaseSettingCardGroup
 from app.card.messagebox_custom import BaseInfoBar
+from app.common.theme import Spacing
 from app.language_manager import LanguageManager
 from tasks import tools
 
@@ -23,9 +24,9 @@ class ToolsInterface(ScrollArea):
         self.__init_widget()
         self.__init_card()
         self.__initLayout()
-        self.set_style_sheet()  # 设置滚动区域和内容容器的透明背景，使显示主窗口背景色
         self.__connect_signal()
         self.setWidget(self.scroll_widget)
+        self.enableTransparentBackground()  # 设置滚动区域和内容容器的透明背景，使显示主窗口背景色
 
         LanguageManager().register_component(self)
 
@@ -33,6 +34,8 @@ class ToolsInterface(ScrollArea):
         self.scroll_widget = QWidget()
         self.scroll_widget.setObjectName("scrollWidget")
         self.expand_layout = ExpandLayout(self.scroll_widget)
+        # 右边距给悬浮滚动条留位置
+        self.expand_layout.setContentsMargins(0, 0, Spacing.L, Spacing.L)
         self.setWidgetResizable(True)
 
     def __init_card(self):
@@ -76,17 +79,6 @@ class ToolsInterface(ScrollArea):
         self.tools_group.addSettingCard(self.get_screenshot_card)
 
         self.expand_layout.addWidget(self.tools_group)
-
-    def set_style_sheet(self):
-        self.setStyleSheet("""
-                SettingInterface, #scrollWidget {
-                    background-color: transparent;
-                }
-                QScrollArea {
-                    background-color: transparent;
-                    border: none;
-                }
-            """)
 
     def __connect_signal(self):
         self.auto_battle_card.clicked.connect(
