@@ -14,8 +14,6 @@ from qfluentwidgets import (
     ScrollArea,
     SmoothMode,
     Theme,
-    isDarkTheme,
-    qconfig,
     setTheme,
 )
 from qfluentwidgets import FluentIcon as FIF
@@ -35,7 +33,6 @@ from app.base_combination import (
     SwitchSettingCard,
 )
 from app.card.messagebox_custom import BaseInfoBar
-from app.common.ui_config import get_setting_interface_qss
 from app.language_manager import SUPPORTED_LANG_NAME, LanguageManager
 from app.theme_pack_setting_interface import ThemePackSettingDialog
 from app.widget.setting_nav import SettingNav
@@ -62,10 +59,6 @@ class SettingInterface(QWidget):
         self.__initLayout()
         self.__init_nav()
 
-        # 再应用主题样式并注册主题切换监听。
-        self._apply_theme_style()
-        qconfig.themeChanged.connect(self._apply_theme_style)
-
         # 最后连接交互信号并注册到语言管理器。
         self.__connect_signal()
         self.setObjectName("SettingInterface")
@@ -88,12 +81,12 @@ class SettingInterface(QWidget):
         self.content_scroll.scrollDelagate.verticalSmoothScroll.duration = 100
         self.content_scroll.setWidgetResizable(True)
         self.content_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.content_scroll.enableTransparentBackground()
 
         self.scroll_widget = QWidget()
         self.scroll_widget.setObjectName("scrollWidget")
         self.expand_layout = ExpandLayout(self.scroll_widget)
         self.content_scroll.setWidget(self.scroll_widget)
+        self.content_scroll.enableTransparentBackground()
 
         # assemble
         self.main_layout.addWidget(self.setting_nav)
@@ -615,10 +608,6 @@ class SettingInterface(QWidget):
     def __on_content_scrolled(self, value: int):
         """内容区域滚动，同步高亮导航栏"""
         self.setting_nav.process_content_scrolled(value, self.scroll_widget)
-
-    def _apply_theme_style(self, *_):
-        light_qss, dark_qss = get_setting_interface_qss()
-        self.setStyleSheet(dark_qss if isDarkTheme() else light_qss)
 
     def __connect_signal(self):
         """连接设置页卡片与处理函数之间的信号。"""
