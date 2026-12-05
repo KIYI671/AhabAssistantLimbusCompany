@@ -1,5 +1,6 @@
 import atexit
 import copy
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -18,7 +19,18 @@ from module.after_completion_types import (
 from module.logger import log
 from utils.singletonmeta import SingletonMeta
 
-from .config_typing import ConfigModel, TeamSetting
+from .config_typing import ConfigModel
+from .format_version import FORMAT_VERSION_KEY, UNVERSIONED, UnsupportedFormatError, check_format_version
+from .legacy.migration_backup import back_up_before_migration
+from .legacy.team_setting import legacy_team_setting_parts
+from .legacy.theme_pack_weights import has_legacy_sections, unmapped_keywords
+from .theme_pack_weights import (
+    SCALAR_KEYS,
+    WEIGHTS_FORMAT_VERSION,
+    WEIGHTS_KEY,
+    load_default_weights,
+    read_theme_pack_weights,
+)
 
 
 class Config(metaclass=SingletonMeta):
@@ -155,22 +167,6 @@ class Config(metaclass=SingletonMeta):
                 settings["remark_name"] = remark_name
                 teams[f"{i}"] = settings
             loaded_config["teams"] = teams
-        if saved_version < 1778889600:
-            teams = loaded_config.get("teams", {}) or {}
-            for team_key, settings in teams.items():
-                if settings.get("choose_opening_bonus", False):
-                    opening_bonus: list[int] = settings.get("opening_bonus")
-                    opening_bonus_level: list[int] = settings.get("opening_bonus_level")
-                    if opening_bonus_level is None:
-                        opening_bonus_level = [0] * len(opening_bonus)
-                    settings["opening_bonus"] = [
-                        bonus * (level + 1) for bonus, level in zip(opening_bonus, opening_bonus_level)
-                    ]
-                else:
-                    settings["opening_bonus"] = TeamSetting().opening_bonus.copy()
-
-                teams[team_key] = settings
-            loaded_config["teams"] = teams
         if saved_version < 1779444115:
             current_config_path = Path("config.yaml")
             suffixes = [".yaml.bak", ".yaml.backup", ".yaml.old"]
@@ -226,6 +222,7 @@ class Config(metaclass=SingletonMeta):
                         return
                 self._save_config()
                 return
+            source = path  # loaded_config 实际读自哪个文件
             with open(path, "r", encoding="utf-8") as file:
                 loaded_config: dict = self.yaml.load(file)
                 if loaded_config is None:
@@ -236,6 +233,7 @@ class Config(metaclass=SingletonMeta):
                         backup_files = []
                     if backup_files:
                         backup_files.sort(key=lambda f: f.stat().st_birthtime, reverse=True)
+                        source = backup_files[0]
                         with open(backup_files[0], "r", encoding="utf-8") as backup_file:
                             loaded_config = self.yaml.load(backup_file) or {}
                         if loaded_config:
@@ -261,6 +259,8 @@ class Config(metaclass=SingletonMeta):
                 else:
                     normalized_queue = self._normalize_team_queue(queue_in_loaded_config)
                 self._sync_legacy_team_state(normalized_queue)
+                # 必须在下面写盘之前
+                self._back_up_before_team_migration(source, loaded_config)
                 # 成功加载后保存当前文件为备份
                 self.backup_config()
                 self._save_config()
@@ -330,6 +330,13 @@ class Config(metaclass=SingletonMeta):
         except Exception as e:
             log.error(f"配置文件{path}加载错误: {e}", exc_info=True)
             raise
+
+    def _back_up_before_team_migration(self, source: Path, loaded_config: dict) -> None:
+        """队伍设置是旧格式时，先把原文件备份下来"""
+        teams = (loaded_config.get("teams") or {}).values()
+        parts = {part for team in teams if isinstance(team, dict) for part in legacy_team_setting_parts(team)}
+        if parts:
+            back_up_before_migration(self.backup_path, {self.config_path.name: source}, parts)
 
     def _save_config(self) -> None:
         """保存到配置文件（立即写盘）"""
@@ -658,26 +665,16 @@ class Config(metaclass=SingletonMeta):
 
 
 class Theme_pack_list(metaclass=SingletonMeta):
-    def __init__(self, example_path, theme_pack_list_path, theme_pack_weight_path):
+    def __init__(self, example_path, theme_pack_list_path, theme_pack_weight_path, backup_path: str = "config_backup"):
         self.yaml = YAML()
-        # 读取默认配置作为同步模板
-        default_config = self._load_default_config(example_path)
-        # 获取用户的配置文件路径
+        self.backup_path = Path(backup_path)
+        self.default_config = load_default_weights(example_path)
+        # 保存时以示例文件为模板，让用户文件也带上主题包名和打法提示注释
+        self._document_template = self._load_document_template(example_path)
         self.theme_pack_list_path = theme_pack_list_path
         self.theme_pack_weight_path = Path(theme_pack_weight_path)
-        # 先同步全局和队伍配置文件，再从全局配置文件加载 self.config
-        self._sync_team_weight_configs(default_config)
-        loaded_config = self.load_config(self.theme_pack_list_path)
-        self.config = copy.deepcopy(loaded_config) if loaded_config else copy.deepcopy(default_config)
-
-    def build_setting_key(self, hard_mode: bool, language: str | None) -> list[str]:
-        """构建配置项键名列表。开启困难模式时同时返回普通和困难键。"""
-        suffix = "_cn" if language == "zh_cn" else ""
-        normal_key = f"theme_pack_list{suffix}"
-        hard_key = f"theme_pack_list_hard{suffix}"
-        if hard_mode:
-            return [normal_key, hard_key]
-        return [normal_key]
+        # 全局和队伍配置都迁移、补全成新格式；全局文件读不了时用默认权重
+        self.config = self._sync_weight_configs() or copy.deepcopy(self.default_config)
 
     def build_team_weight_path(self, team_num: int) -> str:
         """构建特定队伍的权重配置文件路径"""
@@ -699,15 +696,16 @@ class Theme_pack_list(metaclass=SingletonMeta):
         if target_team_num == source_team_num:
             return
 
-        source_path = Path(self.build_team_weight_path(source_team_num))
-        target_path = Path(self.build_team_weight_path(target_team_num))
-
-        if not source_path.exists():
+        source_path = self.build_team_weight_path(source_team_num)
+        if self.format_error(source_path):
+            # 读不了的新版文件也要跟着队伍编号走，调用方随后会删掉源文件
+            shutil.copyfile(source_path, self.build_team_weight_path(target_team_num))
             return
 
-        with open(source_path, "r", encoding="utf-8") as file:
-            source_config = self.yaml.load(file) or {}
-        self.save_config(path=str(target_path), config_data=source_config)
+        source_config = self.load_weights(source_path)
+        if source_config is None:
+            return
+        self.save_config(path=self.build_team_weight_path(target_team_num), config_data=source_config)
 
     def create_team_weight_config(self, team_num: int) -> None:
         """创建指定队伍的自定义主题包权重配置文件（若不存在）。"""
@@ -720,76 +718,73 @@ class Theme_pack_list(metaclass=SingletonMeta):
 
         self.save_config(path=str(target_path), config_data=copy.deepcopy(self.config))
 
-    def _sync_team_weight_configs(self, default_config: dict) -> None:
-        """初始化时同步全局与已存在的队伍主题包权重配置。"""
-        global_loaded_config = self.load_config(self.theme_pack_list_path)
-        if global_loaded_config is None:
-            self.save_config(path=self.theme_pack_list_path, config_data=default_config)
-            global_loaded_config = copy.deepcopy(default_config)
+    def _sync_weight_configs(self) -> dict | None:
+        """初始化时把全局与已存在的队伍权重配置迁移、补全成新格式。
 
-        if global_loaded_config:
-            merged_global_config = copy.deepcopy(default_config)
-            self._update_config(merged_global_config, global_loaded_config)
-            if merged_global_config != global_loaded_config:
-                self.save_config(path=self.theme_pack_list_path, config_data=merged_global_config)
+        返回全局配置；全局文件来自更新版本的 AALC 时返回 None。
+        """
+        global_path = Path(self.theme_pack_list_path)
+        team_paths = (
+            sorted(self.theme_pack_weight_path.glob("theme_pack_weight_team_*.yaml"), key=lambda item: item.name)
+            if self.theme_pack_weight_path.exists()
+            else []
+        )
+        # 先读完全部文件再改写：load_config 遇到损坏的文件会退出程序，不能停在改了一半、还没记日志的地方
+        loaded_files = {path: self.load_config(str(path)) for path in [global_path, *team_paths]}
+        normalized_files: dict[Path, dict] = {}
+        for path, loaded_config in loaded_files.items():
+            try:
+                normalized_files[path] = read_theme_pack_weights(loaded_config or {}, self.default_config)
+            except UnsupportedFormatError as e:
+                log.warning(f"没有读取 {path}，文件保持原样：{e}")
+        self._back_up_before_weight_migration({path: loaded_files[path] or {} for path in normalized_files})
+        for path, normalized in normalized_files.items():
+            if loaded_files[path] != {FORMAT_VERSION_KEY: WEIGHTS_FORMAT_VERSION, **normalized}:
+                self.save_config(path=str(path), config_data=normalized)
+        return normalized_files.get(global_path)
 
-        if not self.theme_pack_weight_path.exists():
+    def _back_up_before_weight_migration(self, loaded_files: dict[Path, dict]) -> None:
+        """权重文件里有旧的按关键词分段格式时，先把这些原文件备份下来"""
+        legacy_files = {
+            path: data
+            for path, data in loaded_files.items()
+            if check_format_version(data, WEIGHTS_FORMAT_VERSION) == UNVERSIONED and has_legacy_sections(data)
+        }
+        if not legacy_files:
             return
+        global_path = Path(self.theme_pack_list_path)
+        sources = {
+            path.name if path == global_path else f"{self.theme_pack_weight_path.name}/{path.name}": path
+            for path in legacy_files
+        }
+        back_up_before_migration(self.backup_path, sources, ["主题包权重"])
+        dropped = set().union(*map(unmapped_keywords, legacy_files.values()))
+        if dropped:
+            log.warning(f"以下旧关键词不在对照表里，权重没有保留：{'、'.join(sorted(dropped))}")
 
-        for team_weight_path in sorted(
-            self.theme_pack_weight_path.glob("theme_pack_weight_team_*.yaml"), key=lambda item: item.name
-        ):
-            loaded_config = self.load_config(str(team_weight_path))
-            if not loaded_config:
-                continue
-
-            merged_config = copy.deepcopy(default_config)
-            self._update_config(merged_config, loaded_config)
-            if merged_config != loaded_config:
-                self.save_config(path=str(team_weight_path), config_data=merged_config)
-
-    def get_effective_theme_pack_list(
-        self, hard_mode: bool, language: str | None, team_num: int, use_custom_theme_pack_weight: bool
-    ) -> tuple[dict]:
-        """获取当前生效的主题包名单，考虑难度、语言、队伍和是否启用自定义权重等因素"""
-        setting_keys = self.build_setting_key(hard_mode, language)
-        theme_pack_list = {}
-        for key in setting_keys:
-            theme_pack_list.update(self.config.get(key, {}))
+    def get_effective_weights(self, team_num: int, use_custom_theme_pack_weight: bool) -> dict:
+        """获取当前生效的权重配置：启用自定义权重且队伍文件存在时用队伍的，否则用全局的"""
         if not use_custom_theme_pack_weight:
-            log.debug("未启用自定义权重，返回默认主题包名单")
-            return theme_pack_list
+            log.debug("未启用自定义权重，使用全局主题包权重")
+            return copy.deepcopy(self.config)
 
         custom_path = self.build_team_weight_path(team_num)
-        loaded_data = self.load_config(custom_path)
-        if loaded_data is None:
-            log.debug(f"自定义文件不存在或读取失败，回退默认配置。path={custom_path}")
-            return theme_pack_list
+        loaded = self.load_weights(custom_path)
+        if loaded is None:
+            log.debug(f"自定义文件不存在或读取失败，回退全局配置。path={custom_path}")
+            return copy.deepcopy(self.config)
+        log.debug(f"已加载自定义权重。path={custom_path}")
+        return loaded
 
-        effective_list = {}
-        for key in setting_keys:
-            effective_list.update(loaded_data.get(key, self.config.get(key, {})))
-        log.debug(f"已加载自定义权重。path={custom_path}, keys={setting_keys}, count={len(effective_list)}")
-        return effective_list
-
-    def _load_version(self, version_path: str) -> str:
-        """加载版本信息"""
-        try:
-            with open(version_path, "r", encoding="utf-8") as file:
-                return file.read().strip()
-        except FileNotFoundError:
-            sys.exit("主题包名单文件未找到")
-
-    def _load_default_config(self, example_path: str) -> dict:
-        """加载默认配置信息"""
+    def _load_document_template(self, example_path: str):
         try:
             with open(example_path, "r", encoding="utf-8") as file:
-                return self.yaml.load(file) or {}
+                return self.yaml.load(file)
         except FileNotFoundError:
             sys.exit("默认主题包配置文件未找到")
 
     def load_config(self, path: str):
-        """纯加载函数：从 path 读取并返回配置内容"""
+        """纯加载函数：从 path 读取并返回原始配置内容，文件不存在时返回 None"""
         try:
             with open(path, "r", encoding="utf-8") as file:
                 return self.yaml.load(file) or {}
@@ -798,38 +793,48 @@ class Theme_pack_list(metaclass=SingletonMeta):
         except Exception as e:
             sys.exit(f"配置文件{path}加载错误: {e}")
 
-    @staticmethod
-    def _update_config(config: dict, new_config: dict) -> None:
-        """把用户配置合并到默认名单上，只沿用用户为既有关键词设置的权重。
+    def load_weights(self, path: str) -> dict | None:
+        """读取 path 并迁移、补全成完整的新格式配置；文件不存在或来自更新版本的 AALC 时返回 None"""
+        loaded = self.load_config(path)
+        if loaded is None:
+            return None
+        try:
+            return read_theme_pack_weights(loaded, self.default_config)
+        except UnsupportedFormatError as e:
+            log.error(f"{path}: {e}")
+            return None
 
-        默认名单是主题包关键词的唯一来源。关键词重命名或删除后，用户配置里的
-        旧关键词必须一并丢弃：它们仍会参与 OCR 子串匹配，且因为普通名单先于
-        困难名单合并，残留的短关键词会抢走困难侧同名系列卡包的权重。
-        """
-        if config == new_config:
-            return
-        for key, value in new_config.items():
-            if isinstance(value, dict):
-                section = config.get(key)
-                if not isinstance(section, dict):
-                    config[key] = value
-                    continue
-                for k, v in value.items():
-                    if k in section:
-                        section[k] = v
-            else:
-                config[key] = value
-        log.debug("主题包名单已更新")
+    def format_error(self, path: str) -> UnsupportedFormatError | None:
+        """path 上的权重文件来自更新版本的 AALC 时返回原因，否则返回 None"""
+        loaded = self.load_config(path)
+        if loaded is None:
+            return None
+        try:
+            check_format_version(loaded, WEIGHTS_FORMAT_VERSION)
+        except UnsupportedFormatError as e:
+            return e
+        return None
 
     def save_config(self, path, config_data):
-        """保存配置到指定路径，config_data是要保存的配置内容，path是保存路径"""
+        """把完整的新格式配置写到 path，沿用示例文件的注释和顺序
+
+        path 上是更新版本 AALC 写的文件时抛 UnsupportedFormatError，不覆盖。
+        """
+        if error := self.format_error(path):
+            raise error
         config_data = self.config if config_data is None else config_data
+        document = copy.deepcopy(self._document_template)
+        document[FORMAT_VERSION_KEY] = WEIGHTS_FORMAT_VERSION
+        for key in SCALAR_KEYS:
+            document[key] = config_data[key]
+        for theme_id, weight in config_data[WEIGHTS_KEY].items():
+            document[WEIGHTS_KEY][theme_id] = weight
 
         # 确保父目录存在,如果不存在则自动创建
         Path(path).parent.mkdir(parents=True, exist_ok=True)
 
         with open(path, "w", encoding="utf-8") as file:
-            self.yaml.dump(config_data, file)
+            self.yaml.dump(document, file)
 
     def get_value(self, key, default=None):
         """获取配置项的值，如果是可变对象，则返回其拷贝"""

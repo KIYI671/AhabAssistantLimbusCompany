@@ -112,21 +112,19 @@ Of course, you are also welcome to submit [Pull Request](https://github.com/KIYI
 
 ### Theme package weight setting
 
-When the script is run once, a _"theme_pack_list.yaml"_ file is automatically created, which is used to set the weight
-of the theme package</br>
-After opening it with Notepad or other text editors, you can configure the weight of the theme package according to the
-format, or add the theme package to recognize the text
+Open Settings → Mirror Dungeon Theme Pack Settings → Theme Pack Weight Configuration to set each theme pack's weight. With custom weights turned on in a team's settings, that team can have its own weights.
 
-#### Modify the process
+Weights are stored in _"theme_pack_list.yaml"_ in the AALC folder (created on first run). You can also edit it with a text editor and restart AALC afterwards:
 
-- Run the AALC.exe once first (for new users)
-- A theme_pack_list.yaml file appears in the AALC folder
-- Modify theme_pack_list.yaml file
-- Restart AALC after modification
+```yaml
+preferred_thresholds: 0 # pick a pack right away once its weight reaches this
+unknown_weight: -5 # weight for packs whose name can't be recognized
+theme_pack_weights:
+  1001: 0 # 被遗忘者们 / The Forgotten
+  1108: -5 # 1号线 / Line 1
+```
 
-The file format is shown in the following picture.
-
-![image](/assets/doc/image/theme_list.png)
+The keys under `theme_pack_weights` are the game's theme pack IDs; the comments give the Chinese and English names. AALC recognizes packs by the full name shown in game, so there's no recognition text to add. Configs from older versions, written by keyword, are converted to this format on startup.
 
 ### Running in the background
 

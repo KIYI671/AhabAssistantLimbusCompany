@@ -36,14 +36,14 @@ from app.base_combination import (
     SinnerSelect,
 )
 from app.base_tools import BaseCheckBox, BaseComboBox, BaseLabel, BaseLineEdit, BaseSettingLayout
-from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm
+from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm, show_unsupported_format_error
 from app.common.ui_config import (
     STARLIGHT_BONUS_COSTS,
     get_starlight_action_label,
     get_starlight_bonus_name,
     get_starlight_total_cost_qss,
 )
-from app.language_manager import LanguageManager
+from app.language_manager import LanguageManager, current_language
 from app.observe_ego_gift_selection import (
     MAX_OBSERVE_GIFT_SELECTIONS,
     ObserveGiftSelection,
@@ -54,12 +54,19 @@ from app.observe_ego_gift_selection import (
 from app.starlight_bonus import StarlightCard, StarlightLevelSelector
 from app.theme_pack_setting_interface import ThemePackSettingDialog
 from module.config import TeamSetting, cfg, theme_list
+from module.config.format_version import UnsupportedFormatError
 from module.config.team_import_export import (
     apply_team_settings,
     export_team_settings,
     generate_team_export_filename,
     import_team_settings,
 )
+from module.game_data.keywords import EGO_GIFT_KEYWORDS, KEYWORD_NAMES, TEAM_SYSTEMS
+from module.game_data.sinners import SINNER_BY_KEY, SINNERS
+
+
+def system_item_text(_combo_box, system_key: str) -> str:
+    return KEYWORD_NAMES[system_key].for_language(current_language())
 
 
 class TeamSettingCard(QFrame):
@@ -125,137 +132,30 @@ class TeamSettingCard(QFrame):
 
     def __init_card(self):
         self.select_team = LabelWithComboBox(self.tr("选择队伍名称"), "team_number", all_teams, vbox=False)
-        self.select_system = LabelWithComboBox(self.tr("选择队伍体系"), "team_system", all_systems, vbox=False)
+        self.select_system = LabelWithComboBox(
+            self.tr("选择队伍体系"), "team_system", all_systems, vbox=False, item_text=system_item_text
+        )
         self.select_shop_strategy = LabelWithComboBox(
             self.tr("选择商店策略"), "shop_strategy", shop_strategy, vbox=False
         )
 
-        self.sinner_YiSang = SinnerSelect(
-            "YiSang",
-            self.tr("李箱"),
-            None,
-        )
-        self.sinner_Faust = SinnerSelect(
-            "Faust",
-            self.tr("浮士德"),
-            None,
-        )
-        self.sinner_DonQuixote = SinnerSelect(
-            "DonQuixote",
-            self.tr("堂吉诃德"),
-            None,
-        )
-        self.sinner_Ryoshu = SinnerSelect(
-            "Ryoshu",
-            self.tr("良秀"),
-            None,
-        )
-        self.sinner_Meursault = SinnerSelect(
-            "Meursault",
-            self.tr("默尔索"),
-            None,
-        )
-        self.sinner_HongLu = SinnerSelect(
-            "HongLu",
-            self.tr("鸿璐"),
-            None,
-        )
-
-        self.sinner_Heathcliff = SinnerSelect(
-            "Heathcliff",
-            self.tr("希斯克利夫"),
-            None,
-        )
-        self.sinner_Ishmael = SinnerSelect(
-            "Ishmael",
-            self.tr("以实玛利"),
-            None,
-        )
-        self.sinner_Rodion = SinnerSelect(
-            "Rodion",
-            self.tr("罗佳"),
-            None,
-        )
-        self.sinner_Sinclair = SinnerSelect(
-            "Sinclair",
-            self.tr("辛克莱"),
-            None,
-        )
-        self.sinner_Outis = SinnerSelect(
-            "Outis",
-            self.tr("奥提斯"),
-            None,
-        )
-        self.sinner_Gregor = SinnerSelect(
-            "Gregor",
-            self.tr("格里高尔"),
-            None,
-        )
+        self.sinner_selects = {
+            sinner.key: SinnerSelect(sinner.key, sinner.name.for_language(current_language()), None)
+            for sinner in SINNERS
+        }
 
         self.shop_setting = BaseLabel(self.tr("舍弃的体系"))
         self.shop_setting.add_icon(FIF.DELETE)
 
-        self.burn = BaseCheckBox(
-            "system_burn",
-            "./assets/app/status_effects/burn.png",
-            self.tr("烧伤"),
-            icon_size=30,
-        )
-        self.bleed = BaseCheckBox(
-            "system_bleed",
-            "./assets/app/status_effects/bleed.png",
-            self.tr("流血"),
-            icon_size=30,
-        )
-        self.tremor = BaseCheckBox(
-            "system_tremor",
-            "./assets/app/status_effects/tremor.png",
-            self.tr("震颤"),
-            icon_size=30,
-        )
-        self.rupture = BaseCheckBox(
-            "system_rupture",
-            "./assets/app/status_effects/rupture.png",
-            self.tr("破裂"),
-            icon_size=30,
-        )
-        self.sinking = BaseCheckBox(
-            "system_sinking",
-            "./assets/app/status_effects/sinking.png",
-            self.tr("沉沦"),
-            icon_size=30,
-        )
-
-        self.poise = BaseCheckBox(
-            "system_poise",
-            "./assets/app/status_effects/poise.png",
-            self.tr("呼吸"),
-            icon_size=30,
-        )
-        self.charge = BaseCheckBox(
-            "system_charge",
-            "./assets/app/status_effects/charge.png",
-            self.tr("充能"),
-            icon_size=30,
-        )
-        self.slash = BaseCheckBox(
-            "system_slash",
-            "./assets/app/status_effects/slash.png",
-            self.tr("斩击"),
-            icon_size=30,
-        )
-        self.pierce = BaseCheckBox(
-            "system_pierce",
-            "./assets/app/status_effects/pierce.png",
-            self.tr("突刺"),
-            icon_size=30,
-        )
-        self.blunt = BaseCheckBox(
-            "system_blunt",
-            "./assets/app/status_effects/blunt.png",
-            self.tr("打击"),
-            icon_size=30,
-        )
+        self.discard_system_boxes = {
+            system.value: BaseCheckBox(
+                f"system_{system}",
+                f"./assets/app/status_effects/{system}.png",
+                KEYWORD_NAMES[system].for_language(current_language()),
+                icon_size=30,
+            )
+            for system in TEAM_SYSTEMS
+        }
 
         self.customize_settings_module = CustomizeSettingsModule(self.team_num)
         self.observe_ego_gift_module = ObserveEgoGiftModule(self.team_num)
@@ -280,30 +180,12 @@ class TeamSettingCard(QFrame):
         self.combobox_layout.add(self.select_shop_strategy)
 
         self.sinner_layout.setContentsMargins(15, 10, 15, 20)
-        self.sinner_layout.addWidget(self.sinner_YiSang, 0, 0)
-        self.sinner_layout.addWidget(self.sinner_Faust, 0, 1)
-        self.sinner_layout.addWidget(self.sinner_DonQuixote, 0, 2)
-        self.sinner_layout.addWidget(self.sinner_Ryoshu, 0, 3)
-        self.sinner_layout.addWidget(self.sinner_Meursault, 0, 4)
-        self.sinner_layout.addWidget(self.sinner_HongLu, 0, 5)
         self.sinner_layout.setVerticalSpacing(10)
-        self.sinner_layout.addWidget(self.sinner_Heathcliff, 1, 0)
-        self.sinner_layout.addWidget(self.sinner_Ishmael, 1, 1)
-        self.sinner_layout.addWidget(self.sinner_Rodion, 1, 2)
-        self.sinner_layout.addWidget(self.sinner_Sinclair, 1, 3)
-        self.sinner_layout.addWidget(self.sinner_Outis, 1, 4)
-        self.sinner_layout.addWidget(self.sinner_Gregor, 1, 5)
+        for index, sinner_select in enumerate(self.sinner_selects.values()):
+            self.sinner_layout.addWidget(sinner_select, *divmod(index, 6))
 
-        self.gift_system_list_1.addWidget(self.burn)
-        self.gift_system_list_1.addWidget(self.bleed)
-        self.gift_system_list_1.addWidget(self.tremor)
-        self.gift_system_list_1.addWidget(self.rupture)
-        self.gift_system_list_1.addWidget(self.sinking)
-        self.gift_system_list_2.addWidget(self.poise)
-        self.gift_system_list_2.addWidget(self.charge)
-        self.gift_system_list_2.addWidget(self.slash)
-        self.gift_system_list_2.addWidget(self.pierce)
-        self.gift_system_list_2.addWidget(self.blunt)
+        for index, check_box in enumerate(self.discard_system_boxes.values()):
+            (self.gift_system_list_1 if index < 5 else self.gift_system_list_2).addWidget(check_box)
         self.gift_system_layout.add(self.shop_setting)
         self.gift_system_layout.add(self.gift_system_list_1)
         self.gift_system_layout.add(self.gift_system_list_2)
@@ -348,8 +230,8 @@ class TeamSettingCard(QFrame):
                 self.foolproof(values)
         elif keys == "observe_ego_gift_selected":
             self.team_setting.observe_ego_gift_selected = values
-        elif keys in all_sinners_name:
-            sinner_index = all_sinners_name.index(keys)
+        elif keys in SINNER_BY_KEY:
+            sinner_index = SINNER_BY_KEY[keys].slot
             if values:
                 self.team_setting.sinners_be_select += 1
                 self.team_setting.chosen_sinners[sinner_index] = 1
@@ -395,7 +277,10 @@ class TeamSettingCard(QFrame):
 
         # 尝试加载队伍自定义权重文件
         custom_file_path = theme_list.build_team_weight_path(team_index)
-        custom_weight_config = theme_list.load_config(custom_file_path)
+        custom_weight_config = theme_list.load_weights(custom_file_path)
+        if custom_weight_config is None:
+            show_unsupported_format_error(self)
+            return
 
         dialog = ThemePackSettingDialog(
             self,
@@ -437,20 +322,20 @@ class TeamSettingCard(QFrame):
 
     def refresh_sinner_order(self):
         sinner_order = self.team_setting.sinner_order
-        for i in range(12):
-            sinner = self.findChild(SinnerSelect, all_sinners_name[i])
+        for spec in SINNERS:
+            sinner = self.findChild(SinnerSelect, spec.key)
             if sinner is not None:
-                if sinner_order[i] != 0:
-                    sinner.set_text(str(sinner_order[i]))
+                if sinner_order[spec.slot] != 0:
+                    sinner.set_text(str(sinner_order[spec.slot]))
                 else:
                     sinner.set_text("")
 
     def read_settings(self):
         chosen_sinners = self.team_setting.chosen_sinners
-        for i in range(12):
-            sinner = self.findChild(SinnerSelect, all_sinners_name[i])
+        for spec in SINNERS:
+            sinner = self.findChild(SinnerSelect, spec.key)
             if sinner is not None:
-                if chosen_sinners[i]:
+                if chosen_sinners[spec.slot]:
                     sinner.set_checkbox(True)
                 else:
                     sinner.set_checkbox(False)
@@ -473,14 +358,11 @@ class TeamSettingCard(QFrame):
 
         for combobox in all_combobox_config_name:
             if self.findChild(BaseComboBox, combobox):
-                if combobox == "team_number":
-                    self.findChild(BaseComboBox, combobox).set_options(getattr(self.team_setting, combobox) - 1)
-                else:
-                    self.findChild(BaseComboBox, combobox).set_options(getattr(self.team_setting, combobox))
-                    if combobox == "team_system":
-                        self.foolproof(getattr(self.team_setting, combobox))
+                self.findChild(BaseComboBox, combobox).set_value(getattr(self.team_setting, combobox))
+                if combobox == "team_system":
+                    self.foolproof(getattr(self.team_setting, combobox))
 
-        self.findChild(BaseComboBox, "defense_for_solo_turns").set_options(self.team_setting.defense_for_solo_turns - 1)
+        self.findChild(BaseComboBox, "defense_for_solo_turns").set_value(self.team_setting.defense_for_solo_turns)
 
         # 读取编队码设置
         if team_code_input := self.findChild(BaseLineEdit, "team_code"):
@@ -496,11 +378,11 @@ class TeamSettingCard(QFrame):
             if check_box := self.findChild(BaseCheckBox, checkbox):
                 if checkbox.startswith("system_"):
                     check_box.set_box_enabled(True)
-        check_box = self.findChild(BaseCheckBox, f"system_{all_systems_name[team_system]}")
+        check_box = self.findChild(BaseCheckBox, f"system_{team_system}")
         if check_box:
             check_box.set_checked(False)
             check_box.set_box_enabled(False)
-            setattr(self.team_setting, f"system_{all_systems_name[team_system]}", False)
+            setattr(self.team_setting, f"system_{team_system}", False)
 
     def cancel_team_setting(self):
         mediator.close_setting.emit()
@@ -542,7 +424,11 @@ class TeamSettingCard(QFrame):
         if not file_path:
             return
 
-        team_setting, theme_pack_weight, missing_fields = import_team_settings(file_path, self.team_num)
+        try:
+            team_setting, theme_pack_weight, missing_fields = import_team_settings(file_path, self.team_num)
+        except UnsupportedFormatError:
+            show_unsupported_format_error(self)
+            return
 
         if team_setting is None:
             BaseInfoBar.error(
@@ -572,7 +458,11 @@ class TeamSettingCard(QFrame):
         confirm = MessageBoxConfirm(self.tr("确认导入"), self.tr("导入将覆盖当前队伍设置，是否继续？"), self.window())
 
         if confirm.exec():
-            apply_team_settings(self.team_num, team_setting, theme_pack_weight)
+            try:
+                apply_team_settings(self.team_num, team_setting, theme_pack_weight)
+            except UnsupportedFormatError:
+                show_unsupported_format_error(self)
+                return
             self.team_setting = team_setting
             self.read_settings()
             self.refresh_starlight_select()
@@ -593,30 +483,12 @@ class TeamSettingCard(QFrame):
         self.select_team.label.label.setText(self.tr("选择队伍名称"))
         self.select_system.label.label.setText(self.tr("选择队伍体系"))
         self.select_shop_strategy.label.label.setText(self.tr("选择商店策略"))
-        self.sinner_YiSang.name_label.setText(self.tr("李箱"))
-        self.sinner_Faust.name_label.setText(self.tr("浮士德"))
-        self.sinner_DonQuixote.name_label.setText(self.tr("堂吉诃德"))
-        self.sinner_Ryoshu.name_label.setText(self.tr("良秀"))
-        self.sinner_Meursault.name_label.setText(self.tr("默尔索"))
-        self.sinner_HongLu.name_label.setText(self.tr("鸿璐"))
-        self.sinner_Heathcliff.name_label.setText(self.tr("希斯克利夫"))
-        self.sinner_Ishmael.name_label.setText(self.tr("以实玛利"))
-        self.sinner_Rodion.name_label.setText(self.tr("罗佳"))
-        self.sinner_Sinclair.name_label.setText(self.tr("辛克莱"))
-        self.sinner_Outis.name_label.setText(self.tr("奥提斯"))
-        self.sinner_Gregor.name_label.setText(self.tr("格里高尔"))
+        for sinner in SINNERS:
+            self.sinner_selects[sinner.key].name_label.setText(sinner.name.for_language(current_language()))
         self.shop_setting.label.setText(self.tr("舍弃的体系"))
 
-        self.burn.check_box.setText(self.tr("烧伤"))
-        self.bleed.check_box.setText(self.tr("流血"))
-        self.tremor.check_box.setText(self.tr("震颤"))
-        self.rupture.check_box.setText(self.tr("破裂"))
-        self.sinking.check_box.setText(self.tr("沉沦"))
-        self.poise.check_box.setText(self.tr("呼吸"))
-        self.charge.check_box.setText(self.tr("充能"))
-        self.slash.check_box.setText(self.tr("斩击"))
-        self.pierce.check_box.setText(self.tr("突刺"))
-        self.blunt.check_box.setText(self.tr("打击"))
+        for system in TEAM_SYSTEMS:
+            self.discard_system_boxes[system].check_box.setText(KEYWORD_NAMES[system].for_language(current_language()))
 
         self.export_button.setText(self.tr("导出设置"))
         self.import_button.setText(self.tr("导入设置"))
@@ -875,7 +747,7 @@ class CustomizeSettingsModule(QFrame):
             None,
             "opening_items_system",
         )
-        self.opening_items.add_items(all_systems)
+        self.opening_items.add_items(all_systems, system_item_text)
         self.opening_items.add_combobox("opening_items_select")
         self.opening_items.add_times_for_additional(start_gift)
 
@@ -885,7 +757,7 @@ class CustomizeSettingsModule(QFrame):
             None,
             "second_system_select",
         )
-        self.second_system.add_items(all_systems)
+        self.second_system.add_items(all_systems, system_item_text)
         self.second_system.add_combobox("second_system_setting")
         self.second_system.add_times_for_additional(second_systems)
 
@@ -1059,6 +931,7 @@ class CustomizeSettingsModule(QFrame):
 
     def _apply_total_cost_style(self):
         from qfluentwidgets import setCustomStyleSheet
+
         from app.starlight_bonus import _register_custom_style_widget
 
         _register_custom_style_widget(self.starlight_total_cost_label)
@@ -1274,17 +1147,7 @@ class ObserveEgoGiftModule(QFrame):
 
     def __init_card(self):
         self.observe_systems = [
-            ("burn", self.tr("烧伤")),
-            ("bleed", self.tr("流血")),
-            ("tremor", self.tr("震颤")),
-            ("rupture", self.tr("破裂")),
-            ("sinking", self.tr("沉沦")),
-            ("poise", self.tr("呼吸")),
-            ("charge", self.tr("充能")),
-            ("slash", self.tr("斩击")),
-            ("pierce", self.tr("突刺")),
-            ("blunt", self.tr("打击")),
-            ("general", self.tr("泛用")),
+            (system.value, KEYWORD_NAMES[system].for_language(current_language())) for system in EGO_GIFT_KEYWORDS
         ]
 
         self._system_buttons: dict[str, SystemIconButton] = {}
@@ -1472,17 +1335,7 @@ class ObserveEgoGiftModule(QFrame):
         self.observe_ego_gift_checkbox.check_box.setText(self.tr("启用观测"))
         self.preview_hint_button.setToolTip(self._preview_hint_tooltip())
         self.observe_systems = [
-            ("burn", self.tr("烧伤")),
-            ("bleed", self.tr("流血")),
-            ("tremor", self.tr("震颤")),
-            ("rupture", self.tr("破裂")),
-            ("sinking", self.tr("沉沦")),
-            ("poise", self.tr("呼吸")),
-            ("charge", self.tr("充能")),
-            ("slash", self.tr("斩击")),
-            ("pierce", self.tr("突刺")),
-            ("blunt", self.tr("打击")),
-            ("general", self.tr("泛用")),
+            (system.value, KEYWORD_NAMES[system].for_language(current_language())) for system in EGO_GIFT_KEYWORDS
         ]
         for system, label in self.observe_systems:
             if system in self._system_buttons:

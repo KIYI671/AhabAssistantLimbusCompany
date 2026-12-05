@@ -102,19 +102,19 @@
 
 ### 主题包权重设置
 
-运行一次脚本后，会自动创建一个 **_“theme_pack_list.yaml”_** 文件，该文件用于设置主题包的权重</br>
-使用记事本或者其他文本编辑器打开后，可以仿照格式自行配置主题包权重，或自行添加主题包识别文字
+在 设置 → 镜牢主题包设置 → 主题包权重配置 里可以直接改每个主题包的权重；队伍设置里开启自定义权重后，也能给单个队伍单独配置。
 
-#### 修改流程
+权重存在 AALC 文件夹下的 **_“theme_pack_list.yaml”_**（运行一次后自动创建），也可以用文本编辑器直接改，改完重新启动 AALC：
 
-- 先运行一次AALC.exe（新用户）
-- AALC文件夹下出现theme_pack_list.yaml文件
-- 修改theme_pack_list.yaml文件
-- 修改后重新启动AALC
+```yaml
+preferred_thresholds: 0 # 优选阈值：有卡包权重达到它就直接选
+unknown_weight: -5 # 认不出名字的卡包用这个权重
+theme_pack_weights:
+  1001: 0 # 被遗忘者们 / The Forgotten；G 公司（道中斩击建议）
+  1108: -5 # 1号线 / Line 1；轨道
+```
 
-文件格式参考以下图片所示
-
-![image](/assets/doc/image/theme_list.png)
+`theme_pack_weights` 的 key 是游戏内的主题包 ID，注释里是中英文名。AALC 按游戏里显示的全名识别卡包，不需要自己添加识别文字；旧版按关键词写的配置会在启动时自动转换成这个格式。
 
 ### 后台运行
 
@@ -181,6 +181,8 @@ AALC的项目离不开以下开源项目的帮助
 | BAAS    | [blue_archive_auto_script](https://github.com/pur1fying/blue_archive_auto_script) | 从大佬这里学习了模拟器相关代码                           |
 
 [ChineseFont.ttf](./assets/app/fonts/ChineseFont.ttf)文件来源于[更纱黑体](https://github.com/be5invis/Sarasa-Gothic)，该部分代码遵循 **SIL Open Font License** 许可证。
+
+[theme_pack_names.yaml](./assets/game_data/theme_pack_names.yaml)中的主题包中文名来源于[零协会汉化](https://github.com/LocalizeLimbusCompany/LocalizeLimbusCompany)，该部分内容遵循 **CC BY-NC-SA 4.0** 许可证。
 
 ### 统一致谢
 

@@ -7,6 +7,8 @@ import numpy as np
 from module.automation import auto
 from module.config import TeamSetting, cfg
 from module.decorator.decorator import begin_and_finish_time_log
+from module.game_data.keywords import EGO_GIFT_KEYWORDS
+from module.game_data.starlight import STARLIGHT_BONUSES, StarlightLevel
 from module.logger import log
 from module.my_error.my_error import (
     InputAttributeError,
@@ -15,7 +17,7 @@ from module.my_error.my_error import (
     unableToFindTeamError,
 )
 from module.ocr import ocr
-from tasks import all_systems, observe_system, start_gift
+from tasks import start_gift
 from tasks.base.back_init_menu import back_init_menu
 from tasks.base.make_enkephalin_module import make_enkephalin_module
 from tasks.base.retry import retry
@@ -53,7 +55,7 @@ class Mirror:
         self.sinner_team = team_setting.sinner_order  # 选择的罪人序列
         self.team_number = team_setting.team_number  # 选择的编队名
         self.shop = Shop(team_setting)
-        self.system = all_systems[team_setting.team_system]  # 选择的体系
+        self.system = team_setting.team_system  # 选择的体系
         self.avoid_skill_3 = team_setting.avoid_skill_3  # 是否避免使用3技能
         self.prioritize_skill_3 = team_setting.prioritize_skill_3  # 是否优先使用3技能
         # 开局星光加成
@@ -809,8 +811,8 @@ class Mirror:
         coins = auto.find_element("mirror/road_to_mir/dreaming_star/coins_assets.png", model="normal")
         scale = cfg.set_win_size / 1440
         first_starlight = [coins[0] - 1800 * scale, coins[1] + 300 * scale]
-        starlights_X = [first_starlight[0] + (i % 5) * 400 * scale for i in range(10)]
-        starlights_Y = [first_starlight[1] + (i // 5) * 480 * scale for i in range(10)]
+        starlights_X = [first_starlight[0] + spec.column * 400 * scale for spec in STARLIGHT_BONUSES]
+        starlights_Y = [first_starlight[1] + spec.row * 480 * scale for spec in STARLIGHT_BONUSES]
 
         first_single_plus = (first_starlight[0] - 80 * scale, first_starlight[1] + 320 * scale)
         double_plus_offset = 80 * scale * 2
@@ -842,9 +844,9 @@ class Mirror:
                 break
 
             bonus_num = len(self.opening_bonus)
-            level_count = self.opening_bonus.count(1)
-            level_plus_count = self.opening_bonus.count(2)
-            level_plusplus_count = self.opening_bonus.count(3)
+            level_count = self.opening_bonus.count(StarlightLevel.BASE)
+            level_plus_count = self.opening_bonus.count(StarlightLevel.PLUS)
+            level_plusplus_count = self.opening_bonus.count(StarlightLevel.PLUS_PLUS)
             if level_count == bonus_num:
                 auto.click_element("mirror/road_to_mir/select_all_stars_assets.png")
             elif level_plus_count == bonus_num:
@@ -855,13 +857,13 @@ class Mirror:
                 auto.click_element("mirror/road_to_mir/dreaming_star/level_two_bonus_assets.png")
             else:
                 for i in range(bonus_num):
-                    if self.opening_bonus[i] >= 1:
+                    if self.opening_bonus[i] >= StarlightLevel.BASE:
                         auto.mouse_action_with_pos((starlights_X[i], starlights_Y[i]))
-                    if self.opening_bonus[i] == 2:
+                    if self.opening_bonus[i] == StarlightLevel.PLUS:
                         auto.mouse_action_with_pos(
                             (starlights_X[i] - 80 * scale, starlights_Y[i] + 320 * scale),
                         )
-                    elif self.opening_bonus[i] == 3:
+                    elif self.opening_bonus[i] == StarlightLevel.PLUS_PLUS:
                         auto.mouse_action_with_pos(
                             (starlights_X[i] + 80 * scale, starlights_Y[i] + 320 * scale),
                         )
@@ -906,7 +908,7 @@ class Mirror:
 
         team_system = self.system
         if self.opening_items:
-            team_system = all_systems[self.opening_items_system]
+            team_system = self.opening_items_system
         start_gift_order = start_gift[self.opening_items_select] if self.opening_items else [1, 2, 3]
         log.debug("开始选择初始EGO")
         while True:
@@ -1058,10 +1060,7 @@ class Mirror:
             gift_col = int(gift_information[2])  # 所在列
 
             # 选择体系
-            if file_system == "general":
-                system_index = 10
-            else:
-                system_index = [k for k, v in observe_system.items() if v == file_system][0]
+            system_index = EGO_GIFT_KEYWORDS.index(file_system)
 
             print(system_index)
             # 选择体系，先点一下其他体系，再点回来，重置页面
@@ -1536,7 +1535,7 @@ class Mirror:
                                 or (self.second_system_setting == 1 and self.shop.fuse_IV)
                             ):
                                 if auto.find_element(
-                                    f"mirror/road_in_mir/acquire_ego_gift/{all_systems[self.second_system_select]}.png",
+                                    f"mirror/road_in_mir/acquire_ego_gift/{self.second_system_select}.png",
                                     my_crop=bbox,
                                     threshold=0.85,
                                 ):

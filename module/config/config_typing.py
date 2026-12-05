@@ -1,12 +1,24 @@
-from typing import List, Optional
+from typing import Annotated, Any, List, Optional
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from module.config.legacy.team_setting import upgrade_team_setting
+from module.game_data.keywords import StatusKeyword, TeamSystem
+from module.game_data.starlight import STARLIGHT_BONUSES, StarlightLevel
+
+OpeningBonus = Annotated[
+    list[Annotated[int, Field(ge=StarlightLevel.NONE, le=StarlightLevel.PLUS_PLUS)]],
+    Field(min_length=len(STARLIGHT_BONUSES), max_length=len(STARLIGHT_BONUSES)),
+]
 
 
 class TeamSetting(BaseModel):
     """单个队伍设置"""
 
-    team_system: int = 0
+    # 配置和导出文件用 ruamel 写 YAML，它不认 enum 对象，只存字符串值；默认值不经校验就不会被转成字符串
+    model_config = ConfigDict(use_enum_values=True, validate_default=True)
+
+    team_system: TeamSystem = StatusKeyword.BURN
     """队伍使用的体系"""
 
     team_number: int = 1
@@ -37,7 +49,7 @@ class TeamSetting(BaseModel):
     """弃置破裂饰品"""
 
     system_poise: bool = False
-    """弃置呼吸饰品"""
+    """弃置呼吸法饰品"""
 
     system_sinking: bool = False
     """弃置沉沦饰品"""
@@ -120,8 +132,8 @@ class TeamSetting(BaseModel):
     reward_cards_select: int = 0
     """自定义奖励卡优先度"""
 
-    opening_bonus: List[int] = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
-    """开局星光加成：0 未选中，1 基础，2 +，3 ++"""
+    opening_bonus: OpeningBonus = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+    """开局星光加成：0 未选中，1 基础，2 +，3 ++；下标顺序同 STARLIGHT_BONUSES"""
 
     after_level_IV: bool = False
     """自定义合成四级后的操作"""
@@ -141,13 +153,13 @@ class TeamSetting(BaseModel):
     opening_items_select: int = 0
     """开局道具选择顺序"""
 
-    opening_items_system: int = 0
+    opening_items_system: TeamSystem = StatusKeyword.BURN
     """开局道具体系"""
 
     second_system: bool = False
     """启用第二体系"""
 
-    second_system_select: int = 0
+    second_system_select: TeamSystem = StatusKeyword.BURN
     """第二体系"""
 
     second_system_setting: int = 0
@@ -203,6 +215,12 @@ class TeamSetting(BaseModel):
 
     mirror_normal_count: int = 0
     """普通镜牢次数"""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _upgrade_legacy_format(cls, data: Any) -> Any:
+        return upgrade_team_setting(data) if isinstance(data, dict) else data
+
 
 class ConfigModel(BaseModel):
     """配置模型"""

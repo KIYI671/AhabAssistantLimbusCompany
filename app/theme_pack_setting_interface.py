@@ -24,6 +24,7 @@ from qfluentwidgets import (
     PushButton,
     RoundMenu,
     ScrollArea,
+    StrongBodyLabel,
     SubtitleLabel,
     TitleLabel,
     isDarkTheme,
@@ -32,13 +33,12 @@ from qfluentwidgets import (
     FluentIcon as FIF,
 )
 from qframelesswindow import FramelessDialog, StandardTitleBar
-from ruamel.yaml import YAML
 
 from app.base_tools import BaseSpinBox
-from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm, MessageBoxEdit
+from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm, MessageBoxEdit, show_unsupported_format_error
 from app.language_manager import LanguageManager
-from module import THEME_PACK_LIST_EXAMPLE_PATH
 from module.config import cfg, theme_list
+from module.config.format_version import UnsupportedFormatError
 from module.config.theme_pack_import_export import (
     export_theme_pack_weight,
     export_theme_pack_weight_to_base64,
@@ -46,279 +46,11 @@ from module.config.theme_pack_import_export import (
     import_theme_pack_weight,
     import_theme_pack_weight_from_base64,
 )
+from module.game_data.names import LocalizedName
+from module.game_data.theme_packs import load_theme_pack_names, theme_pack_cover_path, theme_pack_ids_only_in
 
 THEME_PACK_PREVIEW_SIZE = QSize(150, 272)
 THEME_PACK_CARD_BATCH_SIZE = 5
-
-# 英文key到中文名称的映射表（普通模式）
-THEME_PACK_NAME_MAP = {
-    "forgot": "遗忘",
-    "gambl": "赌徒",
-    "nagel": "钉与锤",
-    "faith": "信仰",
-    "unconf": "无作为",
-    "workshop": "工坊",
-    "tearful": "落泪",
-    "lake": "湖的",
-    "dregs": "宅邸",
-    "certain": "某个世界",
-    "chick": "地狱鸡",
-    "s.e.a": "海·边",
-    "miracle": "区的奇",
-    "bullet": "句点",
-    "cleaved": "当斩",
-    "penetra": "穿刺者",
-    "pierced": "当贯",
-    "crushers": "粉碎者",
-    "repression": "情感压迫",
-    "addict": "沉迷的",
-    "seduct": "情感困惑",
-    "dolen": "情感懒",
-    "devoured": "吞噬的",
-    "cravi": "情感饥渴",
-    "degraded": "落的忧",
-    "subserv": "情感屈从",
-    "nsignif": "寒微",
-    "judgment": "情感评判",
-    "outcast": "无归属",
-    "crushed": "当碎",
-    "automated": "自动",
-    "spring": "琢春",
-    "unloving": "无慈悲",
-    "flowers": "落花",
-    "abyss": "伏行",
-    "bones": "骨断",
-    "time": "时间杀人",
-    "warp": "谋杀",
-    "violet": "紫罗兰",
-    "dicers": "斩切",
-    "repressed": "压抑的",
-    "treadwheel": "空转",
-    "flood": "沉溺者",
-    "vain": "虚张声势",
-    "check": "体检",
-    "sweep": "清扫",
-    "Hatred": "绝望",
-    "Wander": "彷徨",
-    "dusk": "黄昏",
-    "thread": "绞丝",
-    "compassion": "巡礼",
-    "mnestic": "经验",
-    "campout": "开店",
-    "unknown": "未知",
-}
-
-# 英文key到中文名称的映射表（困难模式）
-THEME_PACK_HARD_NAME_MAP = {
-    "seismic": "地震",
-    "external": "破坏性",
-    "thunder": "电闪雷鸣",
-    "sanguine": "渗出的",
-    "dizzying": "缭乱的",
-    "pang": "沉于",
-    "sigh": "叹息",
-    "supply": "动力",
-    "four": "家族",
-    "opening": "开园",
-    "procession": "无尽的",
-    "unchanging": "无改变",
-    "evil": "定义为",
-    "heartb": "心意相",
-    "line": "号线",
-    "unbound": "解放的",
-    "tangling": "束缚的",
-    "inert": "停滞的",
-    "excessive": "漫溢的",
-    "sunk": "沉溺的",
-    "pride": "自以为",
-    "pitiful": "凄惨的",
-    "haze": "摇曳",
-    "season": "盛火",
-    "corpses": "血海",
-    "might": "破竹",
-    "deluge": "沉沦泛",
-    "poised": "循环呼",
-    "ending": "终焉",
-    "witnessing": "观望",
-    "Text": "教材",
-    "Blade": "刀与作",
-    "Unsever": "割舍",
-    "Theb": "凤·皇",
-    "anarchy": "纷繁",
-    "creed": "保存的",
-    "readvent": "暴食",
-}
-
-# 中文名称到英文key的反向映射表（普通模式）
-CN_TO_EN_NAME_MAP = {v: k for k, v in THEME_PACK_NAME_MAP.items()}
-
-# 中文名称到英文key的反向映射表（困难模式）
-CN_TO_EN_HARD_NAME_MAP = {v: k for k, v in THEME_PACK_HARD_NAME_MAP.items()}
-
-# OCR 备用名称映射表（备用名称 -> 主名称）
-# 用于处理 OCR 识别误差和零协会改名，备用名称在 GUI 中不显示，但权重会同步更新
-CN_OCR_ALTERNATIVES = {
-    "海边": "海·边",  # s.e.a 主题包的 OCR 备用
-    "切琢": "琢春",  # spring 主题包的 OCR 备用
-    "体险": "体检",  # check 主题包的 OCR 备用
-    "凤皇": "凤·皇",  # check 主题包的 OCR 备用
-    "未曾面对": "无作为",  # unconf 主题包的零协会新译名
-    "无法去爱": "无慈悲",  # unloving 主题包的零协会新译名
-}
-
-# 英文 OCR 备用短片段（备用 key -> 主 key）
-# 英文卡包名过长时 OCR 容易识别失败，短片段作为兜底；不参与界面展示，
-# 权重随主 key 同步，且不能进 NAME_MAP（否则反向映射会覆盖主 key 导致权重不同步）
-EN_OCR_ALTERNATIVES = {
-    "nag": "nagel",  # Nagel and Hammer 的 OCR 备用
-    "shed": "crushed",  # To be Crushed 的 OCR 备用
-    "ssed": "repressed",  # Repressed Wrath 的 OCR 备用
-    "dev": "devoured",  # Devoured Gluttony 的 OCR 备用
-    "deg": "degraded",  # Degraded Gloom 的 OCR 备用
-    "tread": "treadwheel",  # Treadwheel Sloth 的 OCR 备用
-    "mne": "mnestic",  # Mnestic Experience 的 OCR 备用
-    "xte": "external",  # Crushing External Force 的 OCR 备用
-    "b·e": "Theb",  # The BE 的 OCR 备用
-    "unch": "unchanging",  # The Unchanging 的 OCR 短片段兜底
-}
-
-# 主题包 key 到图片文件名的映射表（普通模式）
-THEME_PACK_IMAGE_MAP = {
-    # 普通模式主题包
-    "forgot": "The Forgotten.png",
-    "gambl": "Flat-broke Gamblers.png",
-    "nagel": "Nagel and Hammer.png",
-    "faith": "Faith & Erosion.png",
-    "unconf": "The Unconfronting.png",
-    "workshop": "Nest, Workshop, and Technology.png",
-    "tearful": "Tearful Things.png",
-    "lake": "Lake World.png",
-    "dregs": "Dregs of the Manor.png",
-    "certain": "A Certain World.png",
-    "chick": "Hell's Chicken.png",
-    "s.e.a": "ASEA.png",
-    "miracle": "Miracle in District 20 BokGak.png",
-    "bullet": "Full-Stopped by a Bullet.png",
-    "cleaved": "To be Cleaved.png",
-    "penetra": "Piercers & Penetrators.png",
-    "pierced": "To be Pierced.png",
-    "crushers": "Crushers & Breakers.png",
-    "repression": "Emotional Repression.png",
-    "addict": "Addicting Lust.png",
-    "seduct": "Emotional Seduction.png",
-    "dolen": "Emotional Indolence.png",
-    "devoured": "Devoured Gluttony.png",
-    "cravi": "Emotional Craving.png",
-    "degraded": "Degraded Gloom.png",
-    "subserv": "Emotional Subservience.png",
-    "nsignif": "Insignificant Envy.png",
-    "judgment": "Emotional Judgment.png",
-    "outcast": "The Outcast.png",
-    "crushed": "To be Crushed.png",
-    "automated": "Automated Factory.png",
-    "spring": "Spring Cultivation.png",
-    "unloving": "The Unloving.png",
-    "flowers": "Falling Flowers.png",
-    "abyss": "Crawling Abyss.png",
-    "bones": "Vield My Flesh to Claim Their Bones BokGak.png",
-    "time": "Timekilling Time BokGak.png",
-    "warp": "Marder on.the WARP Express BokGak.png",
-    "violet": "The Moon of Violet.png",
-    "dicers": "Slicers & Dicers.png",
-    "repressed": "Repressed Wrath.png",
-    "treadwheel": "Treadwheel Sloth.png",
-    "flood": "Emotional Flood.png",
-    "vain": "Vain Pride.png",
-    "check": "LCB Regular Checkup BokGak.png",
-    "sweep": "Nocturnal Sweeping BokGak.png",
-    "Hatred": "Hatred and Despair.png",
-    "Wander": "Charm,Wander,Doubt.png",
-    "dusk": "The Dusk of Amber.png",
-    "thread": "Twining Threads.png",
-    "compassion": "Pilgrimage of Compassion.png",
-    "mnestic": "Experience Memory.png",
-    "campout": "Storefront Campout.png",
-    "unknown": "Unknown.png",
-}
-
-# 主题包 key 到图片文件名的映射表（困难模式）
-THEME_PACK_HARD_IMAGE_MAP = {
-    "seismic": "Abnormal Seismi Zone.png",
-    "external": "Crushing External Force.png",
-    "thunder": "Thunder and Lightning.png",
-    "sanguine": "Trickled Sanguin Blood.png",
-    "dizzying": "Dizzying Waves.png",
-    "pang": "Sinking Pang.png",
-    "sigh": "Deep Sigh.png",
-    "supply": "Rising Power Supply.png",
-    "four": "Four Houses and Greed.png",
-    "opening": "La Manchaland Reopening.png",
-    "procession": "The Infinite Procession.png",
-    "unchanging": "The Unchanging.png",
-    "evil": "The Evil Defining.png",
-    "heartb": "The Heartbreaking.png",
-    "line": "Line 1.png",
-    "unbound": "Unbound Wrath.png",
-    "tangling": "Tangling Lust.png",
-    "inert": "Inert Sloth.png",
-    "excessive": "Excessive Gluttong.png",
-    "sunk": "Sunk Gloom.png",
-    "pride": "Tyrannical Pride.png",
-    "pitiful": "Pitiful Envy.png",
-    "haze": "Burning Haze.png",
-    "season": "Season of the Flame.png",
-    "corpses": "Mountain of Corpses, Sea of Blood.png",
-    "might": "Unrelenting Might.png",
-    "deluge": "Sinking Deluge.png",
-    "poised": "Poised Breathing.png",
-    "ending": "The Dream Ending.png",
-    "witnessing": "The Surrendered Witnessing.png",
-    "Text": "Textbook.png",
-    "Blade": "Blade and Artwork.png",
-    "Unsever": "The Unsevering.png",
-    "Theb": "The BE.png",
-    "anarchy": "An Anarchy of Colors.png",
-    "creed": "Creed of Preservation.png",
-    "readvent": "Readvent of Gluttony.png",
-    # 以下主题包暂无对应图片文件
-    # 轨道线系列（如需支持多条线路，可添加以下映射）
-    # "line2": "Line 2.png",
-    # "line3": "Line 3.png",
-    # "line4_3": "Line 4 Section#3.png",
-    # "line4_4": "Line 4 Section#4.png",
-    # "line5": "Line 5.png",
-}
-
-# 中文主题包名称到图片文件名的映射表（普通模式）
-# 通过复用英文映射表和反向映射表来生成
-THEME_PACK_CN_IMAGE_MAP = {
-    cn_name: THEME_PACK_IMAGE_MAP.get(en_key, "")
-    for cn_name, en_key in CN_TO_EN_NAME_MAP.items()
-    if en_key in THEME_PACK_IMAGE_MAP
-}
-
-# 中文主题包名称到图片文件名的映射表（困难模式）
-THEME_PACK_CN_HARD_IMAGE_MAP = {
-    cn_name: THEME_PACK_HARD_IMAGE_MAP.get(en_key, "")
-    for cn_name, en_key in CN_TO_EN_HARD_NAME_MAP.items()
-    if en_key in THEME_PACK_HARD_IMAGE_MAP
-}
-
-
-def get_image_path(pack_key, is_hard=False, is_cn=False):
-    """获取主题包图片路径"""
-    # 根据是否为中文配置选择对应的映射表
-    if is_cn:
-        image_map = THEME_PACK_CN_HARD_IMAGE_MAP if is_hard else THEME_PACK_CN_IMAGE_MAP
-    else:
-        image_map = THEME_PACK_HARD_IMAGE_MAP if is_hard else THEME_PACK_IMAGE_MAP
-
-    # 将key转换为字符串进行比较
-    pack_key_str = str(pack_key)
-    image_name = image_map.get(pack_key_str, "")
-    if image_name:
-        return f"./assets/app/theme_packs/{image_name}"
-    return ""
 
 
 @lru_cache(maxsize=128)
@@ -350,15 +82,14 @@ class ThemePackImageLabel(QLabel):
 class ThemePackCard(QFrame):
     """单个主题包卡片组件"""
 
-    weight_changed = Signal(str, int, bool, bool)  # pack_key, weight, is_hard, is_cn
+    weight_changed = Signal(int, int)  # theme_id, weight
 
-    def __init__(self, pack_key: str, weight: int, is_hard=False, is_cn=False, parent=None):
+    def __init__(self, theme_id: int, name: LocalizedName, weight: int, parent=None):
         super().__init__(parent)
-        self.pack_key = str(pack_key)  # 确保是字符串，与 Signal 声明一致
-        self.is_hard = is_hard
-        self.is_cn = is_cn  # 是否为中文配置
-        self.weight = int(weight)  # 确保是整数
-        self.setObjectName(f"ThemePackCard_{pack_key}_{'cn' if is_cn else 'en'}")
+        self.theme_id = theme_id
+        self.name = name
+        self.weight = int(weight)
+        self.setObjectName(f"ThemePackCard_{theme_id}")
         self.setFixedSize(200, 395)  # 按设置卡片尺寸
 
         self.__init_widget()
@@ -376,24 +107,16 @@ class ThemePackCard(QFrame):
         # 图片标签允许新版 380x690 RGBA 封面完整显示透明边缘。
         self.image_label = ThemePackImageLabel(self)
 
-        # 加载图片
-        image_path = get_image_path(self.pack_key, self.is_hard, self.is_cn)
-        if image_path:
-            pixmap = load_theme_pack_preview(image_path)
-            if not pixmap.isNull():
-                self.image_label.setPixmap(pixmap)
-            else:
-                self.image_label.setText(self.tr("无图片"))
-                self.image_label.setStyleSheet("background-color: rgba(128, 128, 128, 0.3); border-radius: 5px;")
+        pixmap = load_theme_pack_preview(theme_pack_cover_path(self.theme_id))
+        if not pixmap.isNull():
+            self.image_label.setPixmap(pixmap)
         else:
             self.image_label.setText(self.tr("无图片"))
             self.image_label.setStyleSheet("background-color: rgba(128, 128, 128, 0.3); border-radius: 5px;")
 
-        # 主题包名称标签
-        self.name_label = TitleLabel()
-        # 初始化时从配置获取语言
-        # init_lang = cfg.get_value("language_in_program", "zh_cn")
-        self.name_label.setText(str(self.pack_key))
+        # 主题包名称标签，跟随界面语言
+        self.name_label = StrongBodyLabel()
+        self.name_label.setText(self.name.for_language(cfg.language_in_program))
         self.name_label.setAlignment(Qt.AlignCenter)
         self.name_label.setWordWrap(True)
 
@@ -434,7 +157,7 @@ class ThemePackCard(QFrame):
                     background-color: rgba(255, 255, 255, 0.1);
                     border: 1px solid rgba(255, 255, 255, 0.3);
                 }
-                TitleLabel {
+                StrongBodyLabel {
                     color: white;
                     background-color: transparent;
                 }
@@ -469,7 +192,7 @@ class ThemePackCard(QFrame):
                     background-color: rgba(0, 0, 0, 0.06);
                     border: 1px solid rgba(0, 0, 0, 0.2);
                 }
-                TitleLabel {
+                StrongBodyLabel {
                     color: black;
                     background-color: transparent;
                 }
@@ -496,7 +219,7 @@ class ThemePackCard(QFrame):
 
     def _on_weight_changed(self, value):
         """权重值改变时触发"""
-        self.weight_changed.emit(self.pack_key, value, self.is_hard, self.is_cn)
+        self.weight_changed.emit(self.theme_id, value)
 
     def update_weight(self, weight):
         """更新权重显示值"""
@@ -504,6 +227,7 @@ class ThemePackCard(QFrame):
 
     def retranslateUi(self):
         self.weight_label.setText(self.tr("权重:"))
+        self.name_label.setText(self.name.for_language(cfg.language_in_program))
         pixmap = self.image_label.pixmap()
         if pixmap is None or pixmap.isNull():
             self.image_label.setText(self.tr("无图片"))
@@ -534,12 +258,8 @@ class ThemePackSettingDialog(FramelessDialog):
         self.titleBar.minBtn.hide()
         self.titleBar.maxBtn.hide()
 
-        # 获取当前界面语言，决定加载哪种语言的配置
-        self.lang_code = cfg.get_value("language_in_program", "zh_cn")
-        self.is_cn = self.lang_code == "zh_cn"  # 是否加载中文配置
-
-        self.normal_cards: dict[str, ThemePackCard] = {}
-        self.hard_cards: dict[str, ThemePackCard] = {}
+        self.theme_pack_names = load_theme_pack_names()
+        self.cards: dict[int, ThemePackCard] = {}
         self._pending_cards = deque()
         self._card_load_timer = QTimer(self)
         self._card_load_timer.setSingleShot(True)
@@ -587,7 +307,7 @@ class ThemePackSettingDialog(FramelessDialog):
             self.tr(
                 "权重说明: 正数=优先选择(值越大优先级越高), 负数=避免选择, 0=无特殊偏好\n"
                 "优选阈值说明: 当主题包权重大于或等于优选阈值时，会被优先选中\n"
-                "保存时会自动同步其他语言配置权重 (如有)"
+                "未知卡包权重: 认不出名字的卡包（游戏新增或没读清）使用的权重"
             ),
             self,
         )
@@ -606,19 +326,29 @@ class ThemePackSettingDialog(FramelessDialog):
         self.preferred_threshold_spinbox.spin_box.setValue(int(self.config_data.get("preferred_thresholds", 0)))
         self.preferred_threshold_spinbox.spin_box.valueChanged.connect(self._on_preferred_threshold_changed)
 
+        self.unknown_weight_label = BodyLabel(self.tr("未知卡包权重"), self.threshold_widget)
+        self.unknown_weight_spinbox = BaseSpinBox(None, parent=self.threshold_widget, min_value=-10, min_step=1)
+        self.unknown_weight_spinbox.spin_box.setRange(-10, 10)
+        self.unknown_weight_spinbox.spin_box.setAlignment(Qt.AlignCenter)
+        self.unknown_weight_spinbox.spin_box.setValue(int(self.config_data["unknown_weight"]))
+        self.unknown_weight_spinbox.spin_box.valueChanged.connect(self._on_unknown_weight_changed)
+
         self.threshold_layout.addStretch()
         self.threshold_layout.addWidget(self.threshold_label)
         self.threshold_layout.addWidget(self.preferred_threshold_spinbox)
+        self.threshold_layout.addSpacing(24)
+        self.threshold_layout.addWidget(self.unknown_weight_label)
+        self.threshold_layout.addWidget(self.unknown_weight_spinbox)
         self.threshold_layout.addStretch()
 
-        # 普通模式分组
+        # 普通模式分组：普通模式会出现的主题包（困难模式也会出现）
         self.normal_group_label = SubtitleLabel(self.tr("普通模式主题包"), self)
         self.normal_grid_widget = QWidget()
         self.normal_grid_layout = QGridLayout(self.normal_grid_widget)
         self.normal_grid_layout.setSpacing(16)
         self.normal_grid_layout.setContentsMargins(0, 0, 0, 0)
 
-        # 困难模式分组
+        # 困难模式分组：只在困难模式出现的主题包
         self.hard_group_label = SubtitleLabel(self.tr("困难模式主题包"), self)
         self.hard_grid_widget = QWidget()
         self.hard_grid_layout = QGridLayout(self.hard_grid_widget)
@@ -702,6 +432,7 @@ class ThemePackSettingDialog(FramelessDialog):
         self.scroll_layout.addSpacing(10)
         self.scroll_layout.addWidget(self.normal_group_label)
         self.scroll_layout.addWidget(self.normal_grid_widget)
+        self.scroll_layout.addSpacing(10)
         self.scroll_layout.addWidget(self.hard_group_label)
         self.scroll_layout.addWidget(self.hard_grid_widget)
         self.scroll_layout.addStretch()
@@ -767,43 +498,16 @@ class ThemePackSettingDialog(FramelessDialog):
 
     def load_theme_packs(self):
         """排队加载主题包卡片，让对话框先完成显示。"""
-        # 根据语言参数决定加载哪种配置
-        if self.is_cn:
-            # 中文界面，加载中文配置
-            normal_packs = self.config_data.get("theme_pack_list_cn", {})
-            hard_packs = self.config_data.get("theme_pack_list_hard_cn", {})
-        else:
-            # 英文界面，加载英文配置
-            normal_packs = self.config_data.get("theme_pack_list", {})
-            hard_packs = self.config_data.get("theme_pack_list_hard", {})
-
         col_count = 5  # 每行5个卡片
-
-        row = 0
-        col = 0
-        for pack_key, weight in normal_packs.items():
-            if self.is_cn and pack_key in CN_OCR_ALTERNATIVES:
-                continue
-            if not self.is_cn and pack_key in EN_OCR_ALTERNATIVES:
-                continue
-            self._pending_cards.append((pack_key, weight, False, row, col))
-            col += 1
-            if col >= col_count:
-                col = 0
-                row += 1
-
-        row = 0
-        col = 0
-        for pack_key, weight in hard_packs.items():
-            if self.is_cn and pack_key in CN_OCR_ALTERNATIVES:
-                continue
-            if not self.is_cn and pack_key in EN_OCR_ALTERNATIVES:
-                continue
-            self._pending_cards.append((pack_key, weight, True, row, col))
-            col += 1
-            if col >= col_count:
-                col = 0
-                row += 1
+        theme_ids = sorted(self.config_data["theme_pack_weights"])
+        hard_only = theme_pack_ids_only_in("hard")
+        for grid_layout, group in (
+            (self.normal_grid_layout, [theme_id for theme_id in theme_ids if theme_id not in hard_only]),
+            (self.hard_grid_layout, [theme_id for theme_id in theme_ids if theme_id in hard_only]),
+        ):
+            for index, theme_id in enumerate(group):
+                weight = self.config_data["theme_pack_weights"][theme_id]
+                self._pending_cards.append((theme_id, weight, grid_layout, *divmod(index, col_count)))
 
         self._set_card_actions_enabled(False)
         self._card_load_timer.start(0)
@@ -811,13 +515,11 @@ class ThemePackSettingDialog(FramelessDialog):
     def _load_theme_pack_batch(self):
         """每轮创建少量卡片，避免打开对话框前长时间阻塞 UI 线程。"""
         for _ in range(min(THEME_PACK_CARD_BATCH_SIZE, len(self._pending_cards))):
-            pack_key, weight, is_hard, row, col = self._pending_cards.popleft()
-            card = ThemePackCard(pack_key, weight, is_hard=is_hard, is_cn=self.is_cn)
+            theme_id, weight, grid_layout, row, col = self._pending_cards.popleft()
+            card = ThemePackCard(theme_id, self.theme_pack_names[theme_id], weight)
             card.weight_changed.connect(self._on_weight_changed)
-            cards = self.hard_cards if is_hard else self.normal_cards
-            layout = self.hard_grid_layout if is_hard else self.normal_grid_layout
-            cards[pack_key] = card
-            layout.addWidget(card, row, col)
+            self.cards[theme_id] = card
+            grid_layout.addWidget(card, row, col)
 
         if self._pending_cards:
             self._card_load_timer.start(0)
@@ -835,86 +537,23 @@ class ThemePackSettingDialog(FramelessDialog):
         ):
             widget.setEnabled(enabled)
 
-    def _on_weight_changed(self, pack_key, weight, is_hard, is_cn):
+    def _on_weight_changed(self, theme_id: int, weight: int):
         """处理权重改变事件，只更新内存中的配置，不保存到文件"""
-        pack_key_str = str(pack_key)
-
-        # 确定当前模式的配置键和映射表
-        if is_hard:
-            en_config_key = "theme_pack_list_hard"
-            cn_config_key = "theme_pack_list_hard_cn"
-            name_map = THEME_PACK_HARD_NAME_MAP
-            reverse_map = CN_TO_EN_HARD_NAME_MAP
-        else:
-            en_config_key = "theme_pack_list"
-            cn_config_key = "theme_pack_list_cn"
-            name_map = THEME_PACK_NAME_MAP
-            reverse_map = CN_TO_EN_NAME_MAP
-
-        # 同时更新两套配置
-        # 1. 更新英文配置
-        en_config = copy.deepcopy(self.config_data.get(en_config_key, {}))
-        en_config = {str(k): v for k, v in en_config.items()}
-
-        # 2. 更新中文配置
-        cn_config = copy.deepcopy(self.config_data.get(cn_config_key, {}))
-        cn_config = {str(k): v for k, v in cn_config.items()}
-
-        if self.is_cn:
-            # 当前是中文界面，pack_key 是中文名称
-            cn_config[pack_key_str] = weight
-
-            # 检查是否有 OCR 备用名称，如果有则同步更新
-            if pack_key_str in CN_OCR_ALTERNATIVES:
-                # pack_key 是备用名称，找到主名称并更新
-                main_name = CN_OCR_ALTERNATIVES[pack_key_str]
-                if main_name in cn_config:
-                    cn_config[main_name] = weight
-            else:
-                # pack_key 是主名称，检查是否有备用名称需要同步更新
-                for alt_name, main_name in CN_OCR_ALTERNATIVES.items():
-                    if main_name == pack_key_str and alt_name in cn_config:
-                        cn_config[alt_name] = weight
-
-            # 找到对应的中文名称并更新英文配置
-            en_key = reverse_map.get(pack_key_str)
-            if en_key and en_key in en_config:
-                en_config[en_key] = weight
-                # 同时检查该英文 key 是否有 OCR 备用短片段，一并更新
-                for alt_key, main_key in EN_OCR_ALTERNATIVES.items():
-                    if main_key == en_key and alt_key in en_config:
-                        en_config[alt_key] = weight
-        else:
-            # 当前是英文界面，pack_key 是英文 key
-            en_config[pack_key_str] = weight
-
-            # 检查是否有英文 OCR 备用短片段，如果有则同步更新
-            if pack_key_str in EN_OCR_ALTERNATIVES:
-                # pack_key 是备用短片段，找到主 key 并更新
-                main_key = EN_OCR_ALTERNATIVES[pack_key_str]
-                if main_key in en_config:
-                    en_config[main_key] = weight
-            else:
-                # pack_key 是主 key，检查是否有备用短片段需要同步更新
-                for alt_key, main_key in EN_OCR_ALTERNATIVES.items():
-                    if main_key == pack_key_str and alt_key in en_config:
-                        en_config[alt_key] = weight
-
-            # 找到对应的英文 key 并更新中文配置
-            cn_key = name_map.get(pack_key_str)
-            if cn_key and cn_key in cn_config:
-                cn_config[cn_key] = weight
-                # 同时检查该中文名称是否有 OCR 备用名称，一并更新
-                for alt_name, main_name in CN_OCR_ALTERNATIVES.items():
-                    if main_name == cn_key and alt_name in cn_config:
-                        cn_config[alt_name] = weight
-
-        # 只更新内存中的配置，不保存到文件
-        self.config_data[en_config_key] = copy.deepcopy(en_config)
-        self.config_data[cn_config_key] = copy.deepcopy(cn_config)
-
-        # 标记有未保存的修改
+        self.config_data["theme_pack_weights"][theme_id] = weight
         self._has_unsaved_changes = True
+
+    def _on_unknown_weight_changed(self, value: int):
+        self.config_data["unknown_weight"] = int(value)
+        self._has_unsaved_changes = True
+
+    def _show_config(self, config: dict):
+        """用 config 替换内存中的配置并刷新界面，不保存到文件"""
+        self.config_data.clear()
+        self.config_data.update(copy.deepcopy(config))
+        self.preferred_threshold_spinbox.spin_box.setValue(int(config["preferred_thresholds"]))
+        self.unknown_weight_spinbox.spin_box.setValue(int(config["unknown_weight"]))
+        for theme_id, card in self.cards.items():
+            card.update_weight(config["theme_pack_weights"][theme_id])
 
     def _show_menu_upward(self, button, menu):
         """在按钮上方而不是下方显示菜单"""
@@ -931,36 +570,7 @@ class ThemePackSettingDialog(FramelessDialog):
 
     def reset_to_default(self):
         """重置为默认配置，只更新内存中的配置和界面，不保存到文件"""
-        # 加载示例配置
-        with open(THEME_PACK_LIST_EXAMPLE_PATH, "r", encoding="utf-8") as f:
-            yaml = YAML()
-            example_config = yaml.load(f) or {}
-
-        # 用示例配置替换内存中的配置，但不保存到文件
-        self.config_data.clear()
-        self.config_data.update(copy.deepcopy(example_config))
-
-        # 根据当前语言更新界面显示
-        if self.is_cn:
-            normal_default = example_config.get("theme_pack_list_cn", {})
-            hard_default = example_config.get("theme_pack_list_hard_cn", {})
-        else:
-            normal_default = example_config.get("theme_pack_list", {})
-            hard_default = example_config.get("theme_pack_list_hard", {})
-
-        self.preferred_threshold_spinbox.spin_box.setValue(int(example_config.get("preferred_thresholds", 0)))
-
-        # 重置普通模式显示
-        for pack_key, weight in normal_default.items():
-            if pack_key in self.normal_cards:
-                self.normal_cards[pack_key].update_weight(weight)
-
-        # 重置困难模式显示
-        for pack_key, weight in hard_default.items():
-            if pack_key in self.hard_cards:
-                self.hard_cards[pack_key].update_weight(weight)
-
-        # 标记有未保存的修改
+        self._show_config(theme_list.default_config)
         self._has_unsaved_changes = True
 
     def set_to_global(self):
@@ -968,35 +578,16 @@ class ThemePackSettingDialog(FramelessDialog):
         if not self.is_team_specific:
             return
 
-        global_config = theme_list.load_config(theme_list.theme_pack_list_path)
-        if not global_config:
+        global_config = theme_list.load_weights(theme_list.theme_pack_list_path)
+        if global_config is None:
             return
 
-        self.config_data.clear()
-        self.config_data.update(copy.deepcopy(global_config))
-
-        if self.is_cn:
-            normal_global = global_config.get("theme_pack_list_cn", {})
-            hard_global = global_config.get("theme_pack_list_hard_cn", {})
-        else:
-            normal_global = global_config.get("theme_pack_list", {})
-            hard_global = global_config.get("theme_pack_list_hard", {})
-
-        self.preferred_threshold_spinbox.spin_box.setValue(int(global_config.get("preferred_thresholds", 0)))
-
-        for pack_key, weight in normal_global.items():
-            if pack_key in self.normal_cards:
-                self.normal_cards[pack_key].update_weight(weight)
-
-        for pack_key, weight in hard_global.items():
-            if pack_key in self.hard_cards:
-                self.hard_cards[pack_key].update_weight(weight)
-
+        self._show_config(global_config)
         self._has_unsaved_changes = True
 
     def set_all_weights_negative(self):
         """将当前显示的所有主题包权重批量设置为 -5"""
-        for card in list(self.normal_cards.values()) + list(self.hard_cards.values()):
+        for card in self.cards.values():
             card.update_weight(-5)
         self._has_unsaved_changes = True
 
@@ -1064,32 +655,14 @@ class ThemePackSettingDialog(FramelessDialog):
             return
 
         team_num = self._extract_team_num_from_path()
-        success = import_theme_pack_weight(file_path, team_num)
+        try:
+            success = import_theme_pack_weight(file_path, team_num)
+        except UnsupportedFormatError:
+            show_unsupported_format_error(self)
+            return
 
         if success:
-            # 从文件重新加载配置数据
-            self.config_data.clear()
-            reloaded_config = theme_list.load_config(self.save_path)
-            self.config_data.update(copy.deepcopy(reloaded_config))
-
-            # 更新界面以反映导入的数据
-            if self.is_cn:
-                normal_imported = reloaded_config.get("theme_pack_list_cn", {})
-                hard_imported = reloaded_config.get("theme_pack_list_hard_cn", {})
-            else:
-                normal_imported = reloaded_config.get("theme_pack_list", {})
-                hard_imported = reloaded_config.get("theme_pack_list_hard", {})
-
-            self.preferred_threshold_spinbox.spin_box.setValue(int(reloaded_config.get("preferred_thresholds", 0)))
-
-            for pack_key, weight in normal_imported.items():
-                if pack_key in self.normal_cards:
-                    self.normal_cards[pack_key].update_weight(weight)
-
-            for pack_key, weight in hard_imported.items():
-                if pack_key in self.hard_cards:
-                    self.hard_cards[pack_key].update_weight(weight)
-
+            self._show_config(theme_list.load_weights(self.save_path))
             self._has_unsaved_changes = False
 
             BaseInfoBar.success(
@@ -1122,13 +695,25 @@ class ThemePackSettingDialog(FramelessDialog):
         code = export_theme_pack_weight_to_base64(team_num)
         if code:
             QApplication.clipboard().setText(code)
-            BaseInfoBar.success(title=self.tr("导出成功"), content=self.tr("配置码已复制到剪贴板"),
-                orient=Qt.Orientation.Horizontal, isClosable=True,
-                position=InfoBarPosition.TOP, duration=3000, parent=self)
+            BaseInfoBar.success(
+                title=self.tr("导出成功"),
+                content=self.tr("配置码已复制到剪贴板"),
+                orient=Qt.Orientation.Horizontal,
+                isClosable=True,
+                position=InfoBarPosition.TOP,
+                duration=3000,
+                parent=self,
+            )
         else:
-            BaseInfoBar.error(title=self.tr("导出失败"), content=self.tr("无法导出配置码"),
-                orient=Qt.Orientation.Horizontal, isClosable=True,
-                position=InfoBarPosition.TOP, duration=3000, parent=self)
+            BaseInfoBar.error(
+                title=self.tr("导出失败"),
+                content=self.tr("无法导出配置码"),
+                orient=Qt.Orientation.Horizontal,
+                isClosable=True,
+                position=InfoBarPosition.TOP,
+                duration=3000,
+                parent=self,
+            )
 
     def on_import_code(self):
         """从配置码导入主题包权重"""
@@ -1145,25 +730,33 @@ class ThemePackSettingDialog(FramelessDialog):
         if not confirm.exec():
             return
         team_num = self._extract_team_num_from_path()
-        if import_theme_pack_weight_from_base64(code.strip(), team_num):
-            self.config_data.clear()
-            reloaded = theme_list.load_config(self.save_path)
-            self.config_data.update(copy.deepcopy(reloaded))
-            normal_imported = reloaded.get("theme_pack_list_cn" if self.is_cn else "theme_pack_list", {})
-            hard_imported = reloaded.get("theme_pack_list_hard_cn" if self.is_cn else "theme_pack_list_hard", {})
-            self.preferred_threshold_spinbox.spin_box.setValue(int(reloaded.get("preferred_thresholds", 0)))
-            for k, v in normal_imported.items():
-                if k in self.normal_cards: self.normal_cards[k].update_weight(v)
-            for k, v in hard_imported.items():
-                if k in self.hard_cards: self.hard_cards[k].update_weight(v)
+        try:
+            success = import_theme_pack_weight_from_base64(code.strip(), team_num)
+        except UnsupportedFormatError:
+            show_unsupported_format_error(self)
+            return
+        if success:
+            self._show_config(theme_list.load_weights(self.save_path))
             self._has_unsaved_changes = False
-            BaseInfoBar.success(title=self.tr("导入成功"), content=self.tr("主题包权重已导入"),
-                orient=Qt.Orientation.Horizontal, isClosable=True,
-                position=InfoBarPosition.TOP, duration=3000, parent=self)
+            BaseInfoBar.success(
+                title=self.tr("导入成功"),
+                content=self.tr("主题包权重已导入"),
+                orient=Qt.Orientation.Horizontal,
+                isClosable=True,
+                position=InfoBarPosition.TOP,
+                duration=3000,
+                parent=self,
+            )
         else:
-            BaseInfoBar.error(title=self.tr("导入失败"), content=self.tr("无法解析配置码"),
-                orient=Qt.Orientation.Horizontal, isClosable=True,
-                position=InfoBarPosition.TOP, duration=3000, parent=self)
+            BaseInfoBar.error(
+                title=self.tr("导入失败"),
+                content=self.tr("无法解析配置码"),
+                orient=Qt.Orientation.Horizontal,
+                isClosable=True,
+                position=InfoBarPosition.TOP,
+                duration=3000,
+                parent=self,
+            )
 
     def save_and_close(self):
         """保存配置到文件并关闭对话框"""
@@ -1182,10 +775,11 @@ class ThemePackSettingDialog(FramelessDialog):
             self.tr(
                 "权重说明: 正数=优先选择(值越大优先级越高), 负数=避免选择, 0=无特殊偏好\n"
                 "优选阈值说明: 当主题包权重大于或等于优选阈值时，会被优先选中\n"
-                "保存时会自动同步其他语言配置权重 (如有)"
+                "未知卡包权重: 认不出名字的卡包（游戏新增或没读清）使用的权重"
             )
         )
         self.threshold_label.setText(self.tr("优选阈值"))
+        self.unknown_weight_label.setText(self.tr("未知卡包权重"))
         self.normal_group_label.setText(self.tr("普通模式主题包"))
         self.hard_group_label.setText(self.tr("困难模式主题包"))
         self.batch_menu_button.setText(self.tr("批量操作"))
@@ -1198,9 +792,7 @@ class ThemePackSettingDialog(FramelessDialog):
         self.paste_code_button.setText(self.tr("导入配置码"))
         self.save_button.setText(self.tr("保存并关闭"))
         self.close_button.setText(self.tr("关闭"))
-        for card in self.normal_cards.values():
-            card.retranslateUi()
-        for card in self.hard_cards.values():
+        for card in self.cards.values():
             card.retranslateUi()
 
     def closeEvent(self, event):
@@ -1229,7 +821,7 @@ class ThemePackSettingDialog(FramelessDialog):
         LanguageManager().unregister_component(self)
 
         # 先断开所有信号连接，防止在清理过程中触发信号
-        for card in self.normal_cards.values():
+        for card in self.cards.values():
             try:
                 card.weight_changed.disconnect(self._on_weight_changed)
             except RuntimeError:
@@ -1237,17 +829,8 @@ class ThemePackSettingDialog(FramelessDialog):
             # 清理卡片内部资源
             card.cleanup()
 
-        for card in self.hard_cards.values():
-            try:
-                card.weight_changed.disconnect(self._on_weight_changed)
-            except RuntimeError:
-                pass
-            # 清理卡片内部资源
-            card.cleanup()
-
         # 清空卡片字典，帮助垃圾回收
-        self.normal_cards.clear()
-        self.hard_cards.clear()
+        self.cards.clear()
 
         # 使用 deleteLater 延迟销毁，避免 C++ 对象已删除的问题
         self.deleteLater()
