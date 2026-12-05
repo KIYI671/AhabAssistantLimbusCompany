@@ -7,8 +7,8 @@ import numpy as np
 from module.automation import auto
 from module.config import TeamSetting, cfg
 from module.decorator.decorator import begin_and_finish_time_log
+from module.game_data.keywords import EGO_GIFT_KEYWORDS
 from module.game_data.starlight import STARLIGHT_BONUSES, StarlightLevel
-from module.game_data.systems import OBSERVE_SYSTEMS
 from module.logger import log
 from module.my_error.my_error import (
     InputAttributeError,
@@ -1060,7 +1060,7 @@ class Mirror:
             gift_col = int(gift_information[2])  # 所在列
 
             # 选择体系
-            system_index = [system.key for system in OBSERVE_SYSTEMS].index(file_system)
+            system_index = EGO_GIFT_KEYWORDS.index(file_system)
 
             print(system_index)
             # 选择体系，先点一下其他体系，再点回来，重置页面

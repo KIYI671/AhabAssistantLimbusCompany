@@ -1,9 +1,9 @@
 from typing import Annotated, Any, List, Optional
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from module.game_data.keywords import StatusKeyword, TeamSystem
 from module.game_data.starlight import STARLIGHT_BONUSES, StarlightLevel
-from module.game_data.systems import SystemKey
 
 OpeningBonus = Annotated[
     list[Annotated[int, Field(ge=StarlightLevel.NONE, le=StarlightLevel.PLUS_PLUS)]],
@@ -29,7 +29,10 @@ LEGACY_SYSTEM_FIELDS: tuple[str, ...] = ("team_system", "opening_items_system", 
 class TeamSetting(BaseModel):
     """单个队伍设置"""
 
-    team_system: SystemKey = "burn"
+    # 配置和导出文件用 ruamel 写 YAML，它不认 enum 对象，只存字符串值；默认值不经校验就不会被转成字符串
+    model_config = ConfigDict(use_enum_values=True, validate_default=True)
+
+    team_system: TeamSystem = StatusKeyword.BURN
     """队伍使用的体系"""
 
     team_number: int = 1
@@ -164,13 +167,13 @@ class TeamSetting(BaseModel):
     opening_items_select: int = 0
     """开局道具选择顺序"""
 
-    opening_items_system: SystemKey = "burn"
+    opening_items_system: TeamSystem = StatusKeyword.BURN
     """开局道具体系"""
 
     second_system: bool = False
     """启用第二体系"""
 
-    second_system_select: SystemKey = "burn"
+    second_system_select: TeamSystem = StatusKeyword.BURN
     """第二体系"""
 
     second_system_setting: int = 0

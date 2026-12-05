@@ -4,7 +4,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP
 
 from app.mediator import Mediator
 from module.config import cfg
-from module.game_data.systems import SYSTEMS
+from module.game_data.keywords import KEYWORD_NAMES, TEAM_SYSTEMS
 
 mediator = Mediator()
 
@@ -61,7 +61,7 @@ set_after_completion_options = {
 }
 all_teams = {f"Team{i}": i for i in range(1, 41)}
 coutinuous_times = {f"{count} 次": count for count in range(1, 11)}
-all_systems = {system.name.zh: system.key for system in SYSTEMS}
+all_systems = {KEYWORD_NAMES[system].zh: system.value for system in TEAM_SYSTEMS}
 shop_strategy = {
     QT_TRANSLATE_NOOP("BaseComboBox", "出售"): 0,
     QT_TRANSLATE_NOOP("BaseComboBox", "合成"): 1,
@@ -154,7 +154,7 @@ all_combobox_config_name = [
 ]
 
 all_checkbox_config_name = [
-    *(f"system_{system.key}" for system in SYSTEMS),
+    *(f"system_{system}" for system in TEAM_SYSTEMS),
     "do_not_heal",
     "do_not_buy",
     "do_not_fuse",

@@ -60,12 +60,12 @@ from module.config.team_import_export import (
     generate_team_export_filename,
     import_team_settings,
 )
+from module.game_data.keywords import EGO_GIFT_KEYWORDS, KEYWORD_NAMES, TEAM_SYSTEMS
 from module.game_data.sinners import SINNER_BY_KEY, SINNERS
-from module.game_data.systems import OBSERVE_SYSTEMS, SYSTEM_BY_KEY, SYSTEMS
 
 
 def system_item_text(_combo_box, system_key: str) -> str:
-    return SYSTEM_BY_KEY[system_key].name.for_language(current_language())
+    return KEYWORD_NAMES[system_key].for_language(current_language())
 
 
 class TeamSettingCard(QFrame):
@@ -147,13 +147,13 @@ class TeamSettingCard(QFrame):
         self.shop_setting.add_icon(FIF.DELETE)
 
         self.discard_system_boxes = {
-            system.key: BaseCheckBox(
-                f"system_{system.key}",
-                f"./assets/app/status_effects/{system.key}.png",
-                system.name.for_language(current_language()),
+            system.value: BaseCheckBox(
+                f"system_{system}",
+                f"./assets/app/status_effects/{system}.png",
+                KEYWORD_NAMES[system].for_language(current_language()),
                 icon_size=30,
             )
-            for system in SYSTEMS
+            for system in TEAM_SYSTEMS
         }
 
         self.customize_settings_module = CustomizeSettingsModule(self.team_num)
@@ -475,8 +475,8 @@ class TeamSettingCard(QFrame):
             self.sinner_selects[sinner.key].name_label.setText(sinner.name.for_language(current_language()))
         self.shop_setting.label.setText(self.tr("舍弃的体系"))
 
-        for system in SYSTEMS:
-            self.discard_system_boxes[system.key].check_box.setText(system.name.for_language(current_language()))
+        for system in TEAM_SYSTEMS:
+            self.discard_system_boxes[system].check_box.setText(KEYWORD_NAMES[system].for_language(current_language()))
 
         self.export_button.setText(self.tr("导出设置"))
         self.import_button.setText(self.tr("导入设置"))
@@ -1135,7 +1135,7 @@ class ObserveEgoGiftModule(QFrame):
 
     def __init_card(self):
         self.observe_systems = [
-            (system.key, system.name.for_language(current_language())) for system in OBSERVE_SYSTEMS
+            (system.value, KEYWORD_NAMES[system].for_language(current_language())) for system in EGO_GIFT_KEYWORDS
         ]
 
         self._system_buttons: dict[str, SystemIconButton] = {}
@@ -1323,7 +1323,7 @@ class ObserveEgoGiftModule(QFrame):
         self.observe_ego_gift_checkbox.check_box.setText(self.tr("启用观测"))
         self.preview_hint_button.setToolTip(self._preview_hint_tooltip())
         self.observe_systems = [
-            (system.key, system.name.for_language(current_language())) for system in OBSERVE_SYSTEMS
+            (system.value, KEYWORD_NAMES[system].for_language(current_language())) for system in EGO_GIFT_KEYWORDS
         ]
         for system, label in self.observe_systems:
             if system in self._system_buttons:
