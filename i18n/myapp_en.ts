@@ -949,19 +949,14 @@ Right-click to save this setting as the default.</translation>
         <translation>Make sure Limbus Company is running.</translation>
     </message>
     <message>
-        <location filename="../app/format_notices.py" line="59"/>
+        <location filename="../app/card/messagebox_custom.py" line="468"/>
         <source>无法读取新版文件</source>
         <translation>File From a Newer AALC</translation>
     </message>
     <message>
-        <location filename="../app/format_notices.py" line="65"/>
+        <location filename="../app/card/messagebox_custom.py" line="469"/>
         <source>这个文件是新版 AALC 写的，当前版本读不了，请先升级 AALC。</source>
         <translation>A newer version of AALC wrote this file, so this version can&apos;t read it. Update AALC first.</translation>
-    </message>
-    <message>
-        <location filename="../app/format_notices.py" line="56"/>
-        <source>旧设置已升级为新格式</source>
-        <translation>Old Settings Upgraded to the New Format</translation>
     </message>
 </context>
 <context>
@@ -3024,6 +3019,10 @@ Upon entering Floor 3, gain 1 random Tier 3 E.G.O Gift
 When fusing, gain a random additional E.G.O Gift 2 Tiers below the fusion result (must be Tier 3 or higher) (once per Shop)</translation>
     </message>
     <message>
+        <source>未知卡包权重</source>
+        <translation>Unknown Pack Weight</translation>
+    </message>
+    <message>
         <location filename="../app/common/ui_config.py" line="328"/>
         <source>buff+：
 进入商店时，随机获得1件3级及以下的合成・售卖专用E.G.O饰品
@@ -3502,20 +3501,16 @@ Unknown pack weight applies to packs whose name can't be read or that the game a
         <translation>Priority Threshold</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="607"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1181"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="616"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1187"/>
         <source>普通模式主题包</source>
         <translation>Normal Mode Theme Packs</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="614"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1182"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="623"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1188"/>
         <source>困难模式主题包</source>
         <translation>Hard Mode Theme Packs</translation>
-    </message>
-    <message>
-        <source>未知卡包权重</source>
-        <translation>Unknown Pack Weight</translation>
     </message>
     <message>
         <location filename="../app/theme_pack_setting_interface.py" line="637"/>
@@ -3745,54 +3740,6 @@ Release notes:</translation>
         <location filename="../tasks/base/script_task_scheme.py" line="410"/>
         <source>所有任务已完成</source>
         <translation>All tasks are complete.</translation>
-    </message>
-</context>
-<context>
-    <name>FormatNotice</name>
-    <message>
-        <location filename="../app/format_notices.py" line="12"/>
-        <source>队伍体系</source>
-        <translation>Team Keyword</translation>
-    </message>
-    <message>
-        <location filename="../app/format_notices.py" line="13"/>
-        <source>星光加成</source>
-        <translation>Starter Buffs</translation>
-    </message>
-    <message>
-        <location filename="../app/format_notices.py" line="14"/>
-        <source>主题包权重</source>
-        <translation>Theme Pack Weights</translation>
-    </message>
-    <message>
-        <location filename="../app/format_notices.py" line="16"/>
-        <source>、</source>
-        <translation>, </translation>
-    </message>
-    <message>
-        <location filename="../app/format_notices.py" line="17"/>
-        <source>已升级：{parts}</source>
-        <translation>Upgraded: {parts}</translation>
-    </message>
-    <message>
-        <location filename="../app/format_notices.py" line="18"/>
-        <source>原文件备份在 AALC 目录下的 {path}</source>
-        <translation>Original files are backed up inside the AALC folder: {path}</translation>
-    </message>
-    <message>
-        <location filename="../app/format_notices.py" line="19"/>
-        <source>要退回旧版 AALC，请先把备份文件夹里的内容复制回 AALC 目录覆盖。</source>
-        <translation>To go back to an older AALC, first copy the contents of the backup folder back over the AALC folder.</translation>
-    </message>
-    <message>
-        <location filename="../app/format_notices.py" line="20"/>
-        <source>以下旧关键词不在对照表里，权重没有保留：{keywords}</source>
-        <translation>These old keywords had no known Theme Pack, so their weights were not kept: {keywords}</translation>
-    </message>
-    <message>
-        <location filename="../app/format_notices.py" line="21"/>
-        <source>以下文件是新版 AALC 写的，没有读取，也不会改动，请升级 AALC：</source>
-        <translation>These files were written by a newer AALC. They were not loaded and will not be changed. Please update AALC:</translation>
     </message>
 </context>
 </TS>

@@ -35,8 +35,7 @@ from qfluentwidgets import (
 from qframelesswindow import FramelessDialog, StandardTitleBar
 
 from app.base_tools import BaseSpinBox
-from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm, MessageBoxEdit
-from app.format_notices import show_unsupported_format_error
+from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm, MessageBoxEdit, show_unsupported_format_error
 from app.language_manager import LanguageManager
 from module.config import cfg, theme_list
 from module.config.format_version import UnsupportedFormatError

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import logging
 from pathlib import Path
 
 import pytest
@@ -122,7 +123,9 @@ def test_startup_does_not_rewrite_current_weight_files(tmp_path: Path, start_the
     assert path.read_text(encoding="utf-8") == marked
 
 
-def test_weight_files_from_newer_aalc_are_left_untouched(tmp_path: Path, start_theme_list) -> None:
+def test_weight_files_from_newer_aalc_are_left_untouched(
+    tmp_path: Path, start_theme_list, caplog: pytest.LogCaptureFixture
+) -> None:
     global_path = _dump(tmp_path / "theme_pack_list.yaml", NEWER_WEIGHTS)
     (tmp_path / "theme_pack_weight").mkdir()
     team_path = _dump(tmp_path / "theme_pack_weight" / "theme_pack_weight_team_1.yaml", NEWER_WEIGHTS)
@@ -130,10 +133,13 @@ def test_weight_files_from_newer_aalc_are_left_untouched(tmp_path: Path, start_t
 
     theme_list = start_theme_list()
 
+    [global_warning, team_warning] = [record for record in caplog.records if record.levelno >= logging.WARNING]
+    assert (global_warning.levelno, team_warning.levelno) == (logging.WARNING, logging.WARNING)
+    assert str(global_path) in global_warning.getMessage()
+    assert str(team_path) in team_warning.getMessage()
     assert theme_list.config == theme_list.default_config
     assert theme_list.load_weights(str(team_path)) is None
     assert theme_list.get_effective_weights(1, True) == theme_list.default_config
-    assert theme_list.unsupported_files == [str(global_path), str(team_path)]
     with pytest.raises(UnsupportedFormatError):
         theme_list.save_config(path=str(team_path), config_data=theme_list.config)
     assert (global_path.read_bytes(), team_path.read_bytes()) == before

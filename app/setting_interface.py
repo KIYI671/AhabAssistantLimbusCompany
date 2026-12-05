@@ -37,10 +37,9 @@ from app.base_combination import (
     PushSettingCardText,
     SwitchSettingCard,
 )
-from app.card.messagebox_custom import BaseInfoBar
+from app.card.messagebox_custom import BaseInfoBar, show_unsupported_format_error
 from app.common.bindings import bind_switch
 from app.common.ui_config import get_setting_interface_qss
-from app.format_notices import show_unsupported_format_error
 from app.language_manager import SUPPORTED_LANG_NAME, LanguageManager
 from app.theme_pack_setting_interface import ThemePackSettingDialog
 from app.widget.setting_nav import SettingNav
