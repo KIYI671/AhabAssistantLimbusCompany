@@ -103,6 +103,21 @@ def test_weights_marked_version_1_are_backed_up_before_upgrading(tmp_path: Path,
     assert theme_list.config["theme_pack_weights"][1001] == 7
 
 
+def test_restoring_from_a_legacy_backup_keeps_that_backup(tmp_path: Path, start_config) -> None:
+    # config.yaml 为空时从最新的备份恢复，要留下的是实际读到的那份内容
+    (tmp_path / "config.yaml").write_text("", encoding="utf-8")
+    (tmp_path / "config_backup").mkdir()
+    # 恢复时按创建时间取最新的；时间相同则按文件名，所以旧的叫 b
+    (tmp_path / "config_backup" / "config_b.yaml").write_text("teams: {}\n", encoding="utf-8")
+    latest = tmp_path / "config_backup" / "config_a.yaml"
+    latest.write_text(LEGACY_CONFIG, encoding="utf-8")
+
+    start_config()
+
+    [backup] = _pre_migration_dirs(tmp_path)
+    assert (backup / "config.yaml").read_text(encoding="utf-8") == LEGACY_CONFIG
+
+
 def test_rotating_daily_backups_keeps_the_pre_migration_copy(tmp_path: Path, start_config) -> None:
     (tmp_path / "config.yaml").write_text(LEGACY_CONFIG, encoding="utf-8")
     config = start_config()
