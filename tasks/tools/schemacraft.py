@@ -53,14 +53,14 @@ class SchemacraftFrame:
 
     def template_variants(self, name):
         if name not in self.templates:
-            path = f"schemacraft/{name}.png"
+            path = f"{name}.png" if "/" in name else f"schemacraft/{name}.png"
             variants = []
             for target_path in ("default/zh_cn", "default/en", "default/share"):
                 image = ImageUtils.load_from_specific_path(path, target_path, resize=False)
                 if image is None:
                     continue
                 box = None
-                if name.endswith(("_assets", "_bbox")):
+                if name.endswith("_assets"):
                     box = ImageUtils.get_bbox(image)
                     image = ImageUtils.crop(image, box, copy=False)
                 core = cv2.resize(image, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
@@ -103,6 +103,9 @@ class SchemacraftFrame:
         left, top, right, bottom = (coord // 2 for coord in box)
         red, green, blue = self.color[top:bottom, left:right].astype(np.int16).transpose(2, 0, 1)
         return np.mean((blue > 125) & (blue - red > 50) & (blue - green > 45))
+
+    def bottom_right_button_ready(self):
+        return self.blue_fraction((2110, 1240, 2450, 1360)) > 0.35
 
     def bright_fraction(self, name):
         left, top, right, bottom = (coord // 2 for coord in self.box(name))
@@ -487,21 +490,19 @@ class SchemacraftRun(QThread):
             self.waiting_for_battle = False
             self.entering_encounter = False
             return "确认战斗报告", REPORT_CONFIRM
-        if frame.find("schema_clear_rewards_assets"):
-            self.settle_at_map = True
+        schema_clear = bool(frame.find("schema_clear_rewards_assets"))
+        if schema_clear or frame.find("sinner_packs_assets"):
+            self.settle_at_map |= schema_clear
             self.reset_reward_choices()
-            if self.schema_confirm_ready(frame):
-                return "确认本层通关奖励", SCHEMA_CONFIRM
-            return "选择重抽次数和罪人包", (358, 536)
-        if frame.find("sinner_packs_assets"):
-            self.reset_reward_choices()
-            if self.schema_confirm_ready(frame):
-                return "确认罪人奖励包", SCHEMA_CONFIRM
+            if frame.bottom_right_button_ready():
+                return ("确认本层通关奖励" if schema_clear else "确认罪人奖励包"), SCHEMA_CONFIRM
+            if schema_clear:
+                return "选择重抽次数和罪人包", (358, 536)
             return "选择第一位罪人的奖励包", (370, 360)
         if frame.find("battle_reward_pack_choice_assets"):
             self.reset_reward_choices()
             self.record_regular_win()
-            if frame.find("open_pack_assets") and frame.bright_fraction("open_pack_assets") > 0.21:
+            if frame.bottom_right_button_ready():
                 return "打开选中的奖励包", (2330, 1319)
             return "选择中间奖励包", (1268, 550)
         boss_reward = frame.find("boss_clear_reward_assets")
@@ -513,7 +514,7 @@ class SchemacraftRun(QThread):
                 self.skip_pending_reward()
                 x, _ = full[0]
                 return "队伍已满，改领人格碎片", (x + 82, 384)
-            if frame.find("confirm_battle_reward_assets") and frame.bright_fraction("confirm_battle_reward_assets") > 0.23:
+            if frame.bottom_right_button_ready():
                 return "领取战后奖励", REWARD_CONFIRM
             return self.choose_reward(frame)
         if frame.find("ego_passives_assets", threshold=0.91):
@@ -526,23 +527,23 @@ class SchemacraftRun(QThread):
                 self.node_timing.kind = "首领战" if self.boss_encounter else "普通战"
                 self.node_timing.battle_started_at = monotonic()
             return None
-        if frame.find("respite_title_assets") and (position := frame.find("bonus_rolls_assets")):
+        if frame.find("respite_title_assets"):
             self.entering_encounter = False
             self.reset_map_roll()
             if self.node_timing is not None:
                 self.node_timing.kind = "休整"
-            if frame.find("select_respite_assets") and frame.bright_fraction("select_respite_assets") > 0.19:
+            if frame.bottom_right_button_ready():
                 if self.node_timing is not None:
                     self.node_timing.outcome = "完成"
                 return "确认休整奖励", SCHEMA_CONFIRM
-            return "选择额外投掷次数", position
+            return "选择额外投掷次数", (1598, 538)
         if position := frame.find("to_battle_assets", threshold=0.78):
             if frame.blue_fraction(frame.box("to_battle_assets")) > 0.15:
                 self.waiting_for_battle = True
                 return "开始自动战斗，等待报告", position
         if position := frame.find("enter_representation_assets"):
             return self.enter_node(frame, position)
-        if frame.find("map_info_assets", threshold=0.92) and frame.find("remaining_rolls_assets"):
+        if frame.find("map_info_assets", threshold=0.92):
             if self.entering_encounter:
                 return None
             self.log_node()
@@ -570,18 +571,18 @@ class SchemacraftRun(QThread):
                         self.event_confirm = True
                         self.entering_encounter = False
                         return "选择离开事件", position
-        if frame.find("starting_team_assets") and frame.find("randomize_team_assets"):
+        if frame.find("starting_team_assets"):
             if not frame.selected_tab((880, 94, 1080, 110)):
                 return "切换到随机队伍", (975, 84)
-            if frame.find("commence_craft_assets"):
+            if frame.bottom_right_button_ready():
                 self.schema = 1
                 return "使用随机队伍开局", START_CRAFT
         if position := frame.find("schemacraft_entry_assets"):
             return "打开图式构筑", position
-        if position := frame.find("drive_assets") or frame.find("drive_mobile_assets", threshold=0.90):
+        if position := frame.find("home/drive_assets") or frame.find("drive_assets"):
             return "打开 Drive", position
         if not self.waiting_for_battle and (self.route.target is not None or frame.schema_number() is not None):
-            button = frame.text_positions(frame.box("representation_action_bbox"))
+            button = frame.text_positions((2070, 1200, 2450, 1350))
             label = " ".join(text for text, _ in button)
             if search(r"\bunreachable\b|无法到达|不可到达", label, flags=IGNORECASE):
                 self.route.reject_target()
@@ -656,7 +657,7 @@ class SchemacraftRun(QThread):
         return self.settle_at_map or (self.schema is not None and self.schema >= 2)
 
     def next_map_action(self, frame):
-        rolled = frame.blue_fraction(frame.box("rolled_dice_edge_bbox")) >= 0.5
+        rolled = frame.blue_fraction((2434, 1060, 2442, 1110)) >= 0.5
         if self.route.entered:
             # 移动过场可能先露出旧地图，等本次投掷的高亮收起再更换地图原点。
             if rolled:
@@ -683,7 +684,7 @@ class SchemacraftRun(QThread):
             return label, view.nodes[target].point
 
         if not rolled and not (view and any(view.roads.values())):
-            if frame.blue_fraction(frame.box("remaining_rolls_assets")) > 0.45:
+            if frame.blue_fraction((2234, 1060, 2330, 1106)) > 0.45:
                 self.route.rejected.clear()
                 self.reset_map_roll()
                 return "投掷骰子", ROLL_DICE
@@ -775,12 +776,6 @@ class SchemacraftRun(QThread):
     def at_weekly_limit(frame, box):
         total = search(r"(\d+)\s*/\s*(\d+)", frame.read_text(box))
         return total is not None and int(total[2]) > 0 and int(total[1]) == int(total[2])
-
-    @staticmethod
-    def schema_confirm_ready(frame):
-        return (
-            frame.find("confirm_schema_reward_assets") and frame.bright_fraction("confirm_schema_reward_assets") > 0.16
-        )
 
     def reset_reward_choices(self):
         self.reward_picks.clear()
