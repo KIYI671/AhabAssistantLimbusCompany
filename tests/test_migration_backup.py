@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 from pathlib import Path
 
+import pytest
 from ruamel.yaml import YAML
 
-from module.config.legacy.migration_record import MigrationNotice, take_pending_notice
+from module.config.legacy.migration_backup import back_up_before_migration
 
 LEGACY_WEIGHTS = Path(__file__).parent / "fixtures" / "legacy_theme_pack_list.yaml"
 LEGACY_CONFIG = """\
@@ -25,6 +27,21 @@ def _pre_migration_dirs(root: Path) -> list[Path]:
     return sorted((root / "config_backup").glob("pre-migration-*"))
 
 
+@pytest.fixture
+def logged(caplog: pytest.LogCaptureFixture):
+    """返回到目前为止某个级别记下的日志。"""
+    caplog.set_level(logging.INFO, logger="AALC")
+
+    def messages(level: int) -> list[str]:
+        return [record.getMessage() for record in caplog.records if record.levelno == level]
+
+    return messages
+
+
+def _upgrade_logs(logged) -> list[str]:
+    return [message for message in logged(logging.INFO) if "pre-migration-" in message]
+
+
 def _write_legacy_files(root: Path) -> dict[str, bytes]:
     (root / "config.yaml").write_text(LEGACY_CONFIG, encoding="utf-8")
     shutil.copy(LEGACY_WEIGHTS, root / "theme_pack_list.yaml")
@@ -37,7 +54,9 @@ def _write_legacy_files(root: Path) -> dict[str, bytes]:
     return {name: (root / name).read_bytes() for name in names}
 
 
-def test_first_start_after_upgrade_keeps_the_original_files(tmp_path: Path, start_config, start_theme_list) -> None:
+def test_first_start_after_upgrade_keeps_the_original_files_and_logs_it(
+    tmp_path: Path, start_config, start_theme_list, logged
+) -> None:
     originals = _write_legacy_files(tmp_path)
 
     config = start_config()
@@ -47,48 +66,49 @@ def test_first_start_after_upgrade_keeps_the_original_files(tmp_path: Path, star
     assert (team.team_system, team.opening_bonus[:2]) == ("poise", [3, 1])
     [backup] = _pre_migration_dirs(tmp_path)
     assert {name: (backup / name).read_bytes() for name in originals} == originals
-    assert take_pending_notice(tmp_path / "config_backup") == MigrationNotice(
-        backup_dir=str(backup),
-        upgraded=["opening_bonus", "team_system", "theme_pack_weights"],
-        dropped_keywords=["my_pack", "我自己加的"],
-    )
+    # 队伍设置和主题包权重各记一次，多个权重文件合在一条里
+    team_log, weights_log = _upgrade_logs(logged)
+    assert "队伍体系" in team_log and "星光加成" in team_log
+    assert "主题包权重" in weights_log
+    for message in (team_log, weights_log):
+        assert str(backup) in message and "退回旧版" in message
+    [dropped] = logged(logging.WARNING)
+    assert "my_pack、我自己加的" in dropped
 
 
-def test_later_starts_neither_back_up_nor_notify_again(tmp_path: Path, start_config, start_theme_list) -> None:
+def test_later_starts_neither_back_up_nor_log_again(
+    tmp_path: Path, start_config, start_theme_list, logged, caplog: pytest.LogCaptureFixture
+) -> None:
     _write_legacy_files(tmp_path)
     start_config()
     start_theme_list()
-    take_pending_notice(tmp_path / "config_backup")
+    caplog.clear()
 
     start_config()
     start_theme_list()
 
     assert len(_pre_migration_dirs(tmp_path)) == 1
-    assert take_pending_notice(tmp_path / "config_backup") is None
+    assert (_upgrade_logs(logged), logged(logging.WARNING)) == ([], [])
 
 
-def test_notice_survives_a_restart_before_the_window_shows(tmp_path: Path, start_config, start_theme_list) -> None:
-    # main.py 在提权重启前就加载了配置：做迁移的进程不显示界面
-    _write_legacy_files(tmp_path)
-    start_config()
-    start_theme_list()
-
-    start_config()
-    start_theme_list()
-
-    notice = take_pending_notice(tmp_path / "config_backup")
-    assert notice is not None
-    assert "team_system" in notice.upgraded
-
-
-def test_current_format_files_are_not_backed_up(tmp_path: Path, start_config, start_theme_list) -> None:
+def test_current_format_files_are_not_backed_up(tmp_path: Path, start_config, start_theme_list, logged) -> None:
     (tmp_path / "theme_pack_list.yaml").write_text("theme_pack_weights:\n  1001: 4\n", encoding="utf-8")
     start_config()
     start_theme_list()
     start_config()
 
     assert _pre_migration_dirs(tmp_path) == []
-    assert take_pending_notice(tmp_path / "config_backup") is None
+    assert _upgrade_logs(logged) == []
+
+
+def test_backing_up_the_same_file_again_keeps_the_first_copy(tmp_path: Path) -> None:
+    source = tmp_path / "config.yaml"
+    for content in ("original", "rewritten"):
+        source.write_text(content, encoding="utf-8")
+        back_up_before_migration(tmp_path / "config_backup", {"config.yaml": source}, ["队伍体系"])
+
+    [backup] = _pre_migration_dirs(tmp_path)
+    assert (backup / "config.yaml").read_text(encoding="utf-8") == "original"
 
 
 def test_weights_marked_version_1_are_backed_up_before_upgrading(tmp_path: Path, start_theme_list) -> None:

@@ -53,6 +53,7 @@ from app.base_combination import (
     TextProgressBar,
 )
 from app.base_tools import BaseCheckBox, BaseComboBox, BaseSettingLayout
+from app.card.messagebox_custom import show_unsupported_format_error
 from app.common.icons import LiveColoredIcon
 from app.common.theme import (
     FLAT_TEXT_BROWSER_QSS,
@@ -63,7 +64,6 @@ from app.common.theme import (
     render_qss_pair,
     theme_palette,
 )
-from app.format_notices import show_unsupported_format_error
 from app.language_manager import LanguageManager
 from app.widget.custom_segmented_widget import CustomSegmentedWidget
 from module.config import TeamSetting, cfg, theme_list
