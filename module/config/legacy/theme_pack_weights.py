@@ -239,6 +239,17 @@ def _legacy_values(data: Mapping[str, Any]) -> tuple[dict[int, list[int]], list[
     return by_id, unknown
 
 
+def has_legacy_sections(data: Mapping[str, Any]) -> bool:
+    return any(section in data for section in SECTIONS)
+
+
+def unmapped_keywords(data: Mapping[str, Any]) -> set[str]:
+    """旧分段里对照表没有的关键词，升级后它们的权重会丢掉。"""
+    known = {*UNKNOWN_KEYS, *KEYWORD_THEME_IDS}
+    sections = (data.get(name) for name in SECTIONS)
+    return {str(key) for section in sections if isinstance(section, Mapping) for key in section if key not in known}
+
+
 def upgrade_theme_pack_weights(data: Mapping[str, Any], base: Mapping[str, Any]) -> dict[str, Any]:
     """把旧的分段权重换成 ID 键；data 里已经是 ID 键的值优先。
 
