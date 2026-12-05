@@ -23,9 +23,9 @@ class ToolsInterface(ScrollArea):
         self.__init_widget()
         self.__init_card()
         self.__initLayout()
-        self.set_style_sheet()  # 设置滚动区域和内容容器的透明背景，使显示主窗口背景色
         self.__connect_signal()
         self.setWidget(self.scroll_widget)
+        self.enableTransparentBackground()  # 设置滚动区域和内容容器的透明背景，使显示主窗口背景色
 
         LanguageManager().register_component(self)
 
@@ -76,17 +76,6 @@ class ToolsInterface(ScrollArea):
         self.tools_group.addSettingCard(self.get_screenshot_card)
 
         self.expand_layout.addWidget(self.tools_group)
-
-    def set_style_sheet(self):
-        self.setStyleSheet("""
-                SettingInterface, #scrollWidget {
-                    background-color: transparent;
-                }
-                QScrollArea {
-                    background-color: transparent;
-                    border: none;
-                }
-            """)
 
     def __connect_signal(self):
         self.auto_battle_card.clicked.connect(

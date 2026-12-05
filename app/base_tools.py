@@ -1,7 +1,7 @@
 from typing import Callable, Union
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -20,20 +20,19 @@ from qfluentwidgets import (
     LineEdit,
     PushButton,
     RoundMenu,
+    SimpleCardWidget,
     SpinBox,
     SplitToolButton,
     ToggleToolButton,
     ToolButton,
     ToolTipFilter,
     ToolTipPosition,
-    isDarkTheme,
-    qconfig,
 )
 from qfluentwidgets import FluentIcon as FIF
 from qfluentwidgets.components.settings.setting_card import SettingIconWidget
 
 from app import *
-from app.common.ui_config import get_setting_layout_style
+from app.common.theme import Spacing
 from module.config import cfg
 
 
@@ -48,9 +47,10 @@ class BaseLayout(QFrame):
         self.hBoxLayout.setAlignment(Qt.AlignCenter)
 
 
-class BaseSettingLayout(QFrame):
+class BaseSettingLayout(SimpleCardWidget):
     def __init__(self, box_type=0, parent=None):
         super().__init__(parent=parent)
+        self.setContentsMargins(Spacing.S, Spacing.S, Spacing.S, Spacing.S)
         if box_type == 0:
             pass
         elif box_type == 1:
@@ -59,23 +59,6 @@ class BaseSettingLayout(QFrame):
         else:
             self.BoxLayout = QVBoxLayout(self)
             self.BoxLayout.setContentsMargins(0, 0, 0, 0)
-
-        # 监听主题变化
-        self._apply_theme_style()
-        qconfig.themeChanged.connect(self._apply_theme_style)
-
-    def _apply_theme_style(self):
-        style = get_setting_layout_style(isDarkTheme())
-        self.setStyleSheet(
-            f"""
-            BaseSettingLayout {{
-                border: {style["border"]}; /* 边框 */
-                border-radius: 5px; /* 圆角 */
-                padding: 10px;   /* 内边距 */
-                background-color: transparent; /* 背景透明 */
-            }}
-        """
-        )
 
     def add(self, tool):
         if isinstance(tool, QWidget):
@@ -135,7 +118,7 @@ class BaseCheckBox(BaseLayout):
         )
 
         self.hBoxLayout.addWidget(self.check_box, 0, Qt.AlignLeft)
-        self.hBoxLayout.addSpacing(16)
+        self.hBoxLayout.addSpacing(Spacing.L)
         if not center:
             self.hBoxLayout.setAlignment(Qt.AlignLeft)
 
@@ -334,21 +317,15 @@ class BaseLabel(BaseLayout):
         self.config_name = config_name
         self.label = BodyLabel(config_name)
         self.text = config_name
-        self.label.setFont(QFont("Microsoft YaHei UI", 12))
-        if cfg.zoom_scale != 0:
-            self.label.setStyleSheet("font-size: 16px;")
         self.hBoxLayout.addWidget(self.label, Qt.AlignLeft)
-        self.hBoxLayout.setContentsMargins(5, 0, 0, 0)
+        self.hBoxLayout.setContentsMargins(Spacing.XS, 0, 0, 0)
         self.setFixedHeight(25)
-
-        self.__on_theme_changed()
-        qconfig.themeChanged.connect(self.__on_theme_changed)
 
     def add_icon(self, icon):
         self.iconLabel = SettingIconWidget(icon, self)
         self.iconLabel.setFixedSize(20, 20)
         self.hBoxLayout.insertWidget(0, self.iconLabel)
-        self.hBoxLayout.insertSpacing(1, 16)
+        self.hBoxLayout.insertSpacing(1, Spacing.L)
 
     def retranslateUi(self):
         self.label.setText(self.tr(self.text))
@@ -356,16 +333,6 @@ class BaseLabel(BaseLayout):
     def setText(self, text):
         self.label.setText(text)
         self.label.repaint()
-
-    def __on_theme_changed(self, theme: str = "AUTO"):
-        # Preserve zoom-based font size when updating theme-dependent color
-        base_style = ""
-        if cfg.zoom_scale != 0:
-            base_style += "font-size: 16px; "
-        if isDarkTheme():
-            self.label.setStyleSheet(f"{base_style}color: white;")
-        else:
-            self.label.setStyleSheet(f"{base_style}color: black;")
 
 
 class RightClickComboBox(ComboBox):
