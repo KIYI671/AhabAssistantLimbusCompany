@@ -50,7 +50,7 @@ def record_migration(
         shutil.copy2(source, target)
     notice.upgraded = sorted({*notice.upgraded, *upgraded})
     notice.dropped_keywords = sorted({*notice.dropped_keywords, *dropped_keywords})
-    (backup_root / NOTICE_FILE).write_text(json.dumps(asdict(notice), ensure_ascii=False), encoding="utf-8")
+    (backup_root / NOTICE_FILE).write_text(json.dumps(asdict(notice)), encoding="utf-8")
 
 
 def take_pending_notice(backup_root: Path) -> MigrationNotice | None:
