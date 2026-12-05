@@ -5,6 +5,7 @@ import subprocess
 from enum import Enum
 from threading import Thread
 from typing import Callable
+from urllib.parse import quote
 
 import requests  # 导入requests模块，用于发送HTTP请求
 from markdown_it import MarkdownIt
@@ -62,6 +63,7 @@ class UpdateThread(QThread):
         self.user = "KIYI671"
         self.repo = "AhabAssistantLimbusCompany"
         self.new_version = ""
+        self.github_assets_url: str | None = None
         # 记录本次检查后“当前版本是否已追平最新版本”，供资源同步门禁读取。
         self.is_current_version_latest = False
 
@@ -141,6 +143,9 @@ class UpdateThread(QThread):
             version = data["version_name"]
             # 同步记录本次检查得到的最新版本号与比较结果，供资源同步门禁直接复用。
             current_version, latest_version = self._set_version_gate_state(version)
+            # 发布工作流使用同一个 tag 命名安装包，确认更新时可直接下载。
+            tag = quote(version, safe="")
+            self.github_assets_url = f"https://github.com/{self.user}/{self.repo}/releases/download/{tag}/AALC_{tag}.7z"
             # 第二步：整理更新日志正文，去掉图片，生成可展示文本。
             content = self._build_release_note_content(data["release_note"])
 
@@ -156,10 +161,10 @@ class UpdateThread(QThread):
                 current_version, latest_version = self._set_version_gate_state(version)
                 # 回退到 GitHub 后同样整理更新日志正文。
                 content = self._build_release_note_content(data["body"])
-                assets_url = self.get_download_url_from_assets(data["assets"])
+                self.github_assets_url = self.get_download_url_from_assets(data["assets"])
 
                 # 若当前回退源未携带可下载资产，则按“当前无需更新”处理。
-                if assets_url is None:
+                if self.github_assets_url is None:
                     self.updateSignal.emit(UpdateStatus.SUCCESS)
                     return
 
@@ -284,15 +289,7 @@ class UpdateThread(QThread):
                     self.updateSignal.emit(UpdateStatus.FAILURE)
                     return None
             else:
-                # 复用统一的 GitHub release 查询逻辑，避免重复维护接口路径与预发布分支判断。
-                data = self.check_update_info_github()
-                assets_url = self.get_download_url_from_assets(data["assets"])
-
-                # 如果没有可用的下载 URL，则发送成功信号并返回
-                if assets_url is None:
-                    self.updateSignal.emit(UpdateStatus.SUCCESS)
-                    return
-                return assets_url
+                return self.github_assets_url
         except Exception as e:
             # 异常处理，发送失败信号
             log.error(f"更新失败:{e}")
