@@ -19,6 +19,7 @@ from qfluentwidgets import (
     PopUpAniStackedWidget,
     RoundMenu,
     ScrollArea,
+    SegmentedWidget,
     SmoothMode,
     TextBrowser,
     TransparentToolButton,
@@ -38,9 +39,8 @@ from app.base_combination import (
     TextProgressBar,
 )
 from app.base_tools import BaseCheckBox, BaseComboBox
-from app.common.theme import render_qss_pair
+from app.common.theme import FLAT_TEXT_BROWSER_QSS, FontSize, render_qss_pair
 from app.language_manager import LanguageManager
-from app.widget.custom_segmented_widget import CustomSegmentedWidget
 from module.config import TeamSetting, cfg, theme_list
 from module.config.team_import_export import apply_team_settings, import_team_settings
 from module.help_links import OpenExternal, ScrollTo, ShowDoc, resolve_help_link
@@ -86,7 +86,7 @@ class PageCard(QFrame):
         self.__init_widget()
 
     def set_pivot(self):
-        self.pivot = CustomSegmentedWidget(self)
+        self.pivot = SegmentedWidget(self)
         self.pivot.setFixedHeight(36)
 
         self.pivot.addItem("general", "常规设置")
@@ -840,17 +840,6 @@ def transform_image_url(self, tokens, idx, options, env):
 
 
 # qfluentwidgets TextBrowser 自带底色，深色主题下和窗口不一致，改成 $window
-_TEXT_BROWSER_QSS = """
-    ThemeAwareTextBrowser,
-    ThemeAwareTextBrowser:hover,
-    ThemeAwareTextBrowser:focus,
-    ThemeAwareTextBrowser:focus:hover {
-        background-color: $window;
-        border: none;
-    }
-"""
-
-
 class ThemeAwareTextBrowser(TextBrowser):
     """
     支持主题感知图片渲染的自定义 TextBrowser。
@@ -866,7 +855,7 @@ class ThemeAwareTextBrowser(TextBrowser):
     def _apply_theme_style(self):
         """设置 HTML body 一致的背景色"""
         self.layer.hide()  # 隐藏指示线
-        setCustomStyleSheet(self, *render_qss_pair(_TEXT_BROWSER_QSS))
+        setCustomStyleSheet(self, *render_qss_pair(FLAT_TEXT_BROWSER_QSS))
 
     def _dimImage(self, image: QImage, opacity: int = 128) -> QImage:
         """对图片应用暗化效果"""
@@ -959,7 +948,7 @@ class MarkdownViewer(QWidget):
         默认字号要和 CSS 正文一样是 16px，否则 h4 会比正文还小（14px）。"""
         document = self.text_browser.document()
         font = document.defaultFont()
-        font.setPixelSize(16)
+        font.setPixelSize(FontSize.BODY_LARGE)
         document.setDefaultFont(font)
 
     def handle_link_clicked(self, url: QUrl):

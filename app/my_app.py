@@ -24,16 +24,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from qfluentwidgets import (
+    CaptionLabel,
+    FluentTitleBar,
     ProgressRing,
     RoundMenu,
     Theme,
-    isDarkTheme,
     qconfig,
     setTheme,
     setThemeColor,
 )
 from qfluentwidgets.components.widgets.frameless_window import FramelessWindow
-from qframelesswindow import StandardTitleBar
 from qframelesswindow.titlebar.title_bar_buttons import TitleBarButtonState
 
 from app import AnnouncementStatus, mediator
@@ -96,7 +96,8 @@ class MainWindow(FramelessWindow):
         # 应用全局字体配置
         apply_font_config()
 
-        self.setTitleBar(StandardTitleBar(self))
+        self.setTitleBar(FluentTitleBar(self))
+        self.titleBar.setFixedHeight(32)
         self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
         self.setWindowTitle(f"Ahab Assistant Limbus Company - {cfg.version}")
         self.setObjectName("MainWindow")
@@ -121,10 +122,11 @@ class MainWindow(FramelessWindow):
         self.progress_ring.hide()
 
         # 展示有可更新图片资源，默认隐藏，仅在检查到更新或同步完成后显示。
-        self.resource_sync_status_label = QLabel(self.titleBar)
+        self.resource_sync_status_label = CaptionLabel(self.titleBar)
+        self.resource_sync_status_label.setTextColor(theme_palette(False).attention, theme_palette(True).attention)
         self.resource_sync_status_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.resource_sync_status_label.hide()
-        self.titleBar.hBoxLayout.insertWidget(3, self.resource_sync_status_label, 0, Qt.AlignLeft)
+        self.titleBar.hBoxLayout.insertWidget(2, self.resource_sync_status_label, 0, Qt.AlignLeft)
 
         self.resize(1080, 600)
         # 恢复窗口位置
@@ -472,24 +474,7 @@ class MainWindow(FramelessWindow):
             self._set_completion_actions_suspended(True)
 
     def _apply_theme_styles(self):
-        is_dark = isDarkTheme()
-        text = theme_palette(is_dark).text_primary
-
-        self.setStyleSheet(render_qss("MainWindow { background-color: $window; }", is_dark=is_dark))
-        self.titleBar.titleLabel.setStyleSheet(
-            render_qss(
-                "QLabel { font-size: 13px; padding: 0 $spacing_xs; color: $text_primary; }",
-                is_dark=is_dark,
-            )
-        )
-        for btn in [self.titleBar.minBtn, self.titleBar.maxBtn, self.titleBar.closeBtn]:
-            btn.setNormalColor(text)
-            btn.setHoverColor(text)
-            btn.setPressedColor(text)
-        # 关闭按钮悬停时是红底，图标在两种主题下都用白色
-        self.titleBar.closeBtn.setHoverColor(Qt.white)
-        if hasattr(self, "resource_sync_coordinator"):
-            self.resource_sync_coordinator.apply_status_style(is_dark)
+        self.setStyleSheet(render_qss("MainWindow { background-color: $window; }"))
 
     def closeEvent(self, e):
         # 保存窗口位置

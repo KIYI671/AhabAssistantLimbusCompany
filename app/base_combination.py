@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QGraphicsDropShadowEffect,
     QLabel,
-    QPushButton,
     QWidget,
 )
 from qfluentwidgets import (
@@ -43,10 +42,10 @@ from qfluentwidgets import (
     PushSettingCard,
     SettingCard,
     SettingCardGroup,
+    SimpleCardWidget,
     SwitchButton,
     TeachingTipTailPosition,
     TimePicker,
-    setCustomStyleSheet,
 )
 
 from app.base_tools import *
@@ -57,7 +56,7 @@ from app.card.messagebox_custom import (
     MessageBoxEdit,
     MessageBoxSpinbox,
 )
-from app.common.theme import Spacing, render_qss, theme_palette
+from app.common.theme import Spacing, theme_palette
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
     OBSERVE_COL_VALUES,
@@ -731,21 +730,22 @@ class BasePushSettingCard(PushSettingCard):
         self.title = title
         self.content = content
 
-        lt_qss = """
-        QPushButton[isRunning="true"] {
-            background-color: --ThemeColorPrimary;
-            color: white;
-        }"""
-        dk_qss = """
-        QPushButton[isRunning="true"] {
-            background-color: --ThemeColorPrimary;
-            color: black;
-        }"""
-        self.button.setProperty("isRunning", "false")
-        setCustomStyleSheet(self, lt_qss, dk_qss)
+    def add_value_box(self, value: str, max_width: int) -> LineEdit:
+        """按钮左边放一个只读值框；LineEdit 固定 33px，按钮高度随字体变化，两者要对齐"""
+        box = LineEdit()
+        box.setAlignment(Qt.AlignCenter)
+        box.setReadOnly(True)
+        box.setMaximumWidth(max_width)
+        box.setFixedHeight(self.button.sizeHint().height())
+        box.setText(value)
+        index = self.hBoxLayout.count() - 2
+        self.hBoxLayout.insertWidget(index, box)
+        self.hBoxLayout.insertSpacing(index + 1, Spacing.S)
+        return box
 
     def update_button(self, is_running: bool):
-        self.button.setProperty("isRunning", "true" if is_running else "false")
+        # primaryButton 是 qfluentwidgets setting_card.qss 里 PrimaryPushSettingCard 按钮的样式
+        self.button.setObjectName("primaryButton" if is_running else "")
         self.text = self.button.text()
         self.button.setText(self.tr(self.text))
         self.button.style().unpolish(self.button)
@@ -789,13 +789,12 @@ class PushSettingCardMirrorchyan(SettingCard):
         self.button_text = text
         self.config_name = config_name
 
-        self.button2 = QPushButton("获取 CDK", self)
-        self.button2.setObjectName("primaryButton")
+        self.button2 = PrimaryPushButton("获取 CDK", self)
         self.hBoxLayout.addWidget(self.button2, 0, Qt.AlignRight)
         self.hBoxLayout.addSpacing(10)
         self.button2.clicked.connect(self.__onclicked2)
 
-        self.button = QPushButton(text, self)
+        self.button = PushButton(text, self)
         self.hBoxLayout.addWidget(self.button, 0, Qt.AlignRight)
         self.hBoxLayout.addSpacing(16)
         self.button.clicked.connect(self.__onclicked)
@@ -910,13 +909,7 @@ class PushSettingCardChance(BasePushSettingCard):
         self.min_value = min_value
         self.max_value = max_value
         self.on_confirm = on_confirm
-        self.line_text = LineEdit()
-        self.line_text.setAlignment(Qt.AlignCenter)
-        self.line_text.setReadOnly(True)
-        self.line_text.setMaximumWidth(100)
-        self.line_text.setText(str(cfg.get_value(self.config_name)))
-        current_count = self.hBoxLayout.count()
-        self.hBoxLayout.insertWidget(current_count - 2, self.line_text)
+        self.line_text = self.add_value_box(str(cfg.get_value(self.config_name)), 100)
         self.button.clicked.connect(self.__onclicked)
 
     def __onclicked(self):
@@ -949,13 +942,7 @@ class PushSettingCardText(BasePushSettingCard):
         super().__init__(text, icon, title, content, parent)
         self.config_name = config_name
         self.validator = validator
-        self.line_text = LineEdit()
-        self.line_text.setAlignment(Qt.AlignCenter)
-        self.line_text.setReadOnly(True)
-        self.line_text.setMaximumWidth(180)
-        self.line_text.setText(str(cfg.get_value(self.config_name)))
-        current_count = self.hBoxLayout.count()
-        self.hBoxLayout.insertWidget(current_count - 2, self.line_text)
+        self.line_text = self.add_value_box(str(cfg.get_value(self.config_name)), 180)
         self.button.clicked.connect(self.__onclicked)
 
     def __onclicked(self):
@@ -1417,7 +1404,7 @@ class HotketInputCard(MessageBox):
         self.contentLabel.setText(self.tr("按下键盘以设置快捷键, 部分特殊按键可能无法使用"))
 
         self.key_widget = QWidget()
-        self.key_widget.setFixedSize(400, 200)
+        self.key_widget.setFixedSize(400, 96)
         self.key_layout = QHBoxLayout(self.key_widget)
         self.key_layout.setAlignment(Qt.AlignCenter)
 
@@ -1441,10 +1428,6 @@ class HotketInputCard(MessageBox):
             try:
                 key = key.capitalize()
                 key_button = KeyButton(key, self)
-                qss = """
-                KeyButton {font-size: 24px;}
-                """
-                setCustomStyleSheet(key_button, qss, qss)
                 self.kill_key_input.connect(key_button.deleteLater)
                 self.key_layout.addWidget(key_button)
             except Exception as e:
@@ -1584,15 +1567,7 @@ class TextProgressBar(ProgressBar):
         return int((self.value() - self.minimum()) * 100 / (self.maximum() - self.minimum()))
 
 
-_OBSERVE_ROW_QSS = """
-    QFrame#ObserveGiftSelectionRow {
-        border: 1px solid $border;
-        border-radius: $radius_control;
-    }
-"""
-
-
-class ObserveGiftSelectionRow(QFrame):
+class ObserveGiftSelectionRow(SimpleCardWidget):
     selectionChanged = Signal(int, object)
     removeRequested = Signal(int)
 
@@ -1601,7 +1576,6 @@ class ObserveGiftSelectionRow(QFrame):
         self.row_index = row_index
         self._system_options = system_options
         self._labels = labels
-        self.setObjectName("ObserveGiftSelectionRow")
 
         self.layout_ = QHBoxLayout(self)
         self.layout_.setContentsMargins(Spacing.L, Spacing.XS, Spacing.M, Spacing.XS)
@@ -1662,8 +1636,6 @@ class ObserveGiftSelectionRow(QFrame):
         self.remove_button.clicked.connect(lambda: self.removeRequested.emit(self.row_index))
 
         self.set_selection(ObserveGiftSelection())
-        self._apply_theme_style()
-        qconfig.themeChanged.connect(self._apply_theme_style)
 
     def _populate_system_combo(self):
         self.system_combo.clear()
@@ -1729,6 +1701,3 @@ class ObserveGiftSelectionRow(QFrame):
         self._populate_system_combo()
         self.system_combo.blockSignals(False)
         self.set_selection(current_selection)
-
-    def _apply_theme_style(self):
-        self.setStyleSheet(render_qss(_OBSERVE_ROW_QSS))

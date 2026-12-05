@@ -5,15 +5,10 @@ import win32con
 import win32gui
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (
-    QLabel,
-    QPushButton,
-    QTextEdit,
-    QVBoxLayout,
-    QWidget,
-)
-from qfluentwidgets import CheckBox, qconfig
+from PySide6.QtWidgets import QVBoxLayout, QWidget
+from qfluentwidgets import BodyLabel, CheckBox, PrimaryPushButton, StrongBodyLabel, TextEdit, qconfig
 
+from app.common.theme import Spacing
 from module.automation import auto
 from module.config import cfg
 from module.game_and_screen import screen
@@ -26,7 +21,7 @@ from tasks.base.make_enkephalin_module import (
     make_enkephalin_module,
 )
 from tasks.base.retry import kill_game
-from tasks.tools.ui_style import apply_tool_window_theme, get_status_label_style
+from tasks.tools.ui_style import apply_tool_window_theme
 from utils.path_manager import path_manager
 
 
@@ -212,40 +207,40 @@ class ProductionModule(QWidget):
 
         # 创建布局
         layout = QVBoxLayout()
+        layout.setContentsMargins(Spacing.XL, Spacing.XL, Spacing.XL, Spacing.XL)
+        layout.setSpacing(Spacing.L)
 
         if cfg.language_in_program == "zh_cn":
-            instruction_text = "在T巢，大家都知道有更多的时间才能够挣到更多的时间\n\n榨取每一分利润、防止任何浪费是每一个资本家的拿手好戏\n\n来试试这款全新的自动节约小助手吧，为你攫取每一分属于你的利益\n\n（本广告五毛一条，记得删括号内的内容）"
+            instruction_text = "在T巢，大家都知道有更多的时间才能够挣到更多的时间\n榨取每一分利润、防止任何浪费是每一个资本家的拿手好戏\n来试试这款全新的自动节约小助手吧，为你攫取每一分属于你的利益\n（本广告五毛一条，记得删括号内的内容）"
         else:
-            instruction_text = "At T-Nest, everyone knows that more time is the only way to earn more time\n\nSqueezing every penny of profit and preventing any waste is the specialty of every capitalist\n\nTry this new automatic savings assistant to grab every penny of your own interests\n\n(This ad is five cents. Remember to delete the content in brackets)"
+            instruction_text = "At T-Nest, everyone knows that more time is the only way to earn more time\nSqueezing every penny of profit and preventing any waste is the specialty of every capitalist\nTry this new automatic savings assistant to grab every penny of your own interests\n(This ad is five cents. Remember to delete the content in brackets)"
 
-        self.instruction_label = QLabel(instruction_text)
+        self.instruction_label = BodyLabel(instruction_text)
         self.instruction_label.setWordWrap(True)
         layout.addWidget(self.instruction_label)
 
         # 添加状态显示标签
-        self.status_label = QLabel("状态：初始化中...")
+        self.status_label = StrongBodyLabel("状态：初始化中...")
         self._apply_theme_style()
         qconfig.themeChanged.connect(self._apply_theme_style)
         layout.addWidget(self.status_label)
 
         # 添加控制按钮
         button_layout = QVBoxLayout()
+        button_layout.setSpacing(Spacing.S)
 
         self.start_msg = self.tr("开始任务")
-        self.start_stop_button = QPushButton(self.start_msg)
+        self.start_stop_button = PrimaryPushButton(self.start_msg)
         self.start_stop_button.clicked.connect(self.toggle_production)
         self.box_msg = self.tr("等待期间关闭游戏")
         self.kill_game_box = CheckBox(self.box_msg)
         button_layout.addWidget(self.start_stop_button)
         button_layout.addWidget(self.kill_game_box)
 
-        button_layout.setAlignment(Qt.AlignCenter)
-
         layout.addLayout(button_layout)
 
         # 添加日志显示
-        self.log_text = QTextEdit()
-        self.log_text.setMaximumHeight(150)
+        self.log_text = TextEdit()
         self.log_text.setReadOnly(True)
         self.log_text.append("=== 自动工作日志 ===")
         layout.addWidget(self.log_text)
@@ -254,7 +249,6 @@ class ProductionModule(QWidget):
 
     def _apply_theme_style(self):
         apply_tool_window_theme(self, "ProductionModule")
-        self.status_label.setStyleSheet(get_status_label_style())
 
     def start_production(self):
         """启动生产工作线程"""

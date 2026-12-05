@@ -35,7 +35,7 @@ from app.base_combination import (
 from app.card.messagebox_custom import BaseInfoBar
 from app.language_manager import SUPPORTED_LANG_NAME, LanguageManager
 from app.theme_pack_setting_interface import ThemePackSettingDialog
-from app.widget.setting_nav import SettingNav
+from app.widget.setting_nav import SECTION_TOP_MARGIN, SettingNav
 from module.config import cfg, theme_list
 from module.update.check_update import check_update
 from utils.adb_endpoint import normalize_adb_host
@@ -73,6 +73,7 @@ class SettingInterface(QWidget):
 
         # left navigation frame
         self.setting_nav = SettingNav(self)
+        self._scrolling_from_nav = False
 
         # right scroll area with existing content
         self.content_scroll = ScrollArea(self)
@@ -600,14 +601,17 @@ class SettingInterface(QWidget):
     def __on_nav_clicked(self, key: str, widget):
         """导航栏点击，滚动到指定内容"""
         target_y = widget.mapTo(self.scroll_widget, QPoint(0, 0)).y()
-        bar = self.content_scroll.verticalScrollBar()
-        # Offset to prevent the card from sticking exactly to the top edge
-        SCROLL_OFFSET_PX = 8
-        bar.setValue(max(0, target_y - SCROLL_OFFSET_PX))
+        # 滚到底也到不了最后几组时，按滚动位置算出来的会是前面的组，所以点击引起的滚动不反过来改高亮
+        self._scrolling_from_nav = True
+        try:
+            self.content_scroll.verticalScrollBar().setValue(max(0, target_y - SECTION_TOP_MARGIN))
+        finally:
+            self._scrolling_from_nav = False
 
-    def __on_content_scrolled(self, value: int):
+    def __on_content_scrolled(self, _value: int):
         """内容区域滚动，同步高亮导航栏"""
-        self.setting_nav.process_content_scrolled(value, self.scroll_widget)
+        if not self._scrolling_from_nav:
+            self.setting_nav.process_content_scrolled(self.content_scroll.verticalScrollBar(), self.scroll_widget)
 
     def __connect_signal(self):
         """连接设置页卡片与处理函数之间的信号。"""
