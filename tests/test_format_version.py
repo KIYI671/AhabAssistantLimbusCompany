@@ -26,7 +26,7 @@ def _dump(path: Path, data: dict) -> Path:
     return path
 
 
-NEWER_WEIGHTS = {"format_version": 2, "theme_pack_weights": {1001: 7}}
+NEWER_WEIGHTS = {"format_version": 3, "theme_pack_weights": {1001: 7}}
 
 
 def test_exported_team_file_is_versioned_and_imports_back(tmp_path: Path, start_theme_list, team_config) -> None:
@@ -39,33 +39,34 @@ def test_exported_team_file_is_versioned_and_imports_back(tmp_path: Path, start_
     data = _load(exported)
     team_setting, weights, errors = import_team_settings(str(exported), 2)
 
-    assert data["format_version"] == 1
-    assert data["custom_theme_pack_weight"]["format_version"] == 1
+    assert data["format_version"] == 2
+    assert data["custom_theme_pack_weight"]["format_version"] == 2
     assert errors == []
     assert (team_setting.team_system, team_setting.remark_name) == ("poise", "呼吸队")
     assert weights["theme_pack_weights"][1001] == theme_list.config["theme_pack_weights"][1001]
 
 
-def test_unversioned_team_export_applies_with_its_legacy_weights(tmp_path: Path, start_theme_list, team_config) -> None:
+@pytest.mark.parametrize("version", [{}, {"format_version": 1}], ids=["no version", "version 1"])
+def test_old_team_export_applies_with_its_legacy_weights(
+    tmp_path: Path, start_theme_list, team_config, version: dict
+) -> None:
     theme_list = start_theme_list()
-    exported = _dump(
-        tmp_path / "old.yaml",
-        {"team_system": 4, "custom_theme_pack_weight": {"theme_pack_list_cn": {"遗忘": 7}}},
-    )
+    weights_data = {**version, "theme_pack_list_cn": {"遗忘": 7}}
+    exported = _dump(tmp_path / "old.yaml", {**version, "team_system": 4, "custom_theme_pack_weight": weights_data})
 
     team_setting, weights, _ = import_team_settings(str(exported), 1)
     apply_team_settings(1, team_setting, weights)
 
     saved = _load(theme_list.build_team_weight_path(1))
     assert team_config.config.teams["1"].team_system == "poise"
-    assert (saved["format_version"], saved["theme_pack_weights"][1001]) == (1, 7)
+    assert (saved["format_version"], saved["theme_pack_weights"][1001]) == (2, 7)
 
 
 @pytest.mark.parametrize(
     "content",
     [
-        {"format_version": 2, "team_system": "poise"},
-        {"format_version": 1, "team_system": "poise", "custom_theme_pack_weight": NEWER_WEIGHTS},
+        {"format_version": 3, "team_system": "poise"},
+        {"format_version": 2, "team_system": "poise", "custom_theme_pack_weight": NEWER_WEIGHTS},
     ],
     ids=["team file", "embedded weights"],
 )
@@ -99,11 +100,11 @@ def test_exported_theme_pack_weight_is_versioned(tmp_path: Path, start_theme_lis
     exported = tmp_path / "weights.yaml"
 
     assert export_theme_pack_weight(1, str(exported))
-    assert _load(exported)["format_version"] == 1
+    assert _load(exported)["format_version"] == 2
 
 
 def test_versioned_weights_are_not_read_as_legacy(tmp_path: Path, start_theme_list) -> None:
-    _dump(tmp_path / "theme_pack_list.yaml", {"format_version": 1, "theme_pack_list_cn": {"遗忘": 7}})
+    _dump(tmp_path / "theme_pack_list.yaml", {"format_version": 2, "theme_pack_list_cn": {"遗忘": 7}})
 
     theme_list = start_theme_list()
 
