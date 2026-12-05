@@ -36,6 +36,13 @@ except (AttributeError, OSError):
 from module.logger import log
 from module.logger.my_log import Logger
 
+# 桌面分身参数必须在 config 导入前解析并剥离：分身实例要强制前台输入，
+# 且不能把 --desktop-twin-session 转发给同会话的其它 AALC。
+import utils.desktop_twin_env  # noqa: F401
+
+# 桌面分身参数必须在 config 导入前解析：分身实例要强制前台输入。
+from utils.desktop_twin_env import FORWARDED_ARGS
+
 Logger()
 
 # 获取管理员权限
@@ -80,6 +87,7 @@ if __name__ == "__main__":
     ipc_address, ipc_family = get_instance_ipc_config(resolve_install_dir(main_file=__file__))
 
     # 1. 尝试将参数转发给同一安装目录下的已运行实例
+    # desktop_twin_env 在 import 时已剥离分身参数，这里拿到的 sys.argv[1:] 是干净的
     if send_args_to_existing_instance(ipc_address, sys.argv[1:], family=ipc_family):
         sys.exit(0)
 

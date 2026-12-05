@@ -1116,6 +1116,21 @@ Right-click to save this setting as the default.</translation>
         <source>运行中</source>
         <translation>Running</translation>
     </message>
+    <message>
+        <location filename="../app/tools_interface.py" line="74"/>
+        <source>桌面分身</source>
+        <translation>Desktop Twin</translation>
+    </message>
+    <message>
+        <location filename="../app/tools_interface.py" line="71"/>
+        <source>打开</source>
+        <translation>Open</translation>
+    </message>
+    <message>
+        <location filename="../app/tools_interface.py" line="76"/>
+        <source>在独立的 Windows 桌面中运行 AALC 和游戏，任务期间不占用你的鼠标键盘（实验性）</source>
+        <translation>Run AALC and the game in a separate Windows desktop without taking over your mouse and keyboard (experimental)</translation>
+    </message>
 </context>
 <context>
     <name>BaseSettingCardGroup</name>
@@ -3584,6 +3599,244 @@ Theme Pack Selection +1
 Starting E.G.O Gift Choice +1
 Upon entry, choose \yellow{3} Tier 3 E.G.O Gifts for the selected Keyword (if no remaining Gifts meet the conditions, a lower-tier gift will appear instead)
 Upon entry, gain 1 Dark Vestige, \yellow{1 Faint Vestige}, and \yellow{1 Twinkling Vestige}</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopTwin</name>
+    <message>
+        <source>桌面分身</source>
+        <translation>Desktop Twin</translation>
+    </message>
+    <message>
+        <source>桌面分身（实验性）</source>
+        <translation>Desktop Twin (Experimental)</translation>
+    </message>
+    <message>
+        <source>桌面分身依赖 Windows 的本地子会话功能。开启后这项系统设置会一直保留，关闭分身也不会自动还原。
+是否开启？</source>
+        <translation>Desktop Twin relies on Windows local child sessions. This system setting persists after closing the twin. Enable it?</translation>
+    </message>
+    <message>
+        <source>桌面分身会在本机用你的 Windows 账户再登录一个独立桌面，游戏和 AALC 在里面运行，
+</source>
+        <translation>Desktop Twin signs in to a separate desktop on this PC with your Windows account. The game and AALC run inside it,
+</translation>
+    </message>
+    <message>
+        <source>在独立的 Windows 桌面中运行 AALC 和游戏，任务期间不占用你的鼠标和键盘。</source>
+        <translation>Run AALC and the game in a separate Windows desktop, without occupying your mouse or keyboard.</translation>
+    </message>
+    <message>
+        <source>尚未启动分身</source>
+        <translation>Twin not started</translation>
+    </message>
+    <message>
+        <source>正在连接分身，首次登录可能需要几分钟……</source>
+        <translation>Connecting to twin. First login may take a few minutes...</translation>
+    </message>
+    <message>
+        <source>分身已连接，窗口可最小化，任务会继续运行</source>
+        <translation>Twin connected. You can minimize the window; tasks keep running.</translation>
+    </message>
+    <message>
+        <source>分身连接已断开，可重新连接或注销</source>
+        <translation>Twin disconnected. Reconnect or log off.</translation>
+    </message>
+    <message>
+        <source>启动分身</source>
+        <translation>Start Twin</translation>
+    </message>
+    <message>
+        <source>取消连接</source>
+        <translation>Cancel Connection</translation>
+    </message>
+    <message>
+        <source>连接分身</source>
+        <translation>Connect to Twin</translation>
+    </message>
+    <message>
+        <source>重新连接</source>
+        <translation>Reconnect</translation>
+    </message>
+    <message>
+        <source>打开 AALC</source>
+        <translation>Open AALC</translation>
+    </message>
+    <message>
+        <source>注销分身</source>
+        <translation>Log Off Twin</translation>
+    </message>
+    <message>
+        <source>自动登录</source>
+        <translation>Auto Login</translation>
+    </message>
+    <message>
+        <source>请以管理员身份运行 AALC</source>
+        <translation>Run AALC as administrator</translation>
+    </message>
+    <message>
+        <source>会话身份已变化，请在 Windows 中检查分身</source>
+        <translation>Session identity changed. Check the twin in Windows.</translation>
+    </message>
+    <message>
+        <source>分身连接失败（RDP {code}）</source>
+        <translation>Twin connection failed (RDP {code})</translation>
+    </message>
+    <message>
+        <source>连接分身超时</source>
+        <translation>Twin connection timed out</translation>
+    </message>
+    <message>
+        <source>等待分身中的 AALC 启动超时，请点“打开 AALC”重试</source>
+        <translation>Timed out waiting for AALC in the twin. Click "Open AALC" to retry.</translation>
+    </message>
+    <message>
+        <source>等待分身注销超时</source>
+        <translation>Timed out waiting for twin logoff</translation>
+    </message>
+    <message>
+        <source>开启本地子会话</source>
+        <translation>Enable Local Child Session</translation>
+    </message>
+    <message>
+        <source>Windows 账户</source>
+        <translation>Windows Account</translation>
+    </message>
+    <message>
+        <source>MicrosoftAccount\邮箱 或 计算机名\用户名</source>
+        <translation>MicrosoftAccount\email or COMPUTER\username</translation>
+    </message>
+    <message>
+        <source>账户密码</source>
+        <translation>Account Password</translation>
+    </message>
+    <message>
+        <source>保存密码</source>
+        <translation>Save Password</translation>
+    </message>
+    <message>
+        <source>删除密码</source>
+        <translation>Delete Password</translation>
+    </message>
+    <message>
+        <source>已保存分身密码</source>
+        <translation>Twin password saved</translation>
+    </message>
+    <message>
+        <source>若保存的密码有误，启动分身时仍会要求输入</source>
+        <translation>If the saved password is wrong, you will still be prompted when starting the twin.</translation>
+    </message>
+    <message>
+        <source>分身密码仅用于本机连接</source>
+        <translation>Twin password is only used for local connections</translation>
+    </message>
+    <message>
+        <source>请填写有效的 Windows 账户名。</source>
+        <translation>Enter a valid Windows account name.</translation>
+    </message>
+    <message>
+        <source>请输入 Windows 账户密码</source>
+        <translation>Enter the Windows account password</translation>
+    </message>
+    <message>
+        <source>无法保存分身密码，请检查账户名和 Windows 凭据服务。</source>
+        <translation>Could not save twin password. Check the account name and Windows Credential Manager.</translation>
+    </message>
+    <message>
+        <source>无法删除已保存的分身密码，请检查 Windows 凭据服务。</source>
+        <translation>Could not delete saved twin password. Check Windows Credential Manager.</translation>
+    </message>
+    <message>
+        <source>无法读取分身密码，请检查 Windows 凭据服务。</source>
+        <translation>Could not read twin password. Check Windows Credential Manager.</translation>
+    </message>
+    <message>
+        <source>已保存的凭据格式有误。请在「自动登录」中删除密码后重新保存。</source>
+        <translation>Saved credential is invalid. Delete the password in Auto Login and save it again.</translation>
+    </message>
+    <message>
+        <source>无法向本机分身提供已保存的凭据</source>
+        <translation>Could not provide saved credentials to the local twin</translation>
+    </message>
+    <message>
+        <source>暂时无法更改分身密码，请稍后重试。</source>
+        <translation>Cannot change twin password right now. Try again later.</translation>
+    </message>
+    <message>
+        <source>分身凭据已在其他位置更改，请核对后再操作。</source>
+        <translation>Twin credential was changed elsewhere. Verify and retry.</translation>
+    </message>
+    <message>
+        <source>恢复记录有误，请在 Windows 安全策略中检查账户验证设置。</source>
+        <translation>Restore record is invalid. Check account validation settings in Windows Security Policy.</translation>
+    </message>
+    <message>
+        <source>账户验证设置已在其他位置更改，请在 Windows 安全策略中核对。</source>
+        <translation>Account validation settings were changed elsewhere. Check Windows Security Policy.</translation>
+    </message>
+    <message>
+        <source>账户验证设置正在其他窗口中调整，请稍后重试。</source>
+        <translation>Account validation settings are being changed in another window. Try again later.</translation>
+    </message>
+    <message>
+        <source>账户验证设置未生效，可能受组织策略管理，请联系管理员。</source>
+        <translation>Account validation setting did not apply. It may be managed by your organization; contact an administrator.</translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopTwin</name>
+    <message>
+        <source>声音关闭</source>
+        <translation>Sound Off</translation>
+    </message>
+    <message>
+        <source>声音开启</source>
+        <translation>Sound On</translation>
+    </message>
+    <message>
+        <source>取消静音</source>
+        <translation>Unmute</translation>
+    </message>
+    <message>
+        <source>静音</source>
+        <translation>Mute</translation>
+    </message>
+    <message>
+        <source>隐藏</source>
+        <translation>Hide</translation>
+    </message>
+    <message>
+        <source>隐藏此窗口并静音分身，分身继续在后台运行。可从工具箱重新打开</source>
+        <translation>Hides this window and mutes the twin; the twin keeps running in the background. Reopen it from the toolbox.</translation>
+    </message>
+    <message>
+        <source>注销桌面分身？</source>
+        <translation>Log off desktop twin?</translation>
+    </message>
+    <message>
+        <source>分身中的 AALC 和游戏会立即关闭，其中未保存的内容将丢失。
+只是不想看到这个窗口的话，选择“隐藏”，分身会在后台继续运行。</source>
+        <translation>AALC and the game in the twin will close immediately; unsaved content will be lost.
+If you just want to hide this window, choose "Hide" and the twin keeps running in the background.</translation>
+    </message>
+    <message>
+        <source>桌面分身：无法切换分身声音（{error}）</source>
+        <translation>Desktop Twin: could not toggle twin audio ({error})</translation>
+    </message>
+</context>
+<context>
+    <name>DesktopTwin</name>
+    <message>
+        <source>分身桌面分辨率，下次启动分身生效</source>
+        <translation>Twin desktop resolution, applies on next start</translation>
+    </message>
+    <message>
+        <source>分辨率已设为 {value}，下次启动分身生效</source>
+        <translation>Resolution set to {value}, applies on next start</translation>
     </message>
 </context>
 </TS>
