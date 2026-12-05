@@ -147,9 +147,9 @@ class CheckBoxWithComboBox(QFrame):
         self.hBoxLayout = QHBoxLayout(self)
         self.box_text = check_box_title
         self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self, center=False, tips=tips)
-        self.box.setFixedWidth(150)
+        self.box.setFixedWidth(150)  # ui-size: 各行勾选框同宽，下拉框左边对齐
         self.combo_box = BaseComboBox(combo_box_name, combo_box_width)
-        self.combo_box.setFixedWidth(300)
+        self.combo_box.setFixedWidth(300)  # ui-size: 各行下拉框同宽
         self.hBoxLayout.addWidget(self.box, Qt.AlignLeft)
         self.hBoxLayout.addWidget(self.combo_box)
         self.hBoxLayout.setAlignment(Qt.AlignCenter)
@@ -300,7 +300,7 @@ class MirrorTeamCombination(QFrame):
         self.order.setReadOnly(True)
         self.order.setFocusPolicy(Qt.NoFocus)
         self.order.setPlaceholderText("-")
-        self.order.setFixedWidth(48)
+        self.order.setFixedWidth(48)  # ui-size: 只显示出战序号
         self.order.setToolTip(self.tr("出战顺序"))
         self.order.installEventFilter(ToolTipFilter(self.order, showDelay=300, position=ToolTipPosition.TOP))
 
@@ -532,8 +532,8 @@ class SinnerSelect(QFrame):
         )
 
         # sinner card size in game: 537 x 827
-        self.setFixedHeight(239)
-        self.setFixedWidth(155)
+        self.setFixedHeight(239)  # ui-size: 罪人卡图片尺寸
+        self.setFixedWidth(155)  # ui-size: 罪人卡图片尺寸
 
         # 遮罩层
         self.mask_widget = QFrame(self)
@@ -1327,7 +1327,7 @@ class KeyEditButton(PushButton):
 
         self.hBoxLayout.addWidget(self.editIcon)
 
-        self.setFixedHeight(50)
+        self.setFixedHeight(50)  # ui-size: 内部按键块没有高度提示，去掉会被压扁
         self.setMinimumWidth(self.calculate_minimum_width())
 
         self.clicked.connect(self.__on_clicked)
@@ -1398,7 +1398,7 @@ class HotkeyEditCard(MessageBox):
 
         for key in hotkeys:
             item = KeyItem(hotkeys[key], key, self)
-            item.setFixedWidth(420)
+            item.setFixedWidth(420)  # ui-size: 决定弹窗内容宽度
             self.textLayout.addWidget(item)
 
 
@@ -1440,7 +1440,7 @@ class HotketInputCard(MessageBox):
         self.contentLabel.setText(self.tr("按下键盘以设置快捷键, 部分特殊按键可能无法使用"))
 
         self.key_widget = QWidget()
-        self.key_widget.setFixedSize(400, 96)
+        self.key_widget.setFixedSize(400, 96)  # ui-size: 按键预览区固定大小
         self.key_layout = QHBoxLayout(self.key_widget)
         self.key_layout.setAlignment(Qt.AlignCenter)
 
@@ -1633,15 +1633,15 @@ class ObserveGiftSelectionRow(SimpleCardWidget):
         self.row_group = QWidget(self)
         self.col_group = QWidget(self)
 
-        self.system_label.setFixedWidth(34)
-        self.level_label.setFixedWidth(34)
-        self.row_label.setFixedWidth(54)
-        self.col_label.setFixedWidth(54)
+        self.system_label.setFixedWidth(34)  # ui-size: 多行之间列对齐
+        self.level_label.setFixedWidth(34)  # ui-size: 多行之间列对齐
+        self.row_label.setFixedWidth(54)  # ui-size: 多行之间列对齐
+        self.col_label.setFixedWidth(54)  # ui-size: 多行之间列对齐
 
-        self.system_combo.setMinimumWidth(120)
-        self.level_combo.setFixedWidth(80)
-        self.row_combo.setFixedWidth(90)
-        self.col_combo.setFixedWidth(90)
+        self.system_combo.setMinimumWidth(120)  # ui-size: 多行之间列对齐
+        self.level_combo.setFixedWidth(80)  # ui-size: 多行之间列对齐
+        self.row_combo.setFixedWidth(90)  # ui-size: 多行之间列对齐
+        self.col_combo.setFixedWidth(90)  # ui-size: 多行之间列对齐
         self.remove_button.setToolTip(self.tr("移除或清空当前控件组"))
 
         self._init_group_layout(self.system_group, self.system_label, self.system_combo)

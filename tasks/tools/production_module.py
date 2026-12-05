@@ -202,7 +202,7 @@ class ProductionModule(QWidget):
     def setup_ui(self):
         """配置窗口的基本属性和界面元素。"""
         self.setWindowTitle("自动换饼")
-        self.setGeometry(100, 100, 600, 400)
+        self.setGeometry(100, 100, 600, 400)  # ui-size: 工具窗口默认位置和大小
         self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
 
         # 创建布局

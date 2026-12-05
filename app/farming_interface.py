@@ -217,7 +217,7 @@ class AfterCompletionSelector(SimpleCardWidget):
         self.summary = BodyLabel("", self)
         self.summary.setWordWrap(True)
         self.edit_button = PushButton(self._edit_button_text, self)
-        self.edit_button.setMinimumWidth(72)
+        self.edit_button.setMinimumWidth(72)  # ui-size: 两个字的按钮自然宽度太窄
 
         self.hbox.addWidget(self.summary, stretch=1)
         self.hbox.addWidget(self.edit_button)
@@ -296,7 +296,7 @@ class AfterCompletionSelector(SimpleCardWidget):
             dialog,
         )
         dialog_layout.addWidget(editor)
-        dialog.resize(360, 280)
+        dialog.resize(360, 280)  # ui-size: 弹窗默认大小
         dialog.finished.connect(lambda _: setattr(self, "_editor_dialog", None))
         self._editor_dialog = dialog
         dialog.show()
@@ -546,10 +546,10 @@ class FarmingInterfaceLeft(QWidget):
         self.after_completion_selector = AfterCompletionSelector(self)
         self.link_start_button = NormalTextButton("Link Start!", "link_start", 0)
         self.link_start_button.clicked.connect(self.start_and_stop_tasks)
-        self.link_start_button.button.setMinimumSize(130, 70)
+        self.link_start_button.button.setMinimumSize(130, 70)  # ui-size: 主操作按钮要比普通按钮大
         self.pause_resume_button = NormalTextButton(QT_TRANSLATE_NOOP("NormalTextButton", "暂停"), "pause_resume", 0)
         self.pause_resume_button.clicked.connect(self.pause_or_resume_tasks)
-        self.pause_resume_button.button.setMinimumSize(90, 70)
+        self.pause_resume_button.button.setMinimumSize(90, 70)  # ui-size: 与开始按钮同高
         self.pause_resume_button.setVisible(False)
         scale_factor = QApplication.primaryScreen().logicalDotsPerInch() / 96  # Windows 标准 DPI 是 96
         font_size = min(14, int(14 / scale_factor))
@@ -570,7 +570,7 @@ class FarmingInterfaceLeft(QWidget):
         self.window_setting_icon.setFixedSize(indicator.size())
         row.addSpacing(indicator.left())
         row.addWidget(self.window_setting_icon)
-        row.addSpacing(text.left() - indicator.right() - 1)
+        row.addSpacing(text.left() - indicator.right() - 1)  # ui-size: 按当前样式算出勾选框与文字的间距
         row.addWidget(self.window_setting_label, 1)
         row.addWidget(self.window_setting_button)
         # 两条分割线外的窗口设置和亚哈共鸣每次运行都生效，不算任务、不参与排序，也不归全选/清空管

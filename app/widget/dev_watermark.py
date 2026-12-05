@@ -12,7 +12,7 @@ class DevWatermark(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(200, 200)
+        self.setFixedSize(200, 200)  # ui-size: 水印绘制区域
         self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
         self.setAttribute(Qt.WA_TranslucentBackground)
 

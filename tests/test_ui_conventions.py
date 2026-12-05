@@ -62,6 +62,32 @@ LEGACY_UI_CONFIG_STYLE_CONSTS = frozenset(
 )
 
 
+UI_SIZE_METHODS = frozenset(
+    f"set{limit}{dimension}" for limit in ("Fixed", "Minimum", "Maximum") for dimension in ("Size", "Width", "Height")
+) | {"resize", "setGeometry", "setIconSize", "addStrut"}
+
+UI_SPACING_METHODS = frozenset(
+    {
+        "setContentsMargins",
+        "setViewportMargins",
+        "setSpacing",
+        "setHorizontalSpacing",
+        "setVerticalSpacing",
+        "addSpacing",
+        "insertSpacing",
+    }
+)
+
+UI_SIZE_OVERRIDE_RE = re.compile(r"#\s*ui-size:\s*\S")
+
+# 每个历史文件里尚未清理的手写尺寸/间距调用数，只减不增。
+LEGACY_UI_SIZE_COUNTS = {
+    "app/starlight_bonus.py": 3,
+    "app/team_setting_card.py": 28,
+    "app/theme_pack_setting_interface.py": 14,
+}
+
+
 @lru_cache(maxsize=1)
 def _parsed_sources() -> tuple[tuple[str, ast.Module], ...]:
     paths = sorted(p for base in ("app", "tasks", "module") for p in (ROOT / base).rglob("*.py"))
@@ -171,6 +197,52 @@ def _imports_prefix(tree: ast.Module, prefixes: tuple[str, ...]) -> list[str]:
             if any(node.module == p or node.module.startswith(f"{p}.") for p in prefixes):
                 hits.append(node.module)
     return hits
+
+
+def _has_handwritten_size(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+        return False
+    method = node.func.attr
+    if method not in UI_SIZE_METHODS and method not in UI_SPACING_METHODS:
+        return False
+    # cv2.resize 和 PIL 的 Image.resize((w, h)) 处理的是图片像素，不是界面尺寸
+    if isinstance(node.func.value, ast.Name) and node.func.value.id == "cv2":
+        return False
+    if method == "resize" and node.args and isinstance(node.args[0], ast.Tuple):
+        return False
+    values = node.args[1:] if method == "insertSpacing" else node.args
+    return any(
+        isinstance(part, ast.Constant) and type(part.value) in (int, float) and part.value != 0
+        for value in values
+        for part in ast.walk(value)
+    )
+
+
+def _unexplained_size_lines(source: str, tree: ast.Module) -> list[int]:
+    lines = source.splitlines()
+    return sorted(
+        node.lineno
+        for node in ast.walk(tree)
+        if _has_handwritten_size(node)
+        and not any(UI_SIZE_OVERRIDE_RE.search(line) for line in lines[node.lineno - 1 : node.end_lineno])
+    )
+
+
+def test_no_unexplained_handwritten_sizes() -> None:
+    found = {
+        rel: numbers
+        for rel, tree in _parsed_sources()
+        if (numbers := _unexplained_size_lines((ROOT / rel).read_text(encoding="utf-8"), tree))
+    }
+    errors = [
+        f"{rel}: 应为 {LEGACY_UI_SIZE_COUNTS.get(rel, 0)} 处，实际 {len(found.get(rel, []))} 处，行号 {found.get(rel, [])}"
+        for rel in sorted(found.keys() | LEGACY_UI_SIZE_COUNTS.keys())
+        if len(found.get(rel, [])) != LEGACY_UI_SIZE_COUNTS.get(rel, 0)
+    ]
+    assert not errors, (
+        "手写尺寸/间距请删掉、改用 Spacing 等常量，或在同一调用上写 `# ui-size: <理由>`；"
+        "历史计数减少后请同步调小 LEGACY_UI_SIZE_COUNTS:\n" + "\n".join(errors)
+    )
 
 
 def test_no_new_hardcoded_colors_in_app() -> None:

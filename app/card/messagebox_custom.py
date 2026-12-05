@@ -46,7 +46,7 @@ class MessageBoxHtml(MessageBox):
         self.scrollArea.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)  # 隐藏水平滚动条
         self.scrollArea.setWidget(self.contentLabel)  # 将内容标签放入滚动区域
         # 设置 ScrollArea 的最小高度
-        self.scrollArea.setMinimumHeight(300)
+        self.scrollArea.setMinimumHeight(300)  # ui-size: 正文滚动区的最小可读高度
 
         # 添加新的跳转按钮
 
@@ -62,7 +62,7 @@ class MessageBoxHtml(MessageBox):
         # 调整按钮组的大小策略（关键！）
         button_policy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.buttonGroup.setSizePolicy(button_policy)
-        self.buttonGroup.setMinimumWidth(750)  # 保留最小宽度，但移除固定高度
+        self.buttonGroup.setMinimumWidth(750)  # 保留最小宽度，但移除固定高度  # ui-size: 决定弹窗最小宽度
         # self.buttonGroup.setMinimumHeight(500)  # 移除这行！避免固定高度挤压上方空间
 
         # 重新添加控件到布局（调整顺序和拉伸因子）
@@ -140,7 +140,7 @@ class MessageBoxEdit(MessageBox):
 
         self.textLayout.addWidget(self.lineEdit, 0, Qt.AlignTop)
 
-        self.buttonGroup.setMinimumWidth(400)
+        self.buttonGroup.setMinimumWidth(400)  # ui-size: 决定弹窗最小宽度
 
         self.lineEdit.setFocus()
 
@@ -158,7 +158,7 @@ class MessageBoxWarning(MessageBox):
 
         self.yesButton.setText(self.tr("我已了解以上信息"))
         if cfg.language_in_program == "en":
-            self.buttonGroup.setMinimumWidth(350)
+            self.buttonGroup.setMinimumWidth(350)  # ui-size: 决定弹窗最小宽度
         self.cancelButton.setHidden(True)
 
 
@@ -340,7 +340,7 @@ class MessageBoxDate(MessageBox):
         pickers.addWidget(self.timePicker)
         self.textLayout.addLayout(pickers)
 
-        self.buttonGroup.setMinimumWidth(480)
+        self.buttonGroup.setMinimumWidth(480)  # ui-size: 决定弹窗最小宽度
 
     def getDateTime(self):
         picked = datetime.datetime.combine(self.datePicker.getDate().toPython(), self.timePicker.getTime().toPython())
@@ -369,7 +369,7 @@ class MessageBoxSpinbox(MessageBox):
 
         self.textLayout.addWidget(self.box, 0, Qt.AlignTop)
 
-        self.buttonGroup.setMinimumWidth(250)
+        self.buttonGroup.setMinimumWidth(250)  # ui-size: 决定弹窗最小宽度
 
     def getValue(self):
         return self.box.value()

@@ -828,7 +828,7 @@ class SchemacraftTool(QWidget):
         layout.setSpacing(Spacing.L)
         layout.addWidget(self.status)
         layout.addWidget(self.button)
-        self.resize(380, 160)
+        self.resize(380, 160)  # ui-size: 工具窗口默认大小
         self._apply_theme_style()
         qconfig.themeChanged.connect(self._apply_theme_style)
 
