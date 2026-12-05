@@ -39,7 +39,7 @@ from app.base_combination import (
     TextProgressBar,
 )
 from app.base_tools import BaseCheckBox, BaseComboBox
-from app.common.theme import FLAT_TEXT_BROWSER_QSS, FontSize, render_qss_pair
+from app.common.theme import FLAT_TEXT_BROWSER_QSS, FontSize, Spacing, render_qss_pair
 from app.language_manager import LanguageManager
 from module.config import TeamSetting, cfg, theme_list
 from module.config.team_import_export import apply_team_settings, import_team_settings
@@ -556,7 +556,7 @@ class PageMirror(PageCard):
         bar.setFixedHeight(bar_height)
         bar.setFixedWidth(bar_width)
         self.bar_layout.setAlignment(Qt.AlignRight)
-        self.bar_layout.setContentsMargins(0, 0, 32, 0)
+        self.bar_layout.setContentsMargins(0, 0, Spacing.XXL, 0)
         self.card_layout.insertLayout(1, self.bar_layout)
 
         QT_TRANSLATE_NOOP("PageCard", "镜 牢 进 度 ")

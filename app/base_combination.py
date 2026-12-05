@@ -689,7 +689,7 @@ class ComboBoxSettingCard(SettingCard):
 
         self.comboBox = ComboBox(self)
         self.hBoxLayout.addWidget(self.comboBox, 0, Qt.AlignRight)
-        self.hBoxLayout.addSpacing(16)
+        self.hBoxLayout.addSpacing(Spacing.L)
 
         for key, value in texts.items():
             self.comboBox.addItem(key, userData=value)
@@ -796,7 +796,7 @@ class PushSettingCardMirrorchyan(SettingCard):
 
         self.button = PushButton(text, self)
         self.hBoxLayout.addWidget(self.button, 0, Qt.AlignRight)
-        self.hBoxLayout.addSpacing(16)
+        self.hBoxLayout.addSpacing(Spacing.L)
         self.button.clicked.connect(self.__onclicked)
 
     def __onclicked(self):
@@ -849,7 +849,7 @@ class SwitchSettingCard(SettingCard):
 
         # add switch button to layout
         self.hBoxLayout.addWidget(self.switchButton, 0, Qt.AlignRight)
-        self.hBoxLayout.addSpacing(16)
+        self.hBoxLayout.addSpacing(Spacing.L)
 
         self.switchButton.checkedChanged.connect(self.__onCheckedChanged)
 
@@ -1038,7 +1038,7 @@ class AutoDailyView(FlyoutViewBase):
         for cb in self.checkboxes:
             cb.check_box.clicked.connect(self.__on_checkbox_clicked)
 
-        self.vBoxLayout.setSpacing(12)
+        self.vBoxLayout.setSpacing(Spacing.M)
         self.vBoxLayout.setContentsMargins(20, 16, 20, 16)
         self.vBoxLayout.addWidget(self.label)
         self.vBoxLayout.addWidget(self.line_1_box)

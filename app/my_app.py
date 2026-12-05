@@ -70,7 +70,7 @@ class Language(Enum):
     AUTO = QLocale()
 
 
-from app.common.theme import render_qss, theme_palette
+from app.common.theme import TITLE_BAR_HEIGHT, render_qss, theme_palette
 from app.common.ui_config import apply_font_config
 from app.widget.dev_watermark import DevWatermark
 
@@ -97,7 +97,7 @@ class MainWindow(FramelessWindow):
         apply_font_config()
 
         self.setTitleBar(FluentTitleBar(self))
-        self.titleBar.setFixedHeight(32)
+        self.titleBar.setFixedHeight(TITLE_BAR_HEIGHT)
         self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
         self.setWindowTitle(f"Ahab Assistant Limbus Company - {cfg.version}")
         self.setObjectName("MainWindow")

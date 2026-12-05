@@ -5,8 +5,10 @@ from string import Template
 from PySide6.QtGui import QColor
 from qfluentwidgets import isDarkTheme, themeColor
 
-
 # 尺寸
+TITLE_BAR_HEIGHT = 32
+
+
 class Spacing(IntEnum):
     XS = 4
     S = 8
