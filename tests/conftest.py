@@ -1,13 +1,27 @@
 from __future__ import annotations
 
+import atexit
+import shutil
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from module.config import team_import_export, theme_pack_import_export
-from module.config.config import Config, Theme_pack_list
-from utils.singletonmeta import SingletonMeta
+import module
+
+# module.config 一被 import 就按这些路径读写并可能升级文件（cfg、theme_list 是模块级实例），
+# 所以要在任何 import module.config 之前换到临时目录
+_IMPORT_DIR = Path(tempfile.mkdtemp(prefix="aalc-tests-"))
+atexit.register(shutil.rmtree, _IMPORT_DIR, ignore_errors=True)
+module.CONFIG_PATH = str(_IMPORT_DIR / "config.yaml")
+module.THEME_PACK_LIST_PATH = str(_IMPORT_DIR / "theme_pack_list.yaml")
+module.THEME_PACK_WEIGHT_PATH = str(_IMPORT_DIR / "theme_pack_weight")
+module.BACKUP_PATH = str(_IMPORT_DIR / "config_backup")
+
+from module.config import team_import_export, theme_pack_import_export  # noqa: E402
+from module.config.config import Config, Theme_pack_list  # noqa: E402
+from utils.singletonmeta import SingletonMeta  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WEIGHTS_EXAMPLE = REPO_ROOT / "assets" / "config" / "theme_pack_list.example.yaml"
