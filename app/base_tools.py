@@ -26,7 +26,6 @@ from qfluentwidgets import (
     ToolButton,
     ToolTipFilter,
     ToolTipPosition,
-    isDarkTheme,
     qconfig,
 )
 from qfluentwidgets import FluentIcon as FIF
@@ -39,9 +38,17 @@ from app import (
     toggle_button_group,
 )
 from app.common.bindings import FieldObserver, show_spin_value
-from app.common.ui_config import get_setting_layout_style
+from app.common.theme import Spacing, render_qss
 from app.common.value_store import ValueStore
 from module.config import cfg
+
+_SETTING_LAYOUT_QSS = """
+    BaseSettingLayout {
+        border: 1px solid $border;
+        border-radius: $radius_control;
+        padding: $spacing_s;
+    }
+"""
 
 
 class BaseLayout(QFrame):
@@ -72,17 +79,7 @@ class BaseSettingLayout(QFrame):
         qconfig.themeChanged.connect(self._apply_theme_style)
 
     def _apply_theme_style(self):
-        style = get_setting_layout_style(isDarkTheme())
-        self.setStyleSheet(
-            f"""
-            BaseSettingLayout {{
-                border: {style["border"]}; /* 边框 */
-                border-radius: 5px; /* 圆角 */
-                padding: 10px;   /* 内边距 */
-                background-color: transparent; /* 背景透明 */
-            }}
-        """
-        )
+        self.setStyleSheet(render_qss(_SETTING_LAYOUT_QSS))
 
     def add(self, tool):
         if isinstance(tool, QWidget):
@@ -363,11 +360,8 @@ class BaseLabel(BaseLayout):
         if cfg.zoom_scale != 0:
             self.label.setStyleSheet("font-size: 16px;")
         self.hBoxLayout.addWidget(self.label, Qt.AlignLeft)
-        self.hBoxLayout.setContentsMargins(5, 0, 0, 0)
+        self.hBoxLayout.setContentsMargins(Spacing.XS, 0, 0, 0)
         self.setFixedHeight(25)
-
-        self.__on_theme_changed()
-        qconfig.themeChanged.connect(self.__on_theme_changed)
 
     def add_icon(self, icon):
         self.iconLabel = SettingIconWidget(icon, self)
@@ -381,16 +375,6 @@ class BaseLabel(BaseLayout):
     def setText(self, text):
         self.label.setText(text)
         self.label.repaint()
-
-    def __on_theme_changed(self, theme: str = "AUTO"):
-        # Preserve zoom-based font size when updating theme-dependent color
-        base_style = ""
-        if cfg.zoom_scale != 0:
-            base_style += "font-size: 16px; "
-        if isDarkTheme():
-            self.label.setStyleSheet(f"{base_style}color: white;")
-        else:
-            self.label.setStyleSheet(f"{base_style}color: black;")
 
 
 class RightClickComboBox(ComboBox):

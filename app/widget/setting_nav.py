@@ -1,5 +1,30 @@
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Signal
 from PySide6.QtWidgets import QFrame, QPushButton, QVBoxLayout, QWidget
+from qfluentwidgets import qconfig
+
+from app.common.theme import Spacing, render_qss
+
+_QSS = """
+    #navFrame {
+        border: 1px solid $border;
+        border-radius: $radius_overlay;
+    }
+    #navFrame QPushButton {
+        text-align: left;
+        padding: $spacing_s $spacing_m;
+        border-radius: $radius_control;
+        color: $text_secondary;
+    }
+    #navFrame QPushButton:hover {
+        background-color: $fill_hover;
+        color: $text_primary;
+    }
+    #navFrame QPushButton:checked {
+        background-color: $fill_selected;
+        color: $text_primary;
+        font-weight: bold;
+    }
+"""
 
 
 class SettingNav(QFrame):
@@ -12,10 +37,12 @@ class SettingNav(QFrame):
         super().__init__(parent=parent)
         self.setObjectName("navFrame")
         self.setFixedWidth(200)
+        self._apply_theme_style()
+        qconfig.themeChanged.connect(self._apply_theme_style)
 
         self.nav_layout = QVBoxLayout(self)
-        self.nav_layout.setContentsMargins(10, 10, 10, 10)
-        self.nav_layout.setSpacing(4)
+        self.nav_layout.setContentsMargins(Spacing.S, Spacing.S, Spacing.S, Spacing.S)
+        self.nav_layout.setSpacing(Spacing.XS)
 
         self.nav_items = []
         self.nav_buttons: dict[str, QPushButton] = {}
@@ -40,6 +67,9 @@ class SettingNav(QFrame):
         if self.nav_items:
             self.set_active_nav(self.nav_items[0][0], emit_signal=False)
         self.retranslateUi()
+
+    def _apply_theme_style(self):
+        self.setStyleSheet(render_qss(_QSS))
 
     def changeEvent(self, event):
         if event.type() == QEvent.Type.LanguageChange:
