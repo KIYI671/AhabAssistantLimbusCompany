@@ -21,6 +21,9 @@ from utils.singletonmeta import SingletonMeta
 
 from .config_typing import ConfigModel
 from .format_version import FORMAT_VERSION_KEY, UnsupportedFormatError, check_format_version
+from .legacy.migration_record import record_migration
+from .legacy.team_setting import legacy_team_setting_parts
+from .legacy.theme_pack_weights import has_legacy_sections, unmapped_keywords
 from .theme_pack_weights import (
     SCALAR_KEYS,
     WEIGHTS_FORMAT_VERSION,
@@ -219,6 +222,7 @@ class Config(metaclass=SingletonMeta):
                         return
                 self._save_config()
                 return
+            source = path  # loaded_config 实际读自哪个文件
             with open(path, "r", encoding="utf-8") as file:
                 loaded_config: dict = self.yaml.load(file)
                 if loaded_config is None:
@@ -229,6 +233,7 @@ class Config(metaclass=SingletonMeta):
                         backup_files = []
                     if backup_files:
                         backup_files.sort(key=lambda f: f.stat().st_birthtime, reverse=True)
+                        source = backup_files[0]
                         with open(backup_files[0], "r", encoding="utf-8") as backup_file:
                             loaded_config = self.yaml.load(backup_file) or {}
                         if loaded_config:
@@ -254,6 +259,8 @@ class Config(metaclass=SingletonMeta):
                 else:
                     normalized_queue = self._normalize_team_queue(queue_in_loaded_config)
                 self._sync_legacy_team_state(normalized_queue)
+                # 必须在下面写盘之前
+                self._back_up_before_team_migration(source, loaded_config)
                 # 成功加载后保存当前文件为备份
                 self.backup_config()
                 self._save_config()
@@ -323,6 +330,13 @@ class Config(metaclass=SingletonMeta):
         except Exception as e:
             log.error(f"配置文件{path}加载错误: {e}", exc_info=True)
             raise
+
+    def _back_up_before_team_migration(self, source: Path, loaded_config: dict) -> None:
+        """队伍设置是旧格式时，先把原文件备份下来"""
+        teams = (loaded_config.get("teams") or {}).values()
+        parts = {part for team in teams if isinstance(team, dict) for part in legacy_team_setting_parts(team)}
+        if parts:
+            record_migration(self.backup_path, source, self.config_path.name, parts)
 
     def _save_config(self) -> None:
         """保存到配置文件（立即写盘）"""
@@ -651,8 +665,9 @@ class Config(metaclass=SingletonMeta):
 
 
 class Theme_pack_list(metaclass=SingletonMeta):
-    def __init__(self, example_path, theme_pack_list_path, theme_pack_weight_path):
+    def __init__(self, example_path, theme_pack_list_path, theme_pack_weight_path, backup_path: str = "config_backup"):
         self.yaml = YAML()
+        self.backup_path = Path(backup_path)
         self.default_config = load_default_weights(example_path)
         # 保存时以示例文件为模板，让用户文件也带上主题包名和打法提示注释
         self._document_template = self._load_document_template(example_path)
@@ -723,8 +738,19 @@ class Theme_pack_list(metaclass=SingletonMeta):
                 log.error(f"{path}: {e}")
                 self.unsupported_files.append(str(path))
                 continue
+            if loaded_config is not None:
+                self._back_up_before_weight_migration(path, loaded_config)
             if loaded_config != {FORMAT_VERSION_KEY: WEIGHTS_FORMAT_VERSION, **normalized}:
                 self.save_config(path=str(path), config_data=normalized)
+
+    def _back_up_before_weight_migration(self, path: Path, loaded_config: dict) -> None:
+        """权重文件是旧的按关键词分段格式时，先把原文件备份下来"""
+        if FORMAT_VERSION_KEY in loaded_config or not has_legacy_sections(loaded_config):
+            return
+        restore_as = path.name
+        if path != Path(self.theme_pack_list_path):
+            restore_as = f"{self.theme_pack_weight_path.name}/{path.name}"
+        record_migration(self.backup_path, path, restore_as, {"theme_pack_weights"}, unmapped_keywords(loaded_config))
 
     def get_effective_weights(self, team_num: int, use_custom_theme_pack_weight: bool) -> dict:
         """获取当前生效的权重配置：启用自定义权重且队伍文件存在时用队伍的，否则用全局的"""
