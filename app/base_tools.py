@@ -1,6 +1,6 @@
 from typing import Callable, Union
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import (
     QFrame,
@@ -34,6 +34,7 @@ from qfluentwidgets.components.settings.setting_card import SettingIconWidget
 
 from app import *
 from app.common.ui_config import get_setting_layout_style
+from app.common.value_store import ValueStore
 from module.config import cfg
 
 
@@ -115,11 +116,17 @@ class BaseCheckBox(BaseLayout):
         icon_size=16,
         tips=None,
         temporary=False,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent=parent)
         self.config_name = config_name
         self.setObjectName(config_name)
         self.temporary = temporary
+        self._explicit_store = store is not None
+        self.store: ValueStore = store if store is not None else cfg
+        rebound = getattr(self.store, "rebound", None)
+        if rebound is not None:
+            rebound.connect(self.load)
 
         if icon:
             self.iconLabel = SettingIconWidget(icon, self)
@@ -139,7 +146,9 @@ class BaseCheckBox(BaseLayout):
         if not center:
             self.hBoxLayout.setAlignment(Qt.AlignLeft)
 
-        if cfg.get_value(self.config_name) is not None:
+        if self._explicit_store:
+            self.load()
+        elif cfg.get_value(self.config_name) is not None:
             if temporary and cfg.get_value(self.config_name) < 2:
                 self.check_box.setChecked(False)
                 self.on_toggle(False)
@@ -155,10 +164,14 @@ class BaseCheckBox(BaseLayout):
 
         self.check_box.toggled.connect(self.on_toggle)
 
+    def load(self) -> None:
+        value = self.store.get_value(self.config_name)
+        with QSignalBlocker(self.check_box):
+            self.check_box.setChecked(bool(value))
+
     def set_checked(self, checked):
-        self.check_box.toggled.disconnect(self.on_toggle)
-        self.check_box.setChecked(checked)
-        self.check_box.toggled.connect(self.on_toggle)
+        with QSignalBlocker(self.check_box):
+            self.check_box.setChecked(bool(checked))
 
     def set_box_enabled(self, b: bool):
         self.check_box.setEnabled(b)
@@ -171,6 +184,11 @@ class BaseCheckBox(BaseLayout):
 
     def on_toggle(self, checked):
         right_clicked = self.check_box.right_clicked
+        if self._explicit_store:
+            value = 2 * checked if self.temporary and right_clicked else checked
+            if self.store.set_value(self.config_name, value) is False:
+                self.load()
+            return
         if cfg.get_value(self.config_name) is not None:
             if self.temporary and right_clicked is True:
                 checked = 2 * checked
@@ -393,10 +411,13 @@ class BaseComboBox(BaseLayout):
         combo_box_width: int | None = None,
         tool_tip_delay: int = 0,
         parent=None,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent=parent)
         self.setObjectName(config_name)
         self.config_name = config_name
+        self._explicit_store = store is not None
+        self.store: ValueStore = store if store is not None else cfg
         self.items = None
         self.item_text = None
         self.combo_box = RightClickComboBox(self)
@@ -406,30 +427,45 @@ class BaseComboBox(BaseLayout):
         if combo_box_width and isinstance(combo_box_width, int):
             self.combo_box.setFixedWidth(combo_box_width)
 
+        rebound = getattr(self.store, "rebound", None)
+        if rebound is not None:
+            rebound.connect(self.load)
+
         self.combo_box.currentIndexChanged.connect(self.on_change)
+
+    def load(self) -> None:
+        if not self.items:
+            return
+        saved_value = self.store.get_value(self.config_name)
+        if saved_value is None:
+            return
+        with QSignalBlocker(self.combo_box):
+            for i, (_, value) in enumerate(self.items.items()):
+                if value == saved_value:
+                    self.combo_box.setCurrentIndex(i)
+                    break
 
     def add_items(self, items, item_text: Callable[["BaseComboBox", int], str] | None = None):
         """item_text 用选项的值生成译文，用于带数字、不能逐条翻译的选项。"""
         self.item_text = item_text
-        self.combo_box.currentIndexChanged.disconnect(self.on_change)
-        self.combo_box.addItems(items)
         self.items = items
-        saved_value = cfg.get_value(self.config_name)
-        if saved_value is not None:
-            items_list = list(items.items())
-            for i, (_, value) in enumerate(items_list):
-                if value == saved_value:
-                    self.combo_box.setCurrentIndex(i)
-                    break
-        self.combo_box.currentIndexChanged.connect(self.on_change)
+        with QSignalBlocker(self.combo_box):
+            self.combo_box.addItems(items)
+        self.load()
 
     def times_text(self, count: int) -> str:
         # lupdate 只把 self.tr 的带数量写法识别为复数条目
         return self.tr("%n 次", "", count)
 
     def on_change(self, index):
+        if not self.items or not 0 <= index < len(self.items):
+            return
         items_list = list(self.items.items())
         value = items_list[index][1]
+        if self._explicit_store:
+            if self.store.set_value(self.config_name, value) is False:
+                self.load()
+            return
         if cfg.get_value(self.config_name) is not None:
             cfg.set_value(self.config_name, value)
         else:
@@ -454,9 +490,19 @@ class BaseComboBox(BaseLayout):
 
 
 class BaseSpinBox(BaseLayout):
-    def __init__(self, config_name, parent=None, double=False, min_value=0, min_step=1):
+    def __init__(
+        self,
+        config_name,
+        parent=None,
+        double=False,
+        min_value=0,
+        min_step=1,
+        store: ValueStore | None = None,
+    ):
         super().__init__(parent=parent)
         self.config_name = config_name
+        self._explicit_store = store is not None
+        self.store: ValueStore = store if store is not None else cfg
         if double:
             self.spin_box = DoubleSpinBox(self)
             min_value = 0.01
@@ -469,12 +515,24 @@ class BaseSpinBox(BaseLayout):
         self.spin_box.setSingleStep(min_step)
         self.spin_box.setAlignment(Qt.AlignCenter)
 
-        if cfg.get_value(self.config_name) is not None:
-            self.spin_box.setValue(cfg.get_value(self.config_name))
+        rebound = getattr(self.store, "rebound", None)
+        if rebound is not None:
+            rebound.connect(self.load)
 
+        self.load()
         self.spin_box.valueChanged.connect(self.value_changed)
 
+    def load(self) -> None:
+        value = self.store.get_value(self.config_name)
+        if value is not None:
+            with QSignalBlocker(self.spin_box):
+                self.spin_box.setValue(value)
+
     def value_changed(self):
+        if self._explicit_store:
+            if self.store.set_value(self.config_name, self.spin_box.value()) is False:
+                self.load()
+            return
         if cfg.get_value(self.config_name) is not None:
             cfg.set_value(self.config_name, self.spin_box.value())
 
