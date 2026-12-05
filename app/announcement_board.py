@@ -26,7 +26,14 @@ from qfluentwidgets import (
 from qframelesswindow import FramelessDialog
 
 from app import AnnouncementStatus
-from app.common.theme import FLAT_TEXT_BROWSER_QSS, FontSize, Spacing, render_qss, render_qss_pair
+from app.common.theme import (
+    FLAT_TEXT_BROWSER_QSS,
+    TITLE_BAR_HEIGHT,
+    FontSize,
+    Spacing,
+    render_qss,
+    render_qss_pair,
+)
 from module.config import cfg
 from module.logger import log
 
@@ -203,7 +210,7 @@ class AnnouncementBoard(FramelessDialog):
 
         # 设置标题栏
         self.setTitleBar(FluentTitleBar(self))
-        self.titleBar.setFixedHeight(32)
+        self.titleBar.setFixedHeight(TITLE_BAR_HEIGHT)
         self.titleBar.raise_()
         # 隐藏标题栏按钮
         self.titleBar.minBtn.hide()
@@ -215,7 +222,7 @@ class AnnouncementBoard(FramelessDialog):
 
         # 主布局
         self.main_layout = QHBoxLayout(self)
-        self.main_layout.setContentsMargins(0, 32, 0, 0)  # 留出标题栏高度
+        self.main_layout.setContentsMargins(0, TITLE_BAR_HEIGHT, 0, 0)  # 留出标题栏高度
         self.main_layout.setSpacing(0)
         self.setLayout(self.main_layout)
         self.resize(800, 580)
@@ -243,7 +250,7 @@ class AnnouncementBoard(FramelessDialog):
         # 侧边栏宽度固定：长标题用省略号截断（悬停显示完整标题），不出现横向滚动
         self.title_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         # 右边留出悬浮滚动条的位置，避免压住文字
-        self.title_list.setViewportMargins(4, 4, 12, 4)
+        self.title_list.setViewportMargins(Spacing.XS, Spacing.XS, Spacing.M, Spacing.XS)
         self.title_list.currentRowChanged.connect(self.on_title_clicked)
         self._add_title(self.tr("ALL~ 全部公告"))
 

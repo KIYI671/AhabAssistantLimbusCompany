@@ -40,7 +40,7 @@ from app import AnnouncementStatus, mediator
 from app.announcement_board import AnnouncementBoard, AnnouncementThread
 from app.card.messagebox_custom import MessageBoxConfirm, MessageBoxWarning
 from app.common.font_manager import font_manager
-from app.common.theme import render_qss, theme_palette
+from app.common.theme import TITLE_BAR_HEIGHT, render_qss, theme_palette
 from app.common.ui_config import apply_font_config
 from app.custom_pivot import FullWidthPivot
 from app.farming_interface import FarmingInterface
@@ -95,7 +95,7 @@ class MainWindow(FramelessWindow):
         apply_font_config()
 
         self.setTitleBar(FluentTitleBar(self))
-        self.titleBar.setFixedHeight(32)
+        self.titleBar.setFixedHeight(TITLE_BAR_HEIGHT)
         self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
         self.setWindowTitle(f"Ahab Assistant Limbus Company - {cfg.version}")
         self.setObjectName("MainWindow")
