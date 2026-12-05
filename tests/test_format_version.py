@@ -8,7 +8,7 @@ import pytest
 from ruamel.yaml import YAML
 
 from module.config.config_typing import TeamSetting
-from module.config.format_version import UnsupportedFormatError
+from module.config.format_version import UnsupportedFormatError, check_format_version
 from module.config.team_import_export import apply_team_settings, export_team_settings, import_team_settings
 from module.config.theme_pack_import_export import (
     export_theme_pack_weight,
@@ -169,3 +169,15 @@ def test_unreadable_team_export_reports_why(tmp_path: Path, content: str, reason
 
     assert (team_setting, weights) == (None, None)
     assert reason in error
+
+
+@pytest.mark.parametrize("scalar", ["2", "02", "&v 2"])
+def test_version_number_is_accepted_however_yaml_spells_it(scalar: str) -> None:
+    # ruamel 往返模式把后两种写法读成 int 的子类 ScalarInt
+    assert check_format_version(YAML().load(f"format_version: {scalar}"), 2) == 2
+
+
+@pytest.mark.parametrize("scalar", ["true", "&v true", "2.0", "'2'"])
+def test_non_integer_version_is_rejected(scalar: str) -> None:
+    with pytest.raises(UnsupportedFormatError):
+        check_format_version(YAML().load(f"format_version: {scalar}"), 2)
