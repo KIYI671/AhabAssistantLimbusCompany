@@ -47,3 +47,29 @@ def test_importing_legacy_team_file_keeps_chosen_systems(tmp_path: Path) -> None
         "sinking",
         "charge",
     )
+
+
+def test_start_upgrades_index_zero_written_in_config_yaml(tmp_path: Path, start_config) -> None:
+    # ruamel 往返模式把写作 0 的整数读成 int 的子类 ScalarInt，手写的 dict 测不到
+    (tmp_path / "config.yaml").write_text(
+        "config_version: 1794153600\n"
+        "teams:\n"
+        "  '1':\n"
+        "    team_system: 0\n"
+        "    opening_items_system: 0 # 开局饰品体系\n"
+        "    second_system_select: 0\n",
+        encoding="utf-8",
+    )
+
+    team = start_config().config.teams["1"]
+
+    assert [getattr(team, field) for field in SYSTEM_FIELDS] == ["burn", "burn", "burn"]
+    [backup] = (tmp_path / "config_backup").glob("pre-migration-*")
+    assert "team_system: 0" in (backup / "config.yaml").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("text", ["false", "&flag false"])
+def test_boolean_in_yaml_is_not_read_as_system_index(text: str) -> None:
+    # 带锚点的布尔值读出来是 ScalarBoolean，它是 int 的子类但不是 bool 的子类
+    with pytest.raises(ValidationError):
+        TeamSetting(**YAML().load(f"team_system: {text}\n"))

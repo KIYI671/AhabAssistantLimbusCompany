@@ -12,6 +12,7 @@ from ruamel.yaml import YAML
 from module import THEME_PACK_LIST_EXAMPLE_PATH
 from module.config.format_version import current_version, upgrade_to_current
 from module.config.legacy.theme_pack_weights import upgrade_theme_pack_weights
+from module.config.yaml_values import is_int
 
 WEIGHTS_KEY = "theme_pack_weights"
 SCALAR_KEYS = ("preferred_thresholds", "unknown_weight")
@@ -24,12 +25,8 @@ def _upgrades(base: Mapping[str, Any]):
 WEIGHTS_FORMAT_VERSION = current_version(_upgrades({}))
 
 
-def _is_weight(value: object) -> bool:
-    return type(value) is int
-
-
 def _as_theme_id(key: object) -> int | None:
-    if type(key) is int:
+    if is_int(key):
         return key
     if isinstance(key, str) and key.isdigit():
         return int(key)
@@ -45,13 +42,13 @@ def normalize_theme_pack_weights(data: Mapping[str, Any], base: Mapping[str, Any
     weights = result[WEIGHTS_KEY] = dict(base[WEIGHTS_KEY])
 
     for key in SCALAR_KEYS:
-        if _is_weight(data.get(key)):
+        if is_int(data.get(key)):
             result[key] = data[key]
     new_weights = data.get(WEIGHTS_KEY)
     if isinstance(new_weights, Mapping):
         for key, value in new_weights.items():
             theme_id = _as_theme_id(key)
-            if theme_id in weights and _is_weight(value):
+            if theme_id in weights and is_int(value):
                 weights[theme_id] = value
     return result
 

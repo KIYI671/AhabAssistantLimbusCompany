@@ -8,6 +8,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from module.config.yaml_values import is_int
+
 UNKNOWN_KEYS = ("unknown", "未知")
 # 中文段在前：迁移时同一个主题包取第一个改过的值
 SECTIONS = ("theme_pack_list_cn", "theme_pack_list_hard_cn", "theme_pack_list", "theme_pack_list_hard")
@@ -214,10 +216,6 @@ KEYWORD_THEME_IDS: dict[str, tuple[int, ...]] = {
 }
 
 
-def _is_weight(value: object) -> bool:
-    return type(value) is int
-
-
 def _first_changed(values: Iterable[int], current: int) -> int:
     return next((value for value in values if value != current), current)
 
@@ -230,7 +228,7 @@ def _legacy_values(data: Mapping[str, Any]) -> tuple[dict[int, list[int]], list[
         if not isinstance(section, Mapping):
             continue
         for keyword, value in section.items():
-            if not _is_weight(value):
+            if not is_int(value):
                 continue
             if keyword in UNKNOWN_KEYS:
                 unknown.append(value)
@@ -266,9 +264,9 @@ def upgrade_theme_pack_weights(data: Mapping[str, Any], base: Mapping[str, Any])
     }
     new_weights = data.get("theme_pack_weights")
     if isinstance(new_weights, Mapping):
-        weights.update((key, value) for key, value in new_weights.items() if _is_weight(value))
+        weights.update((key, value) for key, value in new_weights.items() if is_int(value))
     result["theme_pack_weights"] = weights
 
-    if unknown and not _is_weight(data.get("unknown_weight")):
+    if unknown and not is_int(data.get("unknown_weight")):
         result["unknown_weight"] = _first_changed(unknown, base["unknown_weight"])
     return result
