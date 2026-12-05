@@ -9,8 +9,6 @@ _spec = importlib.util.spec_from_file_location(
 )
 sync = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sync)
-match_wiki_names = sync.match_wiki_names
-parse_wiki_only_in = sync.parse_wiki_only_in
 
 WIKITEXT = """<h4>Canto Themes</h4>
 {| class="wikitable"
@@ -34,15 +32,14 @@ WIKITEXT = """<h4>Canto Themes</h4>
 """
 
 
-def test_wiki_rows_say_which_packs_only_appear_in_harder_modes() -> None:
-    assert parse_wiki_only_in(WIKITEXT) == {"Sunshower": "hard", "Pinned": "extreme"}
+def test_wiki_floor_table_is_mapped_to_game_ids_ignoring_punctuation_and_case() -> None:
+    only_in = sync.parse_wiki_only_in(WIKITEXT)
+    en_names = {1001: "The Forgotten", 1012: "sun-shower", 1501: "Pinned!"}
 
-
-def test_wiki_names_map_to_game_ids_ignoring_punctuation_and_case() -> None:
-    en_names = {1001: "The Forgotten", 1012: "Sunshower", 1501: "Pinned!"}
-    assert match_wiki_names({"Sunshower": "hard", "pinned": "extreme"}, en_names) == {1012: "hard", 1501: "extreme"}
+    assert only_in == {"Sunshower": "hard", "Pinned": "extreme"}
+    assert sync.match_wiki_names(only_in, en_names) == {1012: "hard", 1501: "extreme"}
 
 
 def test_wiki_name_missing_from_game_data_stops_the_sync() -> None:
     with pytest.raises(ValueError, match="Unknown Pack"):
-        match_wiki_names({"Unknown Pack": "hard"}, {1001: "The Forgotten"})
+        sync.match_wiki_names({"Unknown Pack": "hard"}, {1001: "The Forgotten"})

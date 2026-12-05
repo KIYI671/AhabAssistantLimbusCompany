@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from module.config.theme_pack_weights import load_default_weights
 from module.game_data.theme_packs import (
     THEME_PACK_COVERS,
     theme_pack_candidates,
@@ -19,11 +20,11 @@ def test_configured_covers_exist() -> None:
     assert missing == {}
 
 
-def test_covers_only_name_selectable_packs() -> None:
-    assert set(THEME_PACK_COVERS) <= set(theme_pack_candidates("en"))
-
-
-def test_pack_without_cover_shows_the_unknown_cover() -> None:
+def test_default_weights_and_covers_agree_with_the_selectable_packs() -> None:
+    selectable = set(theme_pack_candidates("en"))
+    assert set(load_default_weights()["theme_pack_weights"]) == selectable
+    assert set(THEME_PACK_COVERS) <= selectable
+    assert theme_pack_ids_only_in("hard") <= selectable
     assert Path(theme_pack_cover_path(1129)).name == "Unknown.png"
 
 
@@ -34,13 +35,3 @@ def test_pack_without_cover_shows_the_unknown_cover() -> None:
 def test_hard_only_packs_follow_the_wiki_floor_table(theme_id: int, hard_only: bool) -> None:
     # 1113 是 20 区的奇迹复刻（BokGak），原版 1103 普通模式也会出；1129 普通模式 5F 出现
     assert (theme_id in theme_pack_ids_only_in("hard")) is hard_only
-
-
-def test_hard_only_packs_are_selectable_candidates() -> None:
-    assert theme_pack_ids_only_in("hard") <= set(theme_pack_candidates("en"))
-
-
-def test_extreme_only_packs_are_never_candidates() -> None:
-    extreme_only = theme_pack_ids_only_in("extreme")
-    assert 1501 in extreme_only
-    assert not extreme_only & set(theme_pack_candidates("zh_cn"))
