@@ -118,7 +118,7 @@ class BaseCheckBox(BaseLayout):
         )
 
         self.hBoxLayout.addWidget(self.check_box, 0, Qt.AlignLeft)
-        self.hBoxLayout.addSpacing(16)
+        self.hBoxLayout.addSpacing(Spacing.L)
         if not center:
             self.hBoxLayout.setAlignment(Qt.AlignLeft)
 
@@ -325,7 +325,7 @@ class BaseLabel(BaseLayout):
         self.iconLabel = SettingIconWidget(icon, self)
         self.iconLabel.setFixedSize(20, 20)
         self.hBoxLayout.insertWidget(0, self.iconLabel)
-        self.hBoxLayout.insertSpacing(1, 16)
+        self.hBoxLayout.insertSpacing(1, Spacing.L)
 
     def retranslateUi(self):
         self.label.setText(self.tr(self.text))
