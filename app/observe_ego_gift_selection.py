@@ -9,9 +9,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from module.game_data.systems import OBSERVE_SYSTEMS
+from module.game_data.keywords import EGO_GIFT_KEYWORDS
 
-OBSERVE_SYSTEM_KEYS = tuple(system.key for system in OBSERVE_SYSTEMS)
 OBSERVE_LEVEL_VALUES = (1, 2, 3)
 OBSERVE_ROW_VALUES = tuple(range(1, 11))
 OBSERVE_COL_VALUES = tuple(range(1, 9))
@@ -36,7 +35,7 @@ class ObserveGiftSelection:
     def is_complete(self) -> bool:
         """判断这一行是否已经形成可保存的完整选择。"""
         return (
-            self.system in OBSERVE_SYSTEM_KEYS
+            self.system in EGO_GIFT_KEYWORDS
             and self.level in OBSERVE_LEVEL_VALUES
             and self.row in OBSERVE_ROW_VALUES
             and self.col in OBSERVE_COL_VALUES
