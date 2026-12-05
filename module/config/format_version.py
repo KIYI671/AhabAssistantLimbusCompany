@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+from module.config.yaml_values import is_int
+
 FORMAT_VERSION_KEY = "format_version"
 # 版本号是每改一次格式加 1 的小整数，不跟 config.yaml 的 config_version 一样用时间戳
 UNVERSIONED = 1
@@ -22,7 +24,7 @@ def current_version(upgrades: Sequence[Callable[[dict], dict]]) -> int:
 def check_format_version(data: Mapping[str, Any], current: int) -> int:
     """返回 data 的版本号，没有版本号算 1；比 current 新或看不懂时抛 UnsupportedFormatError。"""
     version = data.get(FORMAT_VERSION_KEY, UNVERSIONED)
-    if type(version) is not int or not UNVERSIONED <= version <= current:
+    if not is_int(version) or not UNVERSIONED <= version <= current:
         raise UnsupportedFormatError(version, current)
     return version
 
