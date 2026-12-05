@@ -36,6 +36,7 @@ from app.base_combination import (
 )
 from app.card.messagebox_custom import BaseInfoBar
 from app.common.ui_config import get_setting_interface_qss
+from app.format_notices import show_unsupported_format_error
 from app.language_manager import SUPPORTED_LANG_NAME, LanguageManager
 from app.theme_pack_setting_interface import ThemePackSettingDialog
 from app.widget.setting_nav import SettingNav
@@ -754,6 +755,9 @@ class SettingInterface(QWidget):
 
     def __onThemePackCardClicked(self):
         """打开主题包权重配置对话框"""
+        if theme_list.format_error(theme_list.theme_pack_list_path):
+            show_unsupported_format_error(self)
+            return
         dialog = ThemePackSettingDialog(
             self,
             config_data=theme_list.config,

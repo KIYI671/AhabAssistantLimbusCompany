@@ -61,6 +61,7 @@ files = [
     "app/__init__.py",
     "app/my_app.py",
     "app/page_card.py",
+    "app/format_notices.py",
     "app/setting_interface.py",
     "app/farming_interface.py",
     "app/tools_interface.py",

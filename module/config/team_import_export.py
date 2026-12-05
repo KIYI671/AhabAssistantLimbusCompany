@@ -6,9 +6,19 @@ from pydantic import ValidationError
 from ruamel.yaml import YAML
 
 from module.config import TeamSetting, cfg, theme_list
-from module.config.theme_pack_weights import read_theme_pack_weights
+from module.config.format_version import (
+    FORMAT_VERSION_KEY,
+    UnsupportedFormatError,
+    check_format_version,
+    upgrade_to_current,
+)
+from module.config.legacy.team_setting import upgrade_team_setting
+from module.config.theme_pack_weights import WEIGHTS_FORMAT_VERSION, read_theme_pack_weights
 from module.logger import log
 from utils.file_utils import sanitize_filename
+
+TEAM_FILE_UPGRADES = (upgrade_team_setting,)
+TEAM_FILE_FORMAT_VERSION = len(TEAM_FILE_UPGRADES)
 
 
 def generate_team_export_filename(team_num: int) -> str:
@@ -34,7 +44,7 @@ def export_team_settings(team_num: int, file_path: str) -> bool:
             return False
 
         yaml = YAML()
-        export_data = team_setting.model_dump()
+        export_data = {FORMAT_VERSION_KEY: TEAM_FILE_FORMAT_VERSION, **team_setting.model_dump()}
 
         # 从导出中排除统计字段；team_number 表示游戏内编队编号，需要保留。
         stats_fields = [
@@ -75,6 +85,9 @@ def import_team_settings(file_path: str, team_num: int) -> tuple[Optional[TeamSe
         - TeamSetting: 解析的队伍设置，如果解析失败则为 None
         - theme_pack_weight: 自定义主题包权重字典（如果存在），否则为 None
         - missing_fields: 缺失的必需字段列表，如果所有字段都存在则为空列表
+
+    Raises:
+        UnsupportedFormatError: 文件或其中的主题包权重来自更新版本的 AALC
     """
     try:
         yaml = YAML()
@@ -84,7 +97,10 @@ def import_team_settings(file_path: str, team_num: int) -> tuple[Optional[TeamSe
         if not data:
             return None, None, ["文件为空"]
 
+        data = upgrade_to_current(data, TEAM_FILE_UPGRADES)
         theme_pack_weight = data.pop("custom_theme_pack_weight", None)
+        if theme_pack_weight:
+            check_format_version(theme_pack_weight, WEIGHTS_FORMAT_VERSION)
 
         try:
             team_setting = TeamSetting(**data)
@@ -98,6 +114,9 @@ def import_team_settings(file_path: str, team_num: int) -> tuple[Optional[TeamSe
             else:
                 log.error(f"验证错误: {e}")
                 return None, None, [str(e)]
+    except UnsupportedFormatError as e:
+        log.error(f"导入队伍设置失败: {e}")
+        raise
     except Exception as e:
         log.error(f"导入队伍设置失败: {e}")
         return None, None, [str(e)]
@@ -105,8 +124,7 @@ def import_team_settings(file_path: str, team_num: int) -> tuple[Optional[TeamSe
 
 def apply_team_settings(team_num: int, team_setting: TeamSetting, theme_pack_weight: Optional[dict]) -> None:
     """应用导入的队伍设置到配置"""
-    cfg.config.teams[str(team_num)] = team_setting
-
+    # 权重文件先写：它拒绝覆盖新版文件时，队伍设置保持原样
     if theme_pack_weight:
         theme_list.save_config(
             path=theme_list.build_team_weight_path(team_num),
@@ -115,5 +133,6 @@ def apply_team_settings(team_num: int, team_setting: TeamSetting, theme_pack_wei
 
         log.info(f"已创建/更新队伍 {team_num} 的主题包权重文件")
 
+    cfg.config.teams[str(team_num)] = team_setting
     cfg.save()
     log.info(f"已应用队伍 {team_num} 的设置")

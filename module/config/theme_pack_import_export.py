@@ -5,6 +5,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 from module.config import cfg, theme_list
+from module.config.format_version import UnsupportedFormatError
 from module.config.theme_pack_weights import read_theme_pack_weights
 from module.logger import log
 from utils.file_utils import sanitize_filename
@@ -89,6 +90,9 @@ def import_theme_pack_weight(file_path: str, team_num: int) -> bool:
             success_message=f"已从 {file_path} 导入队伍 {team_num} 的主题包权重",
             invalid_data_message=f"队伍 {team_num} 的导入数据不是字典",
         )
+    except UnsupportedFormatError as exc:
+        log.error(f"导入主题包权重失败: {exc}")
+        raise
     except Exception as exc:
         log.error(f"导入主题包权重失败: {exc}")
         return False
@@ -142,6 +146,9 @@ def import_theme_pack_weight_from_base64(base64_str: str, team_num: int) -> bool
             success_message=f"已从配置码导入队伍 {team_num} 的主题包权重",
             invalid_data_message=f"队伍 {team_num} 的导入配置码数据不是字典",
         )
+    except UnsupportedFormatError as exc:
+        log.error(f"从配置码导入主题包权重失败: {exc}")
+        raise
     except Exception as exc:
         log.error(f"从配置码导入主题包权重失败: {exc}")
         return False

@@ -946,6 +946,16 @@ Right-click to save this setting as the default.</translation>
         <source>请确保LimbusCompany正在运行</source>
         <translation>Make sure Limbus Company is running.</translation>
     </message>
+    <message>
+        <location filename="../app/format_notices.py" line="12"/>
+        <source>无法读取新版文件</source>
+        <translation>File From a Newer AALC</translation>
+    </message>
+    <message>
+        <location filename="../app/format_notices.py" line="13"/>
+        <source>这个文件是新版 AALC 写的，当前版本读不了，请先升级 AALC。</source>
+        <translation>A newer version of AALC wrote this file, so this version can&apos;t read it. Update AALC first.</translation>
+    </message>
 </context>
 <context>
     <name>BaseLabel</name>

@@ -1,5 +1,6 @@
 import atexit
 import copy
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -19,7 +20,14 @@ from module.logger import log
 from utils.singletonmeta import SingletonMeta
 
 from .config_typing import ConfigModel
-from .theme_pack_weights import SCALAR_KEYS, WEIGHTS_KEY, load_default_weights, read_theme_pack_weights
+from .format_version import FORMAT_VERSION_KEY, UnsupportedFormatError, check_format_version
+from .theme_pack_weights import (
+    SCALAR_KEYS,
+    WEIGHTS_FORMAT_VERSION,
+    WEIGHTS_KEY,
+    load_default_weights,
+    read_theme_pack_weights,
+)
 
 
 class Config(metaclass=SingletonMeta):
@@ -650,9 +658,11 @@ class Theme_pack_list(metaclass=SingletonMeta):
         self._document_template = self._load_document_template(example_path)
         self.theme_pack_list_path = theme_pack_list_path
         self.theme_pack_weight_path = Path(theme_pack_weight_path)
+        # 更新版本 AALC 写的权重文件：不读也不改，留给界面提示
+        self.unsupported_files: list[str] = []
         # 先把全局和队伍配置迁移、补全成新格式，再从全局配置文件加载 self.config
         self._sync_weight_configs()
-        self.config = self.load_weights(self.theme_pack_list_path)
+        self.config = self.load_weights(self.theme_pack_list_path) or copy.deepcopy(self.default_config)
 
     def build_team_weight_path(self, team_num: int) -> str:
         """构建特定队伍的权重配置文件路径"""
@@ -674,7 +684,13 @@ class Theme_pack_list(metaclass=SingletonMeta):
         if target_team_num == source_team_num:
             return
 
-        source_config = self.load_weights(self.build_team_weight_path(source_team_num))
+        source_path = self.build_team_weight_path(source_team_num)
+        if self.format_error(source_path):
+            # 读不了的新版文件也要跟着队伍编号走，调用方随后会删掉源文件
+            shutil.copyfile(source_path, self.build_team_weight_path(target_team_num))
+            return
+
+        source_config = self.load_weights(source_path)
         if source_config is None:
             return
         self.save_config(path=self.build_team_weight_path(target_team_num), config_data=source_config)
@@ -701,8 +717,13 @@ class Theme_pack_list(metaclass=SingletonMeta):
             loaded_config = self.load_config(str(path))
             if loaded_config is None and path != Path(self.theme_pack_list_path):
                 continue
-            normalized = read_theme_pack_weights(loaded_config or {}, self.default_config)
-            if loaded_config != normalized:
+            try:
+                normalized = read_theme_pack_weights(loaded_config or {}, self.default_config)
+            except UnsupportedFormatError as e:
+                log.error(f"{path}: {e}")
+                self.unsupported_files.append(str(path))
+                continue
+            if loaded_config != {FORMAT_VERSION_KEY: WEIGHTS_FORMAT_VERSION, **normalized}:
                 self.save_config(path=str(path), config_data=normalized)
 
     def get_effective_weights(self, team_num: int, use_custom_theme_pack_weight: bool) -> dict:
@@ -737,16 +758,37 @@ class Theme_pack_list(metaclass=SingletonMeta):
             sys.exit(f"配置文件{path}加载错误: {e}")
 
     def load_weights(self, path: str) -> dict | None:
-        """读取 path 并迁移、补全成完整的新格式配置，文件不存在时返回 None"""
+        """读取 path 并迁移、补全成完整的新格式配置；文件不存在或来自更新版本的 AALC 时返回 None"""
         loaded = self.load_config(path)
         if loaded is None:
             return None
-        return read_theme_pack_weights(loaded, self.default_config)
+        try:
+            return read_theme_pack_weights(loaded, self.default_config)
+        except UnsupportedFormatError as e:
+            log.error(f"{path}: {e}")
+            return None
+
+    def format_error(self, path: str) -> UnsupportedFormatError | None:
+        """path 上的权重文件来自更新版本的 AALC 时返回原因，否则返回 None"""
+        loaded = self.load_config(path)
+        if loaded is None:
+            return None
+        try:
+            check_format_version(loaded, WEIGHTS_FORMAT_VERSION)
+        except UnsupportedFormatError as e:
+            return e
+        return None
 
     def save_config(self, path, config_data):
-        """把完整的新格式配置写到 path，沿用示例文件的注释和顺序"""
+        """把完整的新格式配置写到 path，沿用示例文件的注释和顺序
+
+        path 上是更新版本 AALC 写的文件时抛 UnsupportedFormatError，不覆盖。
+        """
+        if error := self.format_error(path):
+            raise error
         config_data = self.config if config_data is None else config_data
         document = copy.deepcopy(self._document_template)
+        document[FORMAT_VERSION_KEY] = WEIGHTS_FORMAT_VERSION
         for key in SCALAR_KEYS:
             document[key] = config_data[key]
         for theme_id, weight in config_data[WEIGHTS_KEY].items():

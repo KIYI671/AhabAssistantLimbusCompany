@@ -43,6 +43,7 @@ from app.common.ui_config import (
     get_starlight_bonus_name,
     get_starlight_total_cost_qss,
 )
+from app.format_notices import show_unsupported_format_error
 from app.language_manager import LanguageManager, current_language
 from app.observe_ego_gift_selection import (
     MAX_OBSERVE_GIFT_SELECTIONS,
@@ -54,6 +55,7 @@ from app.observe_ego_gift_selection import (
 from app.starlight_bonus import StarlightCard, StarlightLevelSelector
 from app.theme_pack_setting_interface import ThemePackSettingDialog
 from module.config import TeamSetting, cfg, theme_list
+from module.config.format_version import UnsupportedFormatError
 from module.config.team_import_export import (
     apply_team_settings,
     export_team_settings,
@@ -277,6 +279,9 @@ class TeamSettingCard(QFrame):
         # 尝试加载队伍自定义权重文件
         custom_file_path = theme_list.build_team_weight_path(team_index)
         custom_weight_config = theme_list.load_weights(custom_file_path)
+        if custom_weight_config is None:
+            show_unsupported_format_error(self)
+            return
 
         dialog = ThemePackSettingDialog(
             self,
@@ -420,7 +425,11 @@ class TeamSettingCard(QFrame):
         if not file_path:
             return
 
-        team_setting, theme_pack_weight, missing_fields = import_team_settings(file_path, self.team_num)
+        try:
+            team_setting, theme_pack_weight, missing_fields = import_team_settings(file_path, self.team_num)
+        except UnsupportedFormatError:
+            show_unsupported_format_error(self)
+            return
 
         if team_setting is None:
             BaseInfoBar.error(
@@ -450,7 +459,11 @@ class TeamSettingCard(QFrame):
         confirm = MessageBoxConfirm(self.tr("确认导入"), self.tr("导入将覆盖当前队伍设置，是否继续？"), self.window())
 
         if confirm.exec():
-            apply_team_settings(self.team_num, team_setting, theme_pack_weight)
+            try:
+                apply_team_settings(self.team_num, team_setting, theme_pack_weight)
+            except UnsupportedFormatError:
+                show_unsupported_format_error(self)
+                return
             self.team_setting = team_setting
             self.read_settings()
             self.refresh_starlight_select()
