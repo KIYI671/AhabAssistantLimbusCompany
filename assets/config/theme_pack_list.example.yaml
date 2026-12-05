@@ -1,5 +1,5 @@
 # 文件格式版本，由程序维护，不要改
-format_version: 1
+format_version: 2
 
 # 优选阈值：有卡包权重达到它就直接选，否则刷新，刷新用完后选权重最高的
 preferred_thresholds: 0

@@ -20,7 +20,7 @@ from module.logger import log
 from utils.singletonmeta import SingletonMeta
 
 from .config_typing import ConfigModel
-from .format_version import FORMAT_VERSION_KEY, UnsupportedFormatError, check_format_version
+from .format_version import FORMAT_VERSION_KEY, UNVERSIONED, UnsupportedFormatError, check_format_version
 from .legacy.migration_record import record_migration
 from .legacy.team_setting import legacy_team_setting_parts
 from .legacy.theme_pack_weights import has_legacy_sections, unmapped_keywords
@@ -745,7 +745,8 @@ class Theme_pack_list(metaclass=SingletonMeta):
 
     def _back_up_before_weight_migration(self, path: Path, loaded_config: dict) -> None:
         """权重文件是旧的按关键词分段格式时，先把原文件备份下来"""
-        if FORMAT_VERSION_KEY in loaded_config or not has_legacy_sections(loaded_config):
+        version = check_format_version(loaded_config, WEIGHTS_FORMAT_VERSION)
+        if version > UNVERSIONED or not has_legacy_sections(loaded_config):
             return
         restore_as = path.name
         if path != Path(self.theme_pack_list_path):

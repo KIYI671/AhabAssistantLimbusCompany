@@ -91,6 +91,18 @@ def test_current_format_files_are_not_backed_up(tmp_path: Path, start_config, st
     assert take_pending_notice(tmp_path / "config_backup") is None
 
 
+def test_weights_marked_version_1_are_backed_up_before_upgrading(tmp_path: Path, start_theme_list) -> None:
+    path = tmp_path / "theme_pack_list.yaml"
+    path.write_text("format_version: 1\ntheme_pack_list_cn:\n  遗忘: 7\n", encoding="utf-8")
+    original = path.read_bytes()
+
+    theme_list = start_theme_list()
+
+    [backup] = _pre_migration_dirs(tmp_path)
+    assert (backup / "theme_pack_list.yaml").read_bytes() == original
+    assert theme_list.config["theme_pack_weights"][1001] == 7
+
+
 def test_rotating_daily_backups_keeps_the_pre_migration_copy(tmp_path: Path, start_config) -> None:
     (tmp_path / "config.yaml").write_text(LEGACY_CONFIG, encoding="utf-8")
     config = start_config()

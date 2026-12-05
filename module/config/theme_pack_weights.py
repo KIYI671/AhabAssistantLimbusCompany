@@ -10,7 +10,7 @@ from typing import Any
 from ruamel.yaml import YAML
 
 from module import THEME_PACK_LIST_EXAMPLE_PATH
-from module.config.format_version import upgrade_to_current
+from module.config.format_version import current_version, upgrade_to_current
 from module.config.legacy.theme_pack_weights import upgrade_theme_pack_weights
 
 WEIGHTS_KEY = "theme_pack_weights"
@@ -21,7 +21,7 @@ def _upgrades(base: Mapping[str, Any]):
     return (partial(upgrade_theme_pack_weights, base=base),)
 
 
-WEIGHTS_FORMAT_VERSION = len(_upgrades({}))
+WEIGHTS_FORMAT_VERSION = current_version(_upgrades({}))
 
 
 def _is_weight(value: object) -> bool:
