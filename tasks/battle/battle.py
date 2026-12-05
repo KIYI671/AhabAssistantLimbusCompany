@@ -234,9 +234,7 @@ class Battle:
                 defense_for_solo_state=defense_for_solo_state,
                 defense_for_solo_used_this_turn=defense_for_solo_used_this_turn,
             )
-            defense_for_solo_used_this_turn = (
-                defense_for_solo_used_this_turn or limited_defense_succeeded
-            )
+            defense_for_solo_used_this_turn = defense_for_solo_used_this_turn or limited_defense_succeeded
 
         self.fail_times = 0
         while self.running:
@@ -287,7 +285,7 @@ class Battle:
                 dead_select = auto.find_element("battle/dead_all.png", find_type="image_with_multiple_targets")
                 if len(dead_select) == 3:
                     dead_select = sorted(dead_select, key=lambda y: y[1])
-                    auto.mouse_click(dead_select[1][0], dead_select[1][1])
+                    auto.mouse_click(dead_select[1][0] * 1.1, dead_select[1][1])
                 else:
                     confirm_button = auto.find_element("battle/dead_all_confirm_assets.png")
                     try:
@@ -628,9 +626,7 @@ class Battle:
             skill_3_matches = []
             for sin_color in sins.values():
                 skill_3_matches.extend(find_skill3(sc, sin_color))
-            skill_3_indexes = {
-                round(match[0] / (145 * scale)) for match in skill_3_matches
-            }
+            skill_3_indexes = {round(match[0] / (145 * scale)) for match in skill_3_matches}
             lower_row_indexes = Battle._get_lower_row_skill_indexes(
                 skill_3_indexes,
                 skill_nums,
