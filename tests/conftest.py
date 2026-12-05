@@ -9,6 +9,8 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WEIGHTS_EXAMPLE = REPO_ROOT / "assets" / "config" / "theme_pack_list.example.yaml"
+CONFIG_EXAMPLE = REPO_ROOT / "assets" / "config" / "config.example.yaml"
+VERSION_FILE = REPO_ROOT / "assets" / "config" / "version.txt"
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -55,10 +57,29 @@ def start_theme_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             str(WEIGHTS_EXAMPLE),
             str(tmp_path / "theme_pack_list.yaml"),
             str(tmp_path / "theme_pack_weight"),
+            str(tmp_path / "config_backup"),
         )
         monkeypatch.setattr(team_import_export, "theme_list", theme_list)
         monkeypatch.setattr(theme_pack_import_export, "theme_list", theme_list)
         return theme_list
+
+    return start
+
+
+@pytest.fixture
+def start_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """像程序启动那样，读 tmp_path 里的 config.yaml。"""
+    from module.config.config import Config
+    from utils.singletonmeta import SingletonMeta
+
+    # 旧版本升级里有按当前目录删文件的步骤
+    monkeypatch.chdir(tmp_path)
+
+    def start() -> Config:
+        monkeypatch.delitem(SingletonMeta._instances, Config, raising=False)
+        return Config(
+            str(VERSION_FILE), str(CONFIG_EXAMPLE), str(tmp_path / "config.yaml"), str(tmp_path / "config_backup")
+        )
 
     return start
 
