@@ -57,5 +57,5 @@ def upgrade_team_setting(data: dict[str, Any]) -> dict[str, Any]:
 
 def legacy_team_setting_parts(data: dict[str, Any]) -> set[str]:
     """data 里还是旧格式、会被升级的部分。"""
-    upgrades = {"team_system": _upgrade_system_index, "opening_bonus": _upgrade_opening_bonus}
+    upgrades = {"队伍体系": _upgrade_system_index, "星光加成": _upgrade_opening_bonus}
     return {part for part, upgrade in upgrades.items() if upgrade(data) != data}

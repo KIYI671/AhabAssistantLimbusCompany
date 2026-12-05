@@ -38,8 +38,8 @@ from app.base_combination import (
     TextProgressBar,
 )
 from app.base_tools import BaseCheckBox, BaseComboBox
+from app.card.messagebox_custom import show_unsupported_format_error
 from app.common.ui_config import get_theme_aware_text_browser_qss
-from app.format_notices import show_unsupported_format_error
 from app.language_manager import LanguageManager
 from app.widget.custom_segmented_widget import CustomSegmentedWidget
 from module.config import TeamSetting, cfg, theme_list

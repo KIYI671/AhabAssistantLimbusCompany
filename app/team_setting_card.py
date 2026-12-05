@@ -36,14 +36,13 @@ from app.base_combination import (
     SinnerSelect,
 )
 from app.base_tools import BaseCheckBox, BaseComboBox, BaseLabel, BaseLineEdit, BaseSettingLayout
-from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm
+from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm, show_unsupported_format_error
 from app.common.ui_config import (
     STARLIGHT_BONUS_COSTS,
     get_starlight_action_label,
     get_starlight_bonus_name,
     get_starlight_total_cost_qss,
 )
-from app.format_notices import show_unsupported_format_error
 from app.language_manager import LanguageManager, current_language
 from app.observe_ego_gift_selection import (
     MAX_OBSERVE_GIFT_SELECTIONS,

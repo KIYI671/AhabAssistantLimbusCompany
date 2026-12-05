@@ -42,7 +42,6 @@ Logger()
 # 获取管理员权限
 import pyuac
 
-from app.format_notices import show_startup_notices
 from app.language_manager import LanguageManager
 from app.my_app import MainWindow
 from module.config import cfg
@@ -141,10 +140,6 @@ if __name__ == "__main__":
         # 如果走到这说明刚才的 bind 突然成功了但又瞬间失败，通常直接退出即可
         sys.exit(1)
 
-    def apply_language_and_show_notices():
-        lang_manager.set_language(lang)
-        show_startup_notices(ui)
-
-    QTimer.singleShot(50, apply_language_and_show_notices)
+    QTimer.singleShot(50, lambda: lang_manager.set_language(lang))
 
     sys.exit(app.exec())

@@ -21,7 +21,7 @@ from utils.singletonmeta import SingletonMeta
 
 from .config_typing import ConfigModel
 from .format_version import FORMAT_VERSION_KEY, UNVERSIONED, UnsupportedFormatError, check_format_version
-from .legacy.migration_record import record_migration
+from .legacy.migration_backup import back_up_before_migration
 from .legacy.team_setting import legacy_team_setting_parts
 from .legacy.theme_pack_weights import has_legacy_sections, unmapped_keywords
 from .theme_pack_weights import (
@@ -336,7 +336,7 @@ class Config(metaclass=SingletonMeta):
         teams = (loaded_config.get("teams") or {}).values()
         parts = {part for team in teams if isinstance(team, dict) for part in legacy_team_setting_parts(team)}
         if parts:
-            record_migration(self.backup_path, source, self.config_path.name, parts)
+            back_up_before_migration(self.backup_path, {self.config_path.name: source}, parts)
 
     def _save_config(self) -> None:
         """保存到配置文件（立即写盘）"""
@@ -673,11 +673,8 @@ class Theme_pack_list(metaclass=SingletonMeta):
         self._document_template = self._load_document_template(example_path)
         self.theme_pack_list_path = theme_pack_list_path
         self.theme_pack_weight_path = Path(theme_pack_weight_path)
-        # 更新版本 AALC 写的权重文件：不读也不改，留给界面提示
-        self.unsupported_files: list[str] = []
-        # 先把全局和队伍配置迁移、补全成新格式，再从全局配置文件加载 self.config
-        self._sync_weight_configs()
-        self.config = self.load_weights(self.theme_pack_list_path) or copy.deepcopy(self.default_config)
+        # 全局和队伍配置都迁移、补全成新格式；全局文件读不了时用默认权重
+        self.config = self._sync_weight_configs() or copy.deepcopy(self.default_config)
 
     def build_team_weight_path(self, team_num: int) -> str:
         """构建特定队伍的权重配置文件路径"""
@@ -721,37 +718,49 @@ class Theme_pack_list(metaclass=SingletonMeta):
 
         self.save_config(path=str(target_path), config_data=copy.deepcopy(self.config))
 
-    def _sync_weight_configs(self) -> None:
-        """初始化时把全局与已存在的队伍权重配置迁移、补全成新格式。"""
+    def _sync_weight_configs(self) -> dict | None:
+        """初始化时把全局与已存在的队伍权重配置迁移、补全成新格式。
+
+        返回全局配置；全局文件来自更新版本的 AALC 时返回 None。
+        """
+        global_path = Path(self.theme_pack_list_path)
         team_paths = (
             sorted(self.theme_pack_weight_path.glob("theme_pack_weight_team_*.yaml"), key=lambda item: item.name)
             if self.theme_pack_weight_path.exists()
             else []
         )
-        for path in [Path(self.theme_pack_list_path), *team_paths]:
-            loaded_config = self.load_config(str(path))
-            if loaded_config is None and path != Path(self.theme_pack_list_path):
-                continue
+        # 先读完全部文件再改写：load_config 遇到损坏的文件会退出程序，不能停在改了一半、还没记日志的地方
+        loaded_files = {path: self.load_config(str(path)) for path in [global_path, *team_paths]}
+        normalized_files: dict[Path, dict] = {}
+        for path, loaded_config in loaded_files.items():
             try:
-                normalized = read_theme_pack_weights(loaded_config or {}, self.default_config)
+                normalized_files[path] = read_theme_pack_weights(loaded_config or {}, self.default_config)
             except UnsupportedFormatError as e:
-                log.error(f"{path}: {e}")
-                self.unsupported_files.append(str(path))
-                continue
-            if loaded_config is not None:
-                self._back_up_before_weight_migration(path, loaded_config)
-            if loaded_config != {FORMAT_VERSION_KEY: WEIGHTS_FORMAT_VERSION, **normalized}:
+                log.warning(f"没有读取 {path}，文件保持原样：{e}")
+        self._back_up_before_weight_migration({path: loaded_files[path] or {} for path in normalized_files})
+        for path, normalized in normalized_files.items():
+            if loaded_files[path] != {FORMAT_VERSION_KEY: WEIGHTS_FORMAT_VERSION, **normalized}:
                 self.save_config(path=str(path), config_data=normalized)
+        return normalized_files.get(global_path)
 
-    def _back_up_before_weight_migration(self, path: Path, loaded_config: dict) -> None:
-        """权重文件是旧的按关键词分段格式时，先把原文件备份下来"""
-        version = check_format_version(loaded_config, WEIGHTS_FORMAT_VERSION)
-        if version > UNVERSIONED or not has_legacy_sections(loaded_config):
+    def _back_up_before_weight_migration(self, loaded_files: dict[Path, dict]) -> None:
+        """权重文件里有旧的按关键词分段格式时，先把这些原文件备份下来"""
+        legacy_files = {
+            path: data
+            for path, data in loaded_files.items()
+            if check_format_version(data, WEIGHTS_FORMAT_VERSION) == UNVERSIONED and has_legacy_sections(data)
+        }
+        if not legacy_files:
             return
-        restore_as = path.name
-        if path != Path(self.theme_pack_list_path):
-            restore_as = f"{self.theme_pack_weight_path.name}/{path.name}"
-        record_migration(self.backup_path, path, restore_as, {"theme_pack_weights"}, unmapped_keywords(loaded_config))
+        global_path = Path(self.theme_pack_list_path)
+        sources = {
+            path.name if path == global_path else f"{self.theme_pack_weight_path.name}/{path.name}": path
+            for path in legacy_files
+        }
+        back_up_before_migration(self.backup_path, sources, ["主题包权重"])
+        dropped = set().union(*map(unmapped_keywords, legacy_files.values()))
+        if dropped:
+            log.warning(f"以下旧关键词不在对照表里，权重没有保留：{'、'.join(sorted(dropped))}")
 
     def get_effective_weights(self, team_num: int, use_custom_theme_pack_weight: bool) -> dict:
         """获取当前生效的权重配置：启用自定义权重且队伍文件存在时用队伍的，否则用全局的"""
