@@ -10,10 +10,27 @@ Custom Pivot component with full-width indicator and bottom divider line
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QWidget
-from qfluentwidgets import Pivot, isDarkTheme, qconfig, themeColor
+from qfluentwidgets import Pivot, qconfig, themeColor
 
-from app.common.theme import theme_palette
-from app.common.ui_config import get_pivot_item_qss
+from app.common.theme import render_qss, theme_palette
+
+_ITEM_QSS = """
+    PivotItem[pivotItem="true"] {
+        padding: $spacing_s $spacing_l;
+        font-size: 14px;
+        color: $text_secondary;
+    }
+    PivotItem[pivotItem="true"]:hover {
+        color: $text_primary;
+    }
+    PivotItem[pivotItem="true"][selected="true"] {
+        color: $accent;
+    }
+"""
+
+
+def _item_qss() -> str:
+    return render_qss(_ITEM_QSS, accent=themeColor())
 
 
 class PivotItem(QPushButton):
@@ -50,12 +67,6 @@ class PivotItem(QPushButton):
         self.style().unpolish(self)
         self.style().polish(self)
 
-    def setTextColor(self, light_qss: str, dark_qss: str):
-        """设置文本颜色样式"""
-        # 根据当前主题直接设置样式表
-        qss = dark_qss if isDarkTheme() else light_qss
-        self.setStyleSheet(qss)
-
 
 class FullWidthPivot(Pivot):
     """
@@ -80,13 +91,9 @@ class FullWidthPivot(Pivot):
 
     def _updateTheme(self):
         """主题变化时更新样式"""
-        # 获取当前主题色和对应的QSS
-        color = themeColor().name()
-        light_qss, dark_qss = get_pivot_item_qss(color)
-
-        # 更新所有子项的样式
+        qss = _item_qss()
         for item in self.items.values():
-            item.setTextColor(light_qss, dark_qss)
+            item.setStyleSheet(qss)
 
         self.update()
 
@@ -94,10 +101,7 @@ class FullWidthPivot(Pivot):
         """重写创建item的方法，返回自定义PivotItem"""
         item = PivotItem(routeKey, text, self)
 
-        # 初始化单个item的样式
-        color = themeColor().name()
-        light_qss, dark_qss = get_pivot_item_qss(color)
-        item.setTextColor(light_qss, dark_qss)
+        item.setStyleSheet(_item_qss())
 
         item.clicked.connect(lambda: self._onUiItemClicked(routeKey))
         return item
