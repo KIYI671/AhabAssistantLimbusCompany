@@ -24,6 +24,8 @@ def show_notices(monkeypatch: pytest.MonkeyPatch):
         windows.append(window)
         format_notices.show_startup_notices(window)
         app.processEvents()
+        # 提示要一直留到用户自己关掉
+        assert all(bar.duration < 0 and bar.isClosable for bar in window.findChildren(InfoBar))
         # 正文会按窗口宽度折行
         return [(bar.title, bar.content.replace("\n", "")) for bar in window.findChildren(InfoBar)]
 

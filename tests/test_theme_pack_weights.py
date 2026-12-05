@@ -85,6 +85,17 @@ def test_new_format_value_wins_over_legacy_value_for_same_pack(default: dict) ->
     assert read_theme_pack_weights(mixed, default)["theme_pack_weights"][1001] == 8
 
 
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [({"unknown_weight": -9, "theme_pack_list_cn": {"未知": 3}}, -9), ({"theme_pack_list_cn": {"遗忘": 3}}, -2)],
+    ids=["explicit value wins", "team value kept"],
+)
+def test_legacy_sections_do_not_override_unknown_weight(default: dict, data: dict, expected: int) -> None:
+    base = {**default, "unknown_weight": -2}
+
+    assert read_theme_pack_weights(data, base)["unknown_weight"] == expected
+
+
 def test_normalizing_onto_a_team_config_keeps_values_not_in_the_import(default: dict) -> None:
     team = read_theme_pack_weights({"theme_pack_weights": {1001: 9}}, default)
     imported = read_theme_pack_weights({"theme_pack_list": {"outcast": 5}}, team)
