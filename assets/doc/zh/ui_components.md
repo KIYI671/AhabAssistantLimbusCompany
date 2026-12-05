@@ -137,6 +137,7 @@
   - 设置页里的勾选框按文字宽度算最小宽；新加设置行时不要写死宽度，否则英文文案容易超出 1 个 Tab。
   - 段落之间的距离小于模块之间的距离：同一段说明文字不用空行分段，模块之间用 `Spacing.L` 或更大。
 - 新代码不要再写 `6px`、`10px` 这类网格外的数值；确实需要时（如 1px 描边、指示条高度）可以直接写，不必强行套用 token。
+- **Python 里的手写尺寸**：`setFixed*`、`setMinimum*`、`setMaximum*`、`resize`、`setGeometry` 以及各种 margin、spacing 调用里出现非零数字时，CI 会报错。优先删掉让控件用自己的 `sizeHint()`，间距用 `Spacing`；确实要写死时（如窗口默认大小、按图片尺寸画的控件），把调用和理由加进 `tests/test_ui_conventions.py` 的 `UI_SIZE_ALLOWLIST`，并在 PR 里说明为什么不能用 `sizeHint()` 或 `Spacing`。代码里删掉的调用要同时从名单删掉，CI 会提示。
 
 ## Qt / PySide6 i18n 约定
 
@@ -149,6 +150,6 @@
 
 ## CI 规范检查与历史白名单
 
-- `tests/test_ui_conventions.py`（随 `uv run pytest -ra` 执行）校验主题配色表、i18n 写法、`pyproject.toml` 登记同步、`i18n/myapp_en.ts` 完整性以及 `ui_config.py` 样式冻结。
+- `tests/test_ui_conventions.py`（随 `uv run pytest -ra` 执行）校验主题配色表、i18n 写法、`pyproject.toml` 登记同步、`i18n/myapp_en.ts` 完整性、`ui_config.py` 样式冻结以及手写尺寸是否都在名单里。
 - `scripts/check_ruff.py`（随 CI `Run ruff` 执行）校验全仓 `ruff` 规范。
 - 尚未重构的历史文件暂时列在两处文件的只减不增白名单中；后续重构清理完任意老文件后，需将其从白名单中移除（CI 也会在检测到白名单项已干净时提醒删除）。

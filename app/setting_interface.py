@@ -487,7 +487,7 @@ class SettingInterface(QWidget):
         self.hdr_warning_card = SettingCard(FIF.BRIGHTNESS, "", " ", parent=self.experimental_group)
         self.hdr_warning_switch = SwitchButton(self.hdr_warning_card, IndicatorPosition.RIGHT)
         self.hdr_warning_card.hBoxLayout.addWidget(self.hdr_warning_switch, 0, Qt.AlignmentFlag.AlignRight)
-        self.hdr_warning_card.hBoxLayout.addSpacing(16)
+        self.hdr_warning_card.hBoxLayout.addSpacing(Spacing.L)
         self._retranslate_hdr_warning_card()
         bind_switch(self.hdr_warning_switch, cfg, "experimental_hdr_warning")
 
