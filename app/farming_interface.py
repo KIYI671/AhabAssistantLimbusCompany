@@ -23,7 +23,7 @@ from qfluentwidgets import (
 from app import mediator
 from app.base_combination import *
 from app.base_tools import *
-from app.common.ui_config import get_log_text_edit_qss, set_border_style
+from app.common.theme import Spacing, render_qss, render_qss_pair
 from app.language_manager import LanguageManager
 from app.page_card import (
     PageDailyTask,
@@ -161,6 +161,25 @@ class AfterCompletionActionEditor(FlyoutViewBase):
         self.button_save.setText(self.tr(self._button_save_default))
 
 
+_AFTER_COMPLETION_QSS = """
+    AfterCompletionSelector {
+        border: 1px solid $border;
+        border-radius: $radius_control;
+    }
+"""
+
+# qfluentwidgets TextEdit 自带底色（深色主题下是灰块），hover 底色和 focus 下划线在只读日志框里也没有意义，
+# 所以背景设为 transparent，三种状态统一成同一套样式
+_LOG_TEXT_EDIT_QSS = """
+    TextEdit, TextEdit:hover, TextEdit:focus {
+        color: $text_secondary;
+        background-color: transparent;
+        border: 1px solid $border;
+        padding: $spacing_m;
+    }
+"""
+
+
 class AfterCompletionSelector(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
@@ -195,8 +214,8 @@ class AfterCompletionSelector(QFrame):
         )
 
         self.hbox = QHBoxLayout(self)
-        self.hbox.setContentsMargins(10, 5, 10, 5)
-        self.hbox.setSpacing(8)
+        self.hbox.setContentsMargins(Spacing.S, Spacing.XS, Spacing.S, Spacing.XS)
+        self.hbox.setSpacing(Spacing.S)
 
         self.summary = BodyLabel("", self)
         self.summary.setWordWrap(True)
@@ -225,7 +244,7 @@ class AfterCompletionSelector(QFrame):
         qconfig.themeChangedFinished.connect(self.apply_style)
 
     def apply_style(self):
-        set_border_style(self)
+        self.setStyleSheet(render_qss(_AFTER_COMPLETION_QSS))
 
     def _summary_text(self, actions: list[str], power_action: str) -> tuple[str, str]:
         exit_names = [self.tr(self._action_text[action]) for action in actions if action in self._action_text]
@@ -904,8 +923,7 @@ class FarmingInterfaceRight(QWidget):
         self.scroll_log_edit.setReadOnly(True)
 
     def _apply_theme_style(self):
-        light, dark = get_log_text_edit_qss()
-        setCustomStyleSheet(self.scroll_log_edit, light, dark)
+        setCustomStyleSheet(self.scroll_log_edit, *render_qss_pair(_LOG_TEXT_EDIT_QSS))
         self.scroll_log_edit.layer.hide()  # 隐藏指示线
 
     def __init_layout(self):

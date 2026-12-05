@@ -675,8 +675,6 @@ class ResourceSyncCoordinator(QObject):
         self._status_label.setStyleSheet(
             f"""
             QLabel {{
-                background-color: transparent;
-                border: none;
                 color: {text_color};
                 font-size: 12px;
                 font-weight: 600;

@@ -57,6 +57,7 @@ from app.card.messagebox_custom import (
     MessageBoxEdit,
     MessageBoxSpinbox,
 )
+from app.common.theme import Spacing, render_qss, theme_palette
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
     OBSERVE_COL_VALUES,
@@ -428,9 +429,7 @@ class SinnerSelect(QFrame):
         self.label_pic.setStyleSheet(
             f"""
             QFrame {{
-                background-color: transparent;
                 border-image: url({img_path}/Sinner.png) 0 0 0 0 stretch stretch;
-                border-width: 0px;
             }}"""
         )
 
@@ -507,10 +506,6 @@ class SinnerSelect(QFrame):
             """
             QFrame[checked="true"] {
                 background-color: rgba(28, 28, 28, 0.4); /* 半透明深色遮罩 */
-                border-radius: 12px;
-            }
-            QFrame[checked="false"] {
-                background-color: transparent;
                 border-radius: 12px;
             }
         """
@@ -1515,19 +1510,15 @@ class TextProgressBar(ProgressBar):
             self.setObjectName(f"{parent.objectName()}::TextProgressBar")
         else:
             self.setObjectName("TextProgressBar")
-        self._text_color = QColor(0, 0, 0)
         self.specialValue = 0
-
-    def setTextColor(self, color):
-        """设置文本颜色"""
-        self._text_color = QColor(color)
-        self.update()
+        qconfig.themeChanged.connect(self.update)
 
     def paintEvent(self, e):
+        palette = theme_palette()
         painter = QPainter(self)
         painter.setRenderHints(QPainter.Antialiasing)
 
-        painter.setPen(QColor(114, 114, 114, int(255 / 2)))
+        painter.setPen(palette.border)
 
         r = self.height() / 2
         w = int(self.val / (self.maximum() - self.minimum()) * self.width())
@@ -1537,8 +1528,7 @@ class TextProgressBar(ProgressBar):
 
         painter.setPen(Qt.NoPen)
 
-        bc = QColor(255, 255, 255, int(255 / 2))
-        painter.setBrush(bc)
+        painter.setBrush(palette.fill_subtle)
 
         # 绘制背景
         painter.drawRoundedRect(0, 0, self.width(), self.height(), r + 2, r + 2)
@@ -1553,7 +1543,6 @@ class TextProgressBar(ProgressBar):
         painter.drawRoundedRect(0, 0, w, self.height(), r, r)
         # 然后绘制文本
         if self.isTextVisible():
-            painter.setPen(self._text_color)
             painter.setFont(self.font())
 
             # 使用格式化文本
@@ -1565,9 +1554,10 @@ class TextProgressBar(ProgressBar):
                 .replace("%raw", str(self.specialValue))
             )
 
-            # 添加字体描边效果
-
-            painter.setPen(QColor(255, 255, 255, 155))
+            # 文字同时压在进度条填充色和底色上，用窗口色描边保证两边都看得清
+            halo = QColor(palette.window)
+            halo.setAlpha(155)
+            painter.setPen(halo)
             offsets = [
                 (-1, -1),
                 (-1, 0),
@@ -1584,7 +1574,7 @@ class TextProgressBar(ProgressBar):
                 painter.drawText(rect, Qt.AlignCenter, text)
 
             # 绘制主体文本
-            painter.setPen(self._text_color)
+            painter.setPen(palette.text_primary)
             painter.drawText(self.rect(), Qt.AlignCenter, text)
 
     def percentage(self):
@@ -1592,6 +1582,14 @@ class TextProgressBar(ProgressBar):
         if self.maximum() <= self.minimum():
             return 100
         return int((self.value() - self.minimum()) * 100 / (self.maximum() - self.minimum()))
+
+
+_OBSERVE_ROW_QSS = """
+    QFrame#ObserveGiftSelectionRow {
+        border: 1px solid $border;
+        border-radius: $radius_control;
+    }
+"""
 
 
 class ObserveGiftSelectionRow(QFrame):
@@ -1606,8 +1604,8 @@ class ObserveGiftSelectionRow(QFrame):
         self.setObjectName("ObserveGiftSelectionRow")
 
         self.layout_ = QHBoxLayout(self)
-        self.layout_.setContentsMargins(16, 6, 12, 6)
-        self.layout_.setSpacing(18)
+        self.layout_.setContentsMargins(Spacing.L, Spacing.XS, Spacing.M, Spacing.XS)
+        self.layout_.setSpacing(Spacing.L)
         self.layout_.setAlignment(Qt.AlignLeft)
 
         self.system_label = BodyLabel()
@@ -1664,6 +1662,8 @@ class ObserveGiftSelectionRow(QFrame):
         self.remove_button.clicked.connect(lambda: self.removeRequested.emit(self.row_index))
 
         self.set_selection(ObserveGiftSelection())
+        self._apply_theme_style()
+        qconfig.themeChanged.connect(self._apply_theme_style)
 
     def _populate_system_combo(self):
         self.system_combo.clear()
@@ -1680,7 +1680,7 @@ class ObserveGiftSelectionRow(QFrame):
     def _init_group_layout(self, group_widget: QWidget, label: QLabel, combo: ComboBox):
         group_layout = QHBoxLayout(group_widget)
         group_layout.setContentsMargins(0, 0, 0, 0)
-        group_layout.setSpacing(6)
+        group_layout.setSpacing(Spacing.S)
         group_layout.addWidget(label)
         group_layout.addWidget(combo)
         group_layout.setAlignment(Qt.AlignLeft)
@@ -1715,8 +1715,6 @@ class ObserveGiftSelectionRow(QFrame):
         for combo in (self.system_combo, self.level_combo, self.row_combo, self.col_combo):
             combo.blockSignals(False)
 
-        self._refresh_style()
-
     def retranslate_row(self, labels: dict[str, str], system_options: list[tuple[str, str]]):
         self._labels = labels
         self._system_options = system_options
@@ -1732,6 +1730,5 @@ class ObserveGiftSelectionRow(QFrame):
         self.system_combo.blockSignals(False)
         self.set_selection(current_selection)
 
-    def _refresh_style(self):
-        style = "border: 1px solid rgba(128,128,128,0.18); border-radius: 6px; background-color: transparent;"
-        self.setStyleSheet(f"QFrame#ObserveGiftSelectionRow {{{style}}}")
+    def _apply_theme_style(self):
+        self.setStyleSheet(render_qss(_OBSERVE_ROW_QSS))

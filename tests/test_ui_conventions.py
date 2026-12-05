@@ -14,10 +14,8 @@ COLOR_LITERAL_RE = re.compile(r"(#[0-9a-fA-F]{3,8}\b|rgba?\s*\(\s*\d)")
 # 以下白名单仅放行历史遗留文件，只减不增；随重构清理完毕后必须从白名单移除。
 LEGACY_HARDCODED_COLOR_FILES = frozenset(
     {
-        "app/announcement_board.py",
         "app/base_combination.py",
         "app/common/ui_config.py",
-        "app/page_card.py",
         "app/team_setting_card.py",
         "app/theme_pack_setting_interface.py",
         "app/widget/dev_watermark.py",
@@ -45,41 +43,21 @@ LEGACY_DYNAMIC_I18N_FILES = frozenset(
 
 LEGACY_UI_CONFIG_QSS_FUNCS = frozenset(
     {
-        "get_announcement_content_qss",
-        "get_announcement_footer_qss",
-        "get_announcement_list_qss",
-        "get_announcement_sidebar_qss",
-        "get_log_text_edit_qss",
-        "get_pivot_item_qss",
-        "get_setting_interface_qss",
         "get_starlight_cost_label_qss",
         "get_starlight_level_button_qss",
         "get_starlight_selector_qss",
         "get_starlight_tooltip_qss",
         "get_starlight_total_cost_qss",
-        "get_theme_aware_text_browser_qss",
     }
 )
 
 LEGACY_UI_CONFIG_STYLE_CONSTS = frozenset(
     {
-        "ANNOUNCEMENT_CONTENT_STYLES",
-        "ANNOUNCEMENT_FOOTER_STYLES",
-        "ANNOUNCEMENT_LIST_STYLES",
-        "ANNOUNCEMENT_SIDEBAR_STYLES",
-        "LOG_TEXT_EDIT_STYLES",
-        "MAIN_WINDOW_STYLES",
-        "PIVOT_ITEM_STYLES",
-        "SEGMENTED_WIDGET_QSS",
-        "SETTING_INTERFACE_STYLES",
-        "SETTING_LAYOUT_STYLES",
         "STARLIGHT_COST_LABEL_STYLES",
         "STARLIGHT_LEVEL_BUTTON_STYLES",
         "STARLIGHT_SELECTOR_STYLES",
         "STARLIGHT_TOOLTIP_STYLES",
         "STARLIGHT_TOTAL_COST_STYLES",
-        "THEME_AWARE_TEXT_BROWSER_STYLES",
-        "TITLE_BAR_STYLES",
     }
 )
 

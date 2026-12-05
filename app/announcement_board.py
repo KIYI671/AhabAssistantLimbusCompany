@@ -24,14 +24,63 @@ from qfluentwidgets import (
 from qframelesswindow import FramelessDialog, StandardTitleBar
 
 from app import AnnouncementStatus
-from app.common.ui_config import (
-    get_announcement_content_qss,
-    get_announcement_footer_qss,
-    get_announcement_list_qss,
-    get_announcement_sidebar_qss,
-)
+from app.common.theme import Spacing, accent_tint, render_qss
 from module.config import cfg
 from module.logger import log
+
+_SIDEBAR_QSS = """
+    QFrame#announcementSidebar {
+        background-color: $surface_subtle;
+        border-right: 1px solid $divider;
+    }
+"""
+
+# QListWidget 的 viewport 默认用 palette 的 base 色铺底，必须显式设为 transparent
+_LIST_QSS = """
+    QListWidget {
+        background-color: transparent;
+        border: none;
+        outline: 0px;
+        font-size: 14px;
+    }
+    QListWidget::item {
+        color: $text_primary;
+        padding: $spacing_xs $spacing_s;
+        border-radius: $radius_small;
+    }
+    QListWidget::item:hover {
+        background-color: $fill_hover;
+    }
+    QListWidget::item:selected {
+        background-color: $fill_selected;
+        color: $text_primary;
+    }
+"""
+
+_CONTENT_QSS = """
+    QTextBrowser {
+        color: $text_primary;
+        background-color: $window;
+        border: none;
+        selection-background-color: $selection;
+        selection-color: $text_primary;
+    }
+"""
+
+_FOOTER_QSS = """
+    QFrame#announcementFooter {
+        background-color: $surface_subtle;
+        border-top: 1px solid $divider;
+    }
+"""
+
+_TITLE_BAR_QSS = """
+    QLabel#titleLabel {
+        font-size: 13px;
+        padding: 0 $spacing_xs;
+        color: $text_primary;
+    }
+"""
 
 
 class AnnouncementItem(TypedDict):
@@ -130,6 +179,8 @@ class Announcement(QWidget):
         self.content = QTextBrowser(self)
         self.content.setOpenExternalLinks(True)
         self.content.setAutoFillBackground(True)
+        # 留白放在文档里而不是 QSS padding：QTextBrowser 的 padding 在 viewport 外面，不随内容滚动，文字会从留白下面穿过去被裁掉
+        self.content.document().setDocumentMargin(Spacing.L)
         # 用 Fluent 风格的悬浮滚动条代替原生滚动条，跟随深浅色主题
         self.scroll_delegate = SmoothScrollDelegate(self.content)
 
@@ -451,55 +502,12 @@ class AnnouncementBoard(FramelessDialog):
 
     def _apply_styles(self):
         """应用主题样式到各个组件"""
-        # 获取样式
-        light_sidebar, dark_sidebar = get_announcement_sidebar_qss()
-        light_list, dark_list = get_announcement_list_qss()
-        light_content, dark_content = get_announcement_content_qss()
-        light_footer, dark_footer = get_announcement_footer_qss()
-
-        if isDarkTheme():
-            self.sidebar.setStyleSheet(dark_sidebar)
-            self.title_list.setStyleSheet(dark_list)
-            self.footer.setStyleSheet(dark_footer)
-            # 应用内容区样式
-            self._apply_content_style(dark_content)
-            # 设置标题栏样式
-            self.titleBar.setStyleSheet(
-                """
-                TitleBar {
-                    background-color: rgba(45, 45, 45, 1);
-                    color: white;
-                }
-                QLabel#titleLabel {
-                    background: transparent;
-                    font-size: 13px;
-                    padding: 0 4px;
-                    color: white;
-                }
-                """
-            )
-            self.setStyleSheet("AnnouncementBoard { background-color: rgba(28, 28, 28, 1); }")
-        else:
-            self.sidebar.setStyleSheet(light_sidebar)
-            self.title_list.setStyleSheet(light_list)
-            self.footer.setStyleSheet(light_footer)
-            self._apply_content_style(light_content)
-            # 设置标题栏样式
-            self.titleBar.setStyleSheet(
-                """
-                TitleBar {
-                    background-color: rgba(245, 245, 245, 1);
-                    color: black;
-                }
-                QLabel#titleLabel {
-                    background: transparent;
-                    font-size: 13px;
-                    padding: 0 4px;
-                    color: black;
-                }
-                """
-            )
-            self.setStyleSheet("AnnouncementBoard { background-color: white; }")
+        self.sidebar.setStyleSheet(render_qss(_SIDEBAR_QSS))
+        self.title_list.setStyleSheet(render_qss(_LIST_QSS))
+        self.footer.setStyleSheet(render_qss(_FOOTER_QSS))
+        self._apply_content_style(render_qss(_CONTENT_QSS, selection=accent_tint()))
+        self.titleBar.setStyleSheet(render_qss(_TITLE_BAR_QSS))
+        self.setStyleSheet(render_qss("AnnouncementBoard { background-color: $window; }"))
 
     def _apply_content_style(self, qss: str):
         """应用内容区域样式并加载 Markdown CSS"""

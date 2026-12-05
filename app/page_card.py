@@ -38,7 +38,7 @@ from app.base_combination import (
     TextProgressBar,
 )
 from app.base_tools import BaseCheckBox, BaseComboBox
-from app.common.ui_config import get_theme_aware_text_browser_qss
+from app.common.theme import render_qss_pair
 from app.language_manager import LanguageManager
 from app.widget.custom_segmented_widget import CustomSegmentedWidget
 from module.config import TeamSetting, cfg, theme_list
@@ -515,9 +515,7 @@ class PageMirror(PageCard):
             center=False,
         )
 
-        self.mirror_keyboard_navigation.check_box.toggled.connect(
-            self._on_keyboard_navigation_toggled
-        )
+        self.mirror_keyboard_navigation.check_box.toggled.connect(self._on_keyboard_navigation_toggled)
         self._on_keyboard_navigation_toggled(cfg.mirror_keyboard_navigation)
 
     def _on_keyboard_navigation_toggled(self, checked: bool):
@@ -841,6 +839,18 @@ def transform_image_url(self, tokens, idx, options, env):
     return self.image(tokens, idx, options, env)
 
 
+# qfluentwidgets TextBrowser 自带底色，深色主题下和窗口不一致，改成 $window
+_TEXT_BROWSER_QSS = """
+    ThemeAwareTextBrowser,
+    ThemeAwareTextBrowser:hover,
+    ThemeAwareTextBrowser:focus,
+    ThemeAwareTextBrowser:focus:hover {
+        background-color: $window;
+        border: none;
+    }
+"""
+
+
 class ThemeAwareTextBrowser(TextBrowser):
     """
     支持主题感知图片渲染的自定义 TextBrowser。
@@ -856,8 +866,7 @@ class ThemeAwareTextBrowser(TextBrowser):
     def _apply_theme_style(self):
         """设置 HTML body 一致的背景色"""
         self.layer.hide()  # 隐藏指示线
-        light, dark = get_theme_aware_text_browser_qss()
-        setCustomStyleSheet(self, light, dark)
+        setCustomStyleSheet(self, *render_qss_pair(_TEXT_BROWSER_QSS))
 
     def _dimImage(self, image: QImage, opacity: int = 128) -> QImage:
         """对图片应用暗化效果"""
@@ -867,7 +876,9 @@ class ThemeAwareTextBrowser(TextBrowser):
         painter = QPainter(dimmed)
         painter.drawImage(0, 0, image)
         painter.setCompositionMode(QPainter.CompositionMode_SourceOver)
-        painter.fillRect(dimmed.rect(), QColor(0, 0, 0, opacity))
+        overlay = QColor(Qt.GlobalColor.black)
+        overlay.setAlpha(opacity)
+        painter.fillRect(dimmed.rect(), overlay)
         painter.end()
         return dimmed
 

@@ -70,11 +70,8 @@ class Language(Enum):
     AUTO = QLocale()
 
 
-from app.common.ui_config import (
-    apply_font_config,
-    get_main_window_style,
-    get_title_bar_style,
-)
+from app.common.theme import render_qss, theme_palette
+from app.common.ui_config import apply_font_config
 from app.widget.dev_watermark import DevWatermark
 
 
@@ -476,19 +473,21 @@ class MainWindow(FramelessWindow):
 
     def _apply_theme_styles(self):
         is_dark = isDarkTheme()
-        mainWindow_style = get_main_window_style(is_dark)
-        titleBar_style = get_title_bar_style(is_dark)
+        text = theme_palette(is_dark).text_primary
 
-        self.setStyleSheet(f"MainWindow {{ background-color: {mainWindow_style['bg_color']}; }}")
+        self.setStyleSheet(render_qss("MainWindow { background-color: $window; }", is_dark=is_dark))
         self.titleBar.titleLabel.setStyleSheet(
-            f"QLabel {{ background: transparent; font-size: 13px; padding: 0 4px; color: {titleBar_style['text_color']}; }}"
+            render_qss(
+                "QLabel { font-size: 13px; padding: 0 $spacing_xs; color: $text_primary; }",
+                is_dark=is_dark,
+            )
         )
         for btn in [self.titleBar.minBtn, self.titleBar.maxBtn, self.titleBar.closeBtn]:
-            btn.setNormalColor(titleBar_style["btn_color"])
-            btn.setHoverColor(titleBar_style["btn_color"])
-            btn.setPressedColor(titleBar_style["btn_color"])
-        if not is_dark:
-            self.titleBar.closeBtn.setHoverColor(Qt.white)
+            btn.setNormalColor(text)
+            btn.setHoverColor(text)
+            btn.setPressedColor(text)
+        # 关闭按钮悬停时是红底，图标在两种主题下都用白色
+        self.titleBar.closeBtn.setHoverColor(Qt.white)
         if hasattr(self, "resource_sync_coordinator"):
             self.resource_sync_coordinator.apply_status_style(is_dark)
 
