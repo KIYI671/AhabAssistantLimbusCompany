@@ -4,8 +4,8 @@ from PIL import Image
 
 from module.automation import auto
 from module.config import TeamSetting, cfg
+from module.game_data.keywords import KEYWORD_NAMES, TEAM_SYSTEMS
 from module.game_data.sinners import SINNERS
-from module.game_data.systems import SYSTEM_BY_KEY, SYSTEMS
 from module.logger import log
 from module.ocr import ocr
 from tasks.base.back_init_menu import back_init_menu
@@ -20,7 +20,7 @@ class Shop:
         self.sinner_team = team_setting.sinner_order  # 选择的罪人序列
         # 获取舍弃的饰品体系列表
         self.shop_sell_list = []
-        for system in (system.key for system in SYSTEMS):
+        for system in TEAM_SYSTEMS:
             if system == self.system:
                 continue
             if getattr(team_setting, f"system_{system}", False):
@@ -472,7 +472,7 @@ class Shop:
                     if auto.find_language_text(["残片", "罪孽"], ["fragment", "corrosion", "resources"]):
                         fuse = True
                     else:
-                        if auto.find_language_text(SYSTEM_BY_KEY[self.system].name.zh, self.system):
+                        if auto.find_language_text(KEYWORD_NAMES[self.system].zh, self.system):
                             self.after_fuse_IV()
                             fuse = False
                     auto.mouse_click(ego_gift_get_confirm[0], ego_gift_get_confirm[1])
@@ -629,7 +629,7 @@ class Shop:
                             if auto.find_language_text(["残片", "罪孽"], ["fragment", "corrosion", "resources"]):
                                 pass
                             else:
-                                if auto.find_language_text(SYSTEM_BY_KEY[self.system].name.zh, self.system):
+                                if auto.find_language_text(KEYWORD_NAMES[self.system].zh, self.system):
                                     self.fuse_IV = True
                                     self.fuse_aggressive_switch = False
                                     log.info("合成四级，切换到非激进模式")
