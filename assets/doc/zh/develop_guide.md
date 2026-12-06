@@ -63,3 +63,10 @@ python scripts\translation_files_compile.py
 pyside6-lrelease i18n/myapp_en.ts -qm i18n/myapp_en.qm
 
 ```
+
+注意事项：
+
+- 新增包含可翻译文案的源文件时，需将其加入 `pyproject.toml` 的 `[tool.pyside6-project].files`。
+- `pyside6-project lupdate` 会按文件修改时间判断是否重新提取，`.ts` 较新时可能静默跳过；验证或强制全量提取时，可直接运行 `pyside6-lupdate <文件列表> -ts i18n/myapp_en.ts`。
+- 提交前可运行 `uv run python scripts/check_ruff.py` 和 `uv run pytest -ra` 做与 CI 一致的静态规范与测试检查。
+- 完整 UI 主题配色表、i18n 写法与 CI 历史白名单说明见 [UI 组件开发说明](ui_components.md)。
