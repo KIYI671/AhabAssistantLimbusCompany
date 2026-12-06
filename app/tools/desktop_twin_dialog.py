@@ -1,4 +1,8 @@
 # coding: utf-8
+# 来源：March7thAssistant (https://github.com/moesnow/March7thAssistant)
+# 原作者 moesnow 及贡献者，采用 GNU GPL-3.0 许可证。
+# 本文件由该项目移植并适配 AALC（原类比：约 40%（结构精简重写，核心逻辑移植）），保留原版权声明。
+# 依据 GPL-3.0 第 13 条与 AALC 的 AGPL-3.0 组合，衍生作品沿用 GPL-3.0 授权。
 """桌面分身控制窗口。
 
 从三月七移植并精简：保留会话连接/重连/注销、定向启动分身 AALC、自动登录、
@@ -107,7 +111,7 @@ class _AspectLayout(QLayout):
 class DesktopTwinDialog(QDialog):
     """独立的桌面分身控制窗口。"""
 
-    def __init__(self, parent=None, check_ready=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr("桌面分身"))
         self.setObjectName("desktopTwinDialog")
@@ -116,7 +120,6 @@ class DesktopTwinDialog(QDialog):
         self.setMinimumSize(720, 500)
         self.resize(1024, 660)
 
-        self._check_ready = check_ready
         self._lease = None
         self._child_lease = None
         self._logoff_lease = None
@@ -461,7 +464,7 @@ class DesktopTwinDialog(QDialog):
         except Exception as error:
             self._show_error(error)
             return
-        box = TwinPasswordDialog(account or "", self)
+        box = TwinPasswordDialog(account, self)
         if box.exec():
             self._show_error("")
 
@@ -499,8 +502,6 @@ class DesktopTwinDialog(QDialog):
                 return
         try:
             if self._session is None:
-                if self._check_ready is not None:
-                    self._check_ready()
                 check_parent_session()
                 if self._recovery_session is not None:
                     self._lease = reserve_disconnected_child(self._recovery_session)
@@ -601,78 +602,26 @@ class DesktopTwinDialog(QDialog):
                          authentication_cancelled=authentication_cancelled)
 
     # ---------------------------------------------------------------- 分身内 AALC
-    def _listening_pids(self):
-        """返回当前占用分身单实例端口的进程 PID。"""
-        import psutil
-        port = self._twin_port()
-        result = []
-        for conn in psutil.net_connections(kind="inet"):
-            if (conn.status == psutil.CONN_LISTEN and conn.laddr
-                    and conn.laddr[1] == port and conn.pid):
-                result.append(conn.pid)
-        return result
-
     def _contact_assistant(self):
         """探测分身中的 AALC 是否已启动。
 
-        只认属于本次分身会话的监听进程：上次注销后残留的 AALC 也占着同一端口，
-        裸 connect 会误判成"已在分身里启动"，导致新会话永远拉不起界面。
+        #1065 的实例转发改成了按安装目录 + Windows 会话 ID 隔离的命名管道，
+        直接按目标会话探测即可，不需要端口扫描，也不会误伤同端口的无关程序。
         """
-        import socket
-
-        import win32ts
-
-        if self._session is not None and owned_session_info(self._session) is None:
-            return False
-        port = self._twin_port()
-        target = self._session.session_id if self._session is not None else None
-        if target is not None:
-            try:
-                pids = self._listening_pids()
-                if pids:
-                    for pid in pids:
-                        try:
-                            if win32ts.ProcessIdToSessionId(pid) == target:
-                                return True
-                        except Exception:
-                            continue
-                    return False
-            except Exception:
-                pass  # 权限不足时退回裸连接探测
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=1):
-                return True
-        except OSError:
-            return False
-
-    def _stop_stale_assistant(self):
-        """清掉仍占着分身端口、但属于旧会话的 AALC 进程。"""
-        import win32ts
-
         if self._session is None:
-            return
-        try:
-            pids = self._listening_pids()
-        except Exception:
-            return
-        for pid in pids:
-            try:
-                if win32ts.ProcessIdToSessionId(pid) == self._session.session_id:
-                    continue
-                log.info(f"桌面分身：清理旧会话残留的 AALC 进程 {pid}")
-                import psutil
-                process = psutil.Process(pid)
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except psutil.TimeoutExpired:
-                    process.kill()
-            except Exception as error:
-                log.warning(f"桌面分身：清理残留进程 {pid} 失败（{error}）")
-
-    def _twin_port(self):
-        from utils.desktop_twin_paths import twin_port
-        return twin_port()
+            return False
+        if owned_session_info(self._session) is None:
+            return False
+        from module.system.instance_ipc import (
+            get_instance_ipc_config,
+            resolve_install_dir,
+            send_args_to_existing_instance,
+        )
+        address, family = get_instance_ipc_config(
+            resolve_install_dir(main_file=__file__),
+            session_id=self._session.session_id,
+        )
+        return send_args_to_existing_instance(address, [], family=family, timeout=0.5)
 
     def _open_assistant(self):
         if not self._connected or self._launcher or self._launch_until or self._quit_until or self._logoff_until:
@@ -683,7 +632,6 @@ class DesktopTwinDialog(QDialog):
                 self._child_lease = reserve_connection(self._session.session_id)
             if not self._contact_assistant():
                 self._replace_assistant = False
-                self._stop_stale_assistant()
                 self._launcher = ScheduledLauncher()
                 self._launcher.start(self._session)
                 self._launch_until = time.monotonic() + _LAUNCH_TIMEOUT

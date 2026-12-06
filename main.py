@@ -40,9 +40,6 @@ from module.logger.my_log import Logger
 # 且不能把 --desktop-twin-session 转发给同会话的其它 AALC。
 import utils.desktop_twin_env  # noqa: F401
 
-# 桌面分身参数必须在 config 导入前解析：分身实例要强制前台输入。
-from utils.desktop_twin_env import FORWARDED_ARGS
-
 Logger()
 
 # 获取管理员权限
