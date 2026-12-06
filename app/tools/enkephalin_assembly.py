@@ -16,7 +16,11 @@ from module.automation import auto
 from module.config import cfg
 from module.game_and_screen import screen
 from module.logger import log
-from module.system.game_control_lock import GameControlLock, acquire_game_control_lock
+from module.system.game_control_lock import (
+    GameControlLock,
+    acquire_game_control_lock,
+    game_lock_path_for_config,
+)
 from tasks.tools.enkephalin_assembly import ProductionRunner
 
 
@@ -117,7 +121,8 @@ class ProductionModule(QWidget):
     def start_production(self):
         """启动生产工作线程"""
         if self.worker is None or not self.worker.isRunning():
-            lease = acquire_game_control_lock(self._game_lock_path)
+            lock_path = self._game_lock_path or game_lock_path_for_config(cfg)
+            lease = acquire_game_control_lock(lock_path)
             if lease is None:
                 log.warning("无法启动自动换饼：已有任务正在操作游戏")
                 self.status_label.setText(self.tr("状态：已有任务正在操作游戏"))
