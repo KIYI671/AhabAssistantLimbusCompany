@@ -227,7 +227,7 @@ class AfterCompletionSelector(SimpleCardWidget):
             self._set_after_completion_config([], POWER_ACTION_NONE, persist=False)
 
         self.edit_button.installEventFilter(ToolTipFilter(self))
-        self.summary.installEventFilter(ToolTipFilter(self.summary, position=ToolTipPosition.BOTTOM))
+        self.summary.installEventFilter(ToolTipFilter(self.summary, position=ToolTipPosition.TOP))
 
         self.edit_button.clicked.connect(self._show_editor)
         # 抑制状态决定摘要口径，必须在首次 refresh_from_config 之前就绪。
