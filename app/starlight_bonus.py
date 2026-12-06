@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePol
 from qfluentwidgets import StyleSheetBase, isDarkTheme, setCustomStyleSheet, setStyleSheet
 
 from app import mediator
+from app.common.theme import Spacing
 from app.common.ui_config import (
     STARLIGHT_BONUS_COSTS,
     STARLIGHT_BONUS_TIPS,
@@ -69,13 +70,13 @@ class StarlightToolTipPopup(QFrame):
         self.content_layout.setSpacing(0)
         self.content_layout.addWidget(self.content_label)
 
-    def show_text(self, pos: QPoint, text: str):
+    def show_above(self, anchor: QPoint, text: str):
         self.content_label.setText(text)
         self._apply_theme_style()
         self.content_label.adjustSize()
         self.content_layout.activate()
         self.adjustSize()
-        self.move(self.__fit_to_screen(pos))
+        self.move(self.__fit_to_screen(anchor - QPoint(0, self.height())))
         self.show()
 
     def __fit_to_screen(self, pos: QPoint) -> QPoint:
@@ -156,9 +157,10 @@ class DelayedRichToolTipFilter(QObject):
         cursor_pos = QCursor.pos()
         if not self.widget.rect().contains(self.widget.mapFromGlobal(cursor_pos)):
             return
-        pos = (self.global_pos or cursor_pos) + QPoint(12, 18)
+        widget_top = self.widget.mapToGlobal(QPoint(0, 0)).y()
+        anchor = QPoint((self.global_pos or cursor_pos).x(), widget_top - Spacing.XS)
         text = self.text() if callable(self.text) else self.text
-        _get_starlight_tooltip_popup().show_text(pos, text)
+        _get_starlight_tooltip_popup().show_above(anchor, text)
 
 
 class StarlightNameButton(QPushButton):
