@@ -1,6 +1,7 @@
 import os
 
 from markdown_it import MarkdownIt
+from markdown_it.common.utils import escapeHtml
 from mdit_py_plugins.anchors import anchors_plugin
 from PySide6.QtCore import QCoreApplication, Qt, QUrl
 from PySide6.QtGui import (
@@ -828,6 +829,17 @@ class PageMirror(PageCard):
         super().retranslateUi()
 
 
+def render_code_block(self, tokens, idx, options, env):
+    """Qt 给 <pre> 的每一行单独画底色，行间留缝、空行也画成整条；包进单格表格，由格子画整块底色"""
+    code = escapeHtml(tokens[idx].content.rstrip("\n"))
+    return f'<table class="codeblock" width="100%"><tr><td><pre>{code}</pre></td></tr></table>'
+
+
+def render_code_inline(self, tokens, idx, options, env):
+    """Qt 的行内元素不认 padding，用不换行空格在底色左右留出空隙"""
+    return f"<code>&nbsp;{escapeHtml(tokens[idx].content)}&nbsp;</code>"
+
+
 def transform_image_url(self, tokens, idx, options, env):
     """将本地图片路径转换为 'dimmed:' scheme 以触发 loadResource 处理"""
     token = tokens[idx]
@@ -914,11 +926,14 @@ class MarkdownViewer(QWidget):
                 slug_func=lambda s: s.lower().replace(" ", "-"),
             )
         )
+        self.md.add_render_rule("code_inline", render_code_inline)
         self.md.add_render_rule("image", transform_image_url)
         self.md.use(imgdiv_plugin, class_name="figure", focusable=False, align="center")
 
         self.md.add_render_rule("div_open", render_div_open)
         self.md.add_render_rule("div_close", render_div_close)
+        self.md.add_render_rule("fence", render_code_block)
+        self.md.add_render_rule("code_block", render_code_block)
 
         self.html = """
         <html>
