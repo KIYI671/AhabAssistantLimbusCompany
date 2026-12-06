@@ -87,6 +87,8 @@ class SettingInterface(QWidget):
         self.scroll_widget = QWidget()
         self.scroll_widget.setObjectName("scrollWidget")
         self.expand_layout = ExpandLayout(self.scroll_widget)
+        # 右边距给悬浮滚动条留位置
+        self.expand_layout.setContentsMargins(Spacing.M, 0, Spacing.L, Spacing.L)
         self.content_scroll.setWidget(self.scroll_widget)
         self.content_scroll.enableTransparentBackground()
 

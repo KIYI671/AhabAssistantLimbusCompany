@@ -108,7 +108,7 @@ class BaseCheckBox(BaseLayout):
             self.iconLabel = SettingIconWidget(icon, self)
             self.iconLabel.setFixedSize(icon_size, icon_size)
             self.hBoxLayout.addWidget(self.iconLabel, 0, Qt.AlignLeft)
-            self.hBoxLayout.addSpacing(5)
+            self.hBoxLayout.addSpacing(Spacing.XS)
 
         self.check_box_title = title
         self.tips = tips
@@ -189,7 +189,6 @@ class NormalTextButton(BaseButton):
 
     def __init__(self, button_text, config_name, tactics=1, parent=None):
         super().__init__(config_name, parent=parent)
-        self.setFixedHeight(100)
 
         self.text = button_text
         self.button = PushButton(button_text, self)
@@ -319,7 +318,6 @@ class BaseLabel(BaseLayout):
         self.text = config_name
         self.hBoxLayout.addWidget(self.label, Qt.AlignLeft)
         self.hBoxLayout.setContentsMargins(Spacing.XS, 0, 0, 0)
-        self.setFixedHeight(25)
 
     def add_icon(self, icon):
         self.iconLabel = SettingIconWidget(icon, self)
@@ -431,7 +429,6 @@ class BaseSpinBox(BaseLayout):
         else:
             self.spin_box = SpinBox(self)
         self.hBoxLayout.addWidget(self.spin_box, stretch=1)
-        self.setFixedHeight(50)
         self.spin_box.setMinimum(min_value)
         self.spin_box.setSingleStep(min_step)
         self.spin_box.setAlignment(Qt.AlignCenter)
