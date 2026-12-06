@@ -10,7 +10,6 @@ Usage:
 Features:
 - Auto-restarts when .py files are modified
 - Skips admin permission checks
-- Disables mutex lock (allows multiple instances)
 - Press Ctrl+R to manually reload
 - Press Ctrl+C to exit
 """
@@ -199,7 +198,7 @@ class AALCReloader:
         # Read original main.py
         main_content = (Path.cwd() / "main.py").read_text(encoding="utf-8")
 
-        # Modify to skip admin checks and mutex
+        # Modify to skip admin checks
         dev_content = f"""# Auto-generated development main script
 import os
 os.environ['AALC_DEV_MODE'] = '1'
@@ -210,12 +209,6 @@ os.environ['AALC_DEV_MODE'] = '1'
 
         # Replace admin check
         dev_content = dev_content.replace("if not pyuac.isUserAdmin():", "if False and not pyuac.isUserAdmin():")
-
-        # Replace mutex check
-        dev_content = dev_content.replace(
-            "if not mutex or last_error > 0:",
-            "if False and (not mutex or last_error > 0):",
-        )
 
         dev_main_path.write_text(dev_content, encoding="utf-8")
         return str(dev_main_path)
