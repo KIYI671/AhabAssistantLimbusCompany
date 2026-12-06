@@ -4,6 +4,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, QThread
 from PySide6.QtWidgets import QApplication, QWidget
 from qfluentwidgets import (
     ExpandLayout,
+    InfoBar,
     InfoBarPosition,
     ScrollArea,
 )
@@ -125,6 +126,7 @@ class ToolsInterface(ScrollArea):
         tool.w.destroyed.connect(lambda _: self._restore_button_style(card))
         if tool_name == "screenshot":
             tool.w.on_saved_timestr.connect(self._onScreenshotToolButtonPressed)
+            tool.w.lock_busy.connect(self._on_screenshot_lock_busy)
         if isinstance(tool.w, QThread):
             tool.w.start()
 
@@ -139,6 +141,17 @@ class ToolsInterface(ScrollArea):
     def _restore_button_style(self, card: BasePushSettingCard):
         card.button.setText(QT_TRANSLATE_NOOP("BasePushSettingCard", "运行"))
         card.update_button(is_running=False)
+
+    def _on_screenshot_lock_busy(self):
+        InfoBar.warning(
+            title=self.tr("无法截图"),
+            content=self.tr("已有任务正在操作游戏，请等待其结束后再试"),
+            orient=Qt.Horizontal,
+            isClosable=True,
+            duration=4000,
+            position=InfoBarPosition.BOTTOM_RIGHT,
+            parent=self,
+        )
 
     def _onScreenshotToolButtonPressed(self, time_str: str):
         title = QT_TRANSLATE_NOOP("BaseInfoBar", "截图完成")
