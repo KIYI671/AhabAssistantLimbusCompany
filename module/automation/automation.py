@@ -342,16 +342,18 @@ class Automation(metaclass=SingletonMeta):
 
         return True
 
-    def take_screenshot(self, gray: bool = True) -> Image | None:
+    def take_screenshot(self, gray: bool = True, *, interval: float | None = None) -> Image | None:
         """
         截取当前屏幕并返回图像对象。
         Args:
             gray (bool): 是否将图像转换为灰度图，默认为True。
+            interval: 本次调用的截图间隔下限（秒）；None 沿用全局配置或 0.85 秒兜底，不修改全局配置。
+                实际间隔还受锁等待和截图耗时影响，不保证固定截图周期。
         Returns:
-            Image: 截取当前屏幕的图像对象
+            Image | None: 成功时返回截图，底层截图未取得有效图像时返回 None。
         """
         start_time = time.time()
-        screenshot_interval_time = cfg.screenshot_interval if cfg.screenshot_interval else 0.85
+        screenshot_interval_time = interval if interval is not None else (cfg.screenshot_interval or 0.85)
         while True:
             try:
                 if time.time() - self.last_screenshot_time < screenshot_interval_time:
