@@ -1,4 +1,4 @@
-from PySide6.QtCore import QCoreApplication, QPoint, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Signal
 from PySide6.QtWidgets import QFrame, QPushButton, QVBoxLayout, QWidget
 
 
@@ -39,6 +39,12 @@ class SettingNav(QFrame):
         self.nav_layout.addStretch(1)
         if self.nav_items:
             self.set_active_nav(self.nav_items[0][0], emit_signal=False)
+        self.retranslateUi()
+
+    def changeEvent(self, event):
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslateUi()
+        super().changeEvent(event)
 
     def __make_nav_click_handler(self, key: str):
         """生成导航栏按钮的点击事件处理函数

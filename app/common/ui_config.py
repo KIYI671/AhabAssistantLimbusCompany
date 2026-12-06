@@ -194,57 +194,12 @@ def get_pivot_item_qss(theme_color: str) -> tuple[str, str]:
 
 
 # SegmentedWidget 样式配置
-SEGMENTED_WIDGET_STYLES = {
-    "light": """
-        SegmentedWidget {{
-            background: transparent;
-            border: none;
-        }}
-        SegmentedItem[pivotItem="true"] {{
-            padding: 6px 16px;
-            font-size: 14px;
-            font-weight: 400;
-            color: rgba(0, 0, 0, 0.7);
-            background: transparent;
-            border: none;
-        }}
-        SegmentedItem[pivotItem="true"]:hover {{
-            color: rgba(0, 0, 0, 0.9);
-        }}
-        SegmentedItem[pivotItem="true"][selected="true"] {{
-            color: {theme_color};
-            font-weight: bold;
-        }}
-    """,
-    "dark": """
-        SegmentedWidget {{
-            background: transparent;
-            border: none;
-        }}
-        SegmentedItem[pivotItem="true"] {{
-            padding: 6px 16px;
-            font-size: 14px;
-            font-weight: 400;
-            color: rgba(255, 255, 255, 0.7);
-            background: transparent;
-            border: none;
-        }}
-        SegmentedItem[pivotItem="true"]:hover {{
-            color: rgba(255, 255, 255, 0.9);
-        }}
-        SegmentedItem[pivotItem="true"][selected="true"] {{
-            color: {theme_color};
-            font-weight: bold;
-        }}
-    """,
-}
-
-
-def get_segmented_widget_qss(theme_color: str) -> tuple[str, str]:
-    """Return (light_qss, dark_qss) for SegmentedWidget."""
-    light_qss = SEGMENTED_WIDGET_STYLES["light"].format(theme_color=theme_color)
-    dark_qss = SEGMENTED_WIDGET_STYLES["dark"].format(theme_color=theme_color)
-    return light_qss, dark_qss
+SEGMENTED_WIDGET_QSS = """
+    SegmentedWidget {
+        background: transparent;
+        border: none;
+    }
+"""
 
 
 # 星光加成配置
