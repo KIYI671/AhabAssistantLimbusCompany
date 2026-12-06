@@ -14,8 +14,6 @@ from qfluentwidgets import (
     ScrollArea,
     SmoothMode,
     Theme,
-    isDarkTheme,
-    qconfig,
     setTheme,
 )
 from qfluentwidgets import FluentIcon as FIF
@@ -35,10 +33,10 @@ from app.base_combination import (
     SwitchSettingCard,
 )
 from app.card.messagebox_custom import BaseInfoBar
-from app.common.ui_config import get_setting_interface_qss
+from app.common.theme import Spacing
 from app.language_manager import SUPPORTED_LANG_NAME, LanguageManager
 from app.theme_pack_setting_interface import ThemePackSettingDialog
-from app.widget.setting_nav import SettingNav
+from app.widget.setting_nav import SECTION_TOP_MARGIN, SettingNav
 from module.config import cfg, theme_list
 from module.update.check_update import check_update
 from utils.adb_endpoint import normalize_adb_host
@@ -62,10 +60,6 @@ class SettingInterface(QWidget):
         self.__initLayout()
         self.__init_nav()
 
-        # 再应用主题样式并注册主题切换监听。
-        self._apply_theme_style()
-        qconfig.themeChanged.connect(self._apply_theme_style)
-
         # 最后连接交互信号并注册到语言管理器。
         self.__connect_signal()
         self.setObjectName("SettingInterface")
@@ -80,6 +74,7 @@ class SettingInterface(QWidget):
 
         # left navigation frame
         self.setting_nav = SettingNav(self)
+        self._scrolling_from_nav = False
 
         # right scroll area with existing content
         self.content_scroll = ScrollArea(self)
@@ -88,12 +83,14 @@ class SettingInterface(QWidget):
         self.content_scroll.scrollDelagate.verticalSmoothScroll.duration = 100
         self.content_scroll.setWidgetResizable(True)
         self.content_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.content_scroll.enableTransparentBackground()
 
         self.scroll_widget = QWidget()
         self.scroll_widget.setObjectName("scrollWidget")
         self.expand_layout = ExpandLayout(self.scroll_widget)
+        # 右边距给悬浮滚动条留位置
+        self.expand_layout.setContentsMargins(Spacing.M, 0, Spacing.L, Spacing.L)
         self.content_scroll.setWidget(self.scroll_widget)
+        self.content_scroll.enableTransparentBackground()
 
         # assemble
         self.main_layout.addWidget(self.setting_nav)
@@ -607,18 +604,17 @@ class SettingInterface(QWidget):
     def __on_nav_clicked(self, key: str, widget):
         """导航栏点击，滚动到指定内容"""
         target_y = widget.mapTo(self.scroll_widget, QPoint(0, 0)).y()
-        bar = self.content_scroll.verticalScrollBar()
-        # Offset to prevent the card from sticking exactly to the top edge
-        SCROLL_OFFSET_PX = 8
-        bar.setValue(max(0, target_y - SCROLL_OFFSET_PX))
+        # 滚到底也到不了最后几组时，按滚动位置算出来的会是前面的组，所以点击引起的滚动不反过来改高亮
+        self._scrolling_from_nav = True
+        try:
+            self.content_scroll.verticalScrollBar().setValue(max(0, target_y - SECTION_TOP_MARGIN))
+        finally:
+            self._scrolling_from_nav = False
 
-    def __on_content_scrolled(self, value: int):
+    def __on_content_scrolled(self, _value: int):
         """内容区域滚动，同步高亮导航栏"""
-        self.setting_nav.process_content_scrolled(value, self.scroll_widget)
-
-    def _apply_theme_style(self, *_):
-        light_qss, dark_qss = get_setting_interface_qss()
-        self.setStyleSheet(dark_qss if isDarkTheme() else light_qss)
+        if not self._scrolling_from_nav:
+            self.setting_nav.process_content_scrolled(self.content_scroll.verticalScrollBar(), self.scroll_widget)
 
     def __connect_signal(self):
         """连接设置页卡片与处理函数之间的信号。"""
@@ -731,7 +727,7 @@ class SettingInterface(QWidget):
         self.simulator_setting_group.adjustSize()
 
     def __onZoomCardValueChanged(self):
-        bar = BaseInfoBar.success(
+        BaseInfoBar.success(
             title=QT_TRANSLATE_NOOP("BaseInfoBar", "更改将在重新启动后生效"),
             content="",
             orient=Qt.Horizontal,
@@ -762,8 +758,6 @@ class SettingInterface(QWidget):
         dialog.exec()
 
     def retranslateUi(self):
-        self.setting_nav.retranslateUi()
-
         self.game_setting_group.retranslateUi()
         self.game_setting_card.retranslateUi()
         self.auto_hard_mirror_card.retranslateUi()
