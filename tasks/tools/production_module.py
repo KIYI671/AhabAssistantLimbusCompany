@@ -12,13 +12,14 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from qfluentwidgets import CheckBox, qconfig
+from qfluentwidgets import CheckBox, InfoBar, InfoBarPosition, qconfig
 
 from module.automation import auto
 from module.config import cfg
 from module.game_and_screen import screen
 from module.logger import log
 from module.my_error.my_error import userStopError
+from module.system.game_control_lock import GameControlLock, acquire_game_control_lock
 from tasks.base.back_init_menu import back_init_menu
 from tasks.base.make_enkephalin_module import (
     get_current_enkephalin,
@@ -199,6 +200,8 @@ class ProductionModule(QWidget):
         super().__init__()
 
         self.worker = None
+        self._game_lock_path = None
+        self._active_lock_lease: tuple[object, GameControlLock] | None = None
 
         # 关闭时删除自身，不影响其他窗口/应用
         self.setAttribute(Qt.WA_DeleteOnClose, True)
@@ -256,16 +259,46 @@ class ProductionModule(QWidget):
         apply_tool_window_theme(self, "ProductionModule")
         self.status_label.setStyleSheet(get_status_label_style())
 
+    def _release_lease_for(self, worker: object) -> None:
+        if self._active_lock_lease is not None and self._active_lock_lease[0] is worker:
+            _, lease = self._active_lock_lease
+            self._active_lock_lease = None
+            lease.release()
+
     def start_production(self):
         """启动生产工作线程"""
         if self.worker is None or not self.worker.isRunning():
-            self.worker = ProductionWork(self.kill_game_box.isChecked())
-            self.worker.finished.connect(self.on_production_finished)
-            self.worker.production_executed.connect(self.on_production_executed)
-            self.worker.error_occurred.connect(self.on_error_occurred)
-            self.worker.initialization_complete.connect(self.on_initialization_complete)
-            self.worker.on_waiting_occurred.connect(self.on_waiting_occurred)
-            self.worker.start()
+            lease = acquire_game_control_lock(self._game_lock_path)
+            if lease is None:
+                log.warning("无法启动自动换饼：已有任务正在操作游戏")
+                self.status_label.setText(self.tr("状态：已有任务正在操作游戏"))
+                self.log_text.append(self.tr("无法启动：已有任务正在操作游戏"))
+                InfoBar.warning(
+                    title=self.tr("无法启动"),
+                    content=self.tr("已有任务正在操作游戏，请等待其结束后再试"),
+                    orient=Qt.Horizontal,
+                    isClosable=True,
+                    duration=4000,
+                    position=InfoBarPosition.TOP_RIGHT,
+                    parent=self,
+                )
+                return
+            try:
+                worker = ProductionWork(self.kill_game_box.isChecked())
+                self.worker = worker
+                self._active_lock_lease = (worker, lease)
+                worker.finished.connect(lambda w=worker, lk=lease: self.on_production_finished(w, lk))
+                worker.production_executed.connect(self.on_production_executed)
+                worker.error_occurred.connect(self.on_error_occurred)
+                worker.initialization_complete.connect(self.on_initialization_complete)
+                worker.on_waiting_occurred.connect(self.on_waiting_occurred)
+                worker.start()
+            except Exception:
+                lease.release()
+                if self._active_lock_lease is not None and self._active_lock_lease[1] is lease:
+                    self._active_lock_lease = None
+                self.worker = None
+                raise
             stop_msg = self.tr("中止工作")
             self.start_stop_button.setText(stop_msg)
             self.log_text.append("正在初始化游戏...")
@@ -277,24 +310,33 @@ class ProductionModule(QWidget):
         self.log_text.append("游戏初始化完成，开始工作")
         self.status_label.setText("状态：工作中...")
 
-    def on_production_finished(self):
+    def on_production_finished(self, worker=None, lease: GameControlLock | None = None):
+        if lease is not None:
+            lease.release()
+        if worker is not None and self._active_lock_lease is not None and self._active_lock_lease[0] is worker:
+            self._active_lock_lease = None
+        if worker is not None and self.worker is not worker:
+            return
         self.log_text.append("工作线程已停止")
         self.start_stop_button.setText(self.start_msg)
         self.status_label.setText("状态：已停止")
 
     def stop_production(self):
         """停止工作工作线程"""
-        if self.worker.isRunning():
+        worker = self.worker
+        if worker is not None and worker.isRunning():
             self.log_text.append("中止：等待工作线程停止...")
-            self.worker.stop()
-            self.worker.wait(1000)  # 等待1秒
-            if self.worker.isRunning():
-                self.worker.terminate()
-                self.worker.wait(1000)
+            worker.stop()
+            worker.wait(1000)  # 等待1秒
+            if worker.isRunning():
+                worker.terminate()
+                worker.wait(1000)
             self.kill_game_box.setDisabled(False)
             if cfg.set_reduce_miscontact and not cfg.simulator:
                 screen.reset_win()
             auto.clear_img_cache()
+        if worker is not None and not worker.isRunning():
+            self._release_lease_for(worker)
 
     def toggle_production(self):
         """切换生产状态"""
@@ -334,11 +376,15 @@ class ProductionModule(QWidget):
     def closeEvent(self, event):
         """窗口关闭时停止所有定时器和工作线程"""
         # 停止工作线程
-        if hasattr(self, "worker") and self.worker:
-            self.worker.stop()
-            self.worker.wait(3000)  # 等待最多3秒
-            if self.worker.isRunning():
-                self.worker.terminate()
+        worker = getattr(self, "worker", None)
+        if worker:
+            worker.stop()
+            worker.wait(3000)  # 等待最多3秒
+            if worker.isRunning():
+                worker.terminate()
+                worker.wait(1000)
+            if not worker.isRunning():
+                self._release_lease_for(worker)
 
         # 资源清理
         if self.worker is not None and self.worker.isRunning():

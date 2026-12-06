@@ -10,6 +10,7 @@ import win32gui
 from PIL import Image
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
+from qfluentwidgets import InfoBar, InfoBarPosition
 
 from module.automation import auto
 from module.automation.input_handlers.input import BackgroundInput, Input
@@ -18,6 +19,7 @@ from module.config import cfg
 from module.game_and_screen import screen
 from module.logger import log
 from module.ocr import ocr
+from module.system.game_control_lock import GameControlLock, acquire_game_control_lock
 from tasks.base.retry import get_task_stall_timeout, retry
 from tasks.tools.schemacraft_map import FloorMap, read_map
 from tasks.tools.ui_style import apply_tool_window_theme
@@ -815,6 +817,7 @@ class SchemacraftTool(QWidget):
         self.worker = None
         self.can_start = None
         self.closing = False
+        self._game_lock_path = None
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle("图式构筑")
         self.status = QLabel("击败第一层首领后结算并自动重开。请使用英文游戏界面。Steam 模式需保持游戏在前台。")
@@ -838,15 +841,40 @@ class SchemacraftTool(QWidget):
         if self.can_start is not None and not self.can_start():
             self.status.setText("请先停止主任务并关闭其他小工具。")
             return
-        self.worker = SchemacraftRun(self)
-        self.worker.status.connect(self.status.setText)
-        self.worker.finished.connect(self.on_finished)
-        self.button.setText("停止")
-        self.worker.start()
+        lease = acquire_game_control_lock(self._game_lock_path)
+        if lease is None:
+            log.warning("无法启动图式构筑：已有任务正在操作游戏")
+            self.status.setText("已有任务正在操作游戏，请等待其结束后再试。")
+            InfoBar.warning(
+                title="无法启动",
+                content="已有任务正在操作游戏，请等待其结束后再试",
+                orient=Qt.Horizontal,
+                isClosable=True,
+                duration=4000,
+                position=InfoBarPosition.TOP_RIGHT,
+                parent=self,
+            )
+            return
+        try:
+            worker = SchemacraftRun(self)
+            self.worker = worker
+            worker.status.connect(self.status.setText)
+            worker.finished.connect(lambda w=worker, lk=lease: self.on_finished(w, lk))
+            self.button.setText("停止")
+            worker.start()
+        except Exception:
+            lease.release()
+            self.worker = None
+            raise
 
-    def on_finished(self):
-        self.worker.deleteLater()
-        self.worker = None
+    def on_finished(self, worker=None, lease: GameControlLock | None = None):
+        if lease is not None:
+            lease.release()
+        if worker is not None and self.worker is not worker:
+            return
+        if self.worker is not None:
+            self.worker.deleteLater()
+            self.worker = None
         if self.closing:
             self.close()
             return

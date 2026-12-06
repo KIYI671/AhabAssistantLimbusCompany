@@ -9,6 +9,8 @@ from qfluentwidgets import (
     CheckBox,
     ComboBox,
     FlyoutViewBase,
+    InfoBar,
+    InfoBarPosition,
     PopUpAniStackedWidget,
     PrimaryPushButton,
     PushButton,
@@ -23,6 +25,7 @@ from qfluentwidgets import (
 from app import mediator
 from app.base_combination import *
 from app.base_tools import *
+from app.card.messagebox_custom import BaseInfoBar
 from app.common.ui_config import get_log_text_edit_qss, set_border_style
 from app.language_manager import LanguageManager
 from app.page_card import (
@@ -50,7 +53,10 @@ from module.game_and_screen import screen
 from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
 from module.logger.my_log import ui_log_dispatcher
+from module.start_command import StartRequest
+from module.system.game_control_lock import GameControlLock, acquire_game_control_lock
 from module.system_actions import (
+    autodaily_exit_to_after_completion_config,
     get_after_completion_config,
     set_after_completion_config,
 )
@@ -425,6 +431,8 @@ class FarmingInterfaceLeft(QWidget):
         self.setObjectName("FarmingInterfaceLeft")
 
         self.my_script = None
+        self._game_lock_path = None
+        self._active_lock_lease: tuple[object, GameControlLock] | None = None
 
         self.__init_widget()
         self.__init_card()
@@ -677,7 +685,24 @@ class FarmingInterfaceLeft(QWidget):
                 auto.clear_img_cache()
             mediator.mirror_bar_kill_signal.emit()
 
-    def start_tasks_from_command(self):
+    def _apply_schedule_tasks(self, schedule_id: str) -> tuple[tuple[str, ...], str]:
+        exit_task = cfg.get_value(schedule_id + "_task_exit")
+        actions, power_action = autodaily_exit_to_after_completion_config(exit_task)
+        autodaily_task = cfg.get_value(schedule_id + "_task")
+        boxes = (
+            self.daily_task.box,
+            self.get_reward.box,
+            self.buy_enkephalin.box,
+            self.mirror.box,
+        )
+        for enabled, box in zip(autodaily_task, boxes):
+            if enabled:
+                box.set_check_true()
+            else:
+                box.set_check_false()
+        return tuple(actions), power_action
+
+    def start_tasks_from_command(self, request: StartRequest | None = None):
         """Start a command/scheduled task without toggling a running task to stop."""
         if self.my_script is not None and self.my_script.isRunning():
             log.warning("收到命令行或定时启动请求，但已有脚本正在运行，本次启动请求已安全跳过")
@@ -685,14 +710,49 @@ class FarmingInterfaceLeft(QWidget):
         if self.link_start_button.get_text() != "Link Start!":
             log.warning("启动按钮状态与脚本线程不一致，已恢复为空闲状态后继续定时启动")
             self._on_script_finished()
-        self.start_and_stop_tasks()
+        if request is None:
+            self.start_and_stop_tasks()
+            return
+
+        tools_interface = getattr(self.window(), "tools_interface", None)
+        if tools_interface is not None and tools_interface.schemacraft_running():
+            log.warning("图式构筑正在运行，请先停止后再启动主任务")
+            return
+
+        lease = self._acquire_game_lock_or_warn()
+        if lease is None:
+            return
+
+        try:
+            after_completion = request.after_completion
+            if request.schedule_id is not None:
+                after_completion = self._apply_schedule_tasks(request.schedule_id)
+            if self.check_setting() is False:
+                lease.release()
+                return
+            if after_completion is not None:
+                actions, power_action = after_completion
+                self.after_completion_selector.set_from_external(list(actions), power_action)
+        except Exception as exc:
+            lease.release()
+            log.error(f"准备命令行任务失败: {exc}")
+            return
+
+        self.link_start_button.set_text("S t o p !")
+        self.sync_pause_resume_button()
+        self._disable_setting(self.parent())
+        self.create_and_start_script(lease=lease)
+
+    def _restore_start_button_ui(self):
+        self.link_start_button.set_text("Link Start!")
+        if self.parent() is not None:
+            self._enable_setting(self.parent())
+        self.reset_pause_resume_button()
 
     def _on_script_finished(self):
         # 自然结束只做 UI 收尾；不要复用“手动停止”入口，否则会重复触发窗口清理。
         log.debug("脚本自然结束，执行 UI 收尾，不再重复重置游戏窗口")
-        self.link_start_button.set_text("Link Start!")
-        self._enable_setting(self.parent())
-        self.reset_pause_resume_button()
+        self._restore_start_button_ui()
         mediator.refresh_teams_order.emit()
         mediator.mirror_bar_kill_signal.emit()
 
@@ -744,27 +804,68 @@ class FarmingInterfaceLeft(QWidget):
                 # 递归处理子部件的子部件（如布局中的嵌套控件）
                 self._enable_setting(child)
 
-    def create_and_start_script(self):
+    def _release_lease_for(self, script: object) -> None:
+        if self._active_lock_lease is not None and self._active_lock_lease[0] is script:
+            _, lease = self._active_lock_lease
+            self._active_lock_lease = None
+            lease.release()
+
+    def _on_script_thread_finished(self, script: object, lease: GameControlLock) -> None:
+        lease.release()
+        if self._active_lock_lease is not None and self._active_lock_lease[0] is script:
+            self._active_lock_lease = None
+
+    def _acquire_game_lock_or_warn(self) -> GameControlLock | None:
+        lease = acquire_game_control_lock(self._game_lock_path)
+        if lease is None:
+            log.warning("无法获取游戏控制锁：已有任务正在操作游戏")
+            self._restore_start_button_ui()
+            InfoBar.warning(
+                title=self.tr("无法启动任务"),
+                content=self.tr("已有任务正在操作游戏，请等待其结束后再试"),
+                orient=Qt.Horizontal,
+                isClosable=True,
+                duration=5000,
+                position=InfoBarPosition.TOP_RIGHT,
+                parent=self.window(),
+            )
+            return None
+        return lease
+
+    def create_and_start_script(self, *, lease: GameControlLock | None = None):
+        if lease is None:
+            lease = self._acquire_game_lock_or_warn()
+            if lease is None:
+                return
         try:
             msg = "开始进行所有任务"
             log.info(msg)
             ui_log_dispatcher.clear()
             # 启动脚本线程
-            self.my_script = my_script_task()
+            script = my_script_task()
+            self.my_script = script
             # 设置脚本线程为守护(当程序被关闭，一起停止)
-            self.my_script.daemon = True
-            self.my_script.finished.connect(mediator.script_finished.emit)
-            self.my_script.start()
+            script.daemon = True
+            self._active_lock_lease = (script, lease)
+            script.finished.connect(lambda s=script, lk=lease: self._on_script_thread_finished(s, lk))
+            script.finished.connect(mediator.script_finished.emit)
+            script.start()
         except Exception as e:
+            lease.release()
+            if self._active_lock_lease is not None and self._active_lock_lease[1] is lease:
+                self._active_lock_lease = None
+            self.my_script = None
             log.error(f"启动脚本失败: {e}")
-            self.link_start_button.set_text("Link Start!")
-            self._enable_setting(self.parent())
-            self.reset_pause_resume_button()
+            self._restore_start_button_ui()
 
     def stop_script(self):
-        if self.my_script and self.my_script.isRunning():
+        script = self.my_script
+        if script and script.isRunning():
             log.debug("正在终止脚本线程...")
-            self.my_script.terminate()  # 终止线程
+            script.terminate()  # 终止线程
+            script.wait(1000)
+        if script is not None and not script.isRunning():
+            self._release_lease_for(script)
 
     def my_stop_shortcut(self):
         current_text = self.link_start_button.get_text()
