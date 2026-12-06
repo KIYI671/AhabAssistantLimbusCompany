@@ -33,6 +33,7 @@ from app.base_combination import (
     SwitchSettingCard,
 )
 from app.card.messagebox_custom import BaseInfoBar
+from app.common.theme import Spacing
 from app.language_manager import SUPPORTED_LANG_NAME, LanguageManager
 from app.theme_pack_setting_interface import ThemePackSettingDialog
 from app.widget.setting_nav import SECTION_TOP_MARGIN, SettingNav
@@ -86,6 +87,8 @@ class SettingInterface(QWidget):
         self.scroll_widget = QWidget()
         self.scroll_widget.setObjectName("scrollWidget")
         self.expand_layout = ExpandLayout(self.scroll_widget)
+        # 右边距给悬浮滚动条留位置
+        self.expand_layout.setContentsMargins(Spacing.M, 0, Spacing.L, Spacing.L)
         self.content_scroll.setWidget(self.scroll_widget)
         self.content_scroll.enableTransparentBackground()
 

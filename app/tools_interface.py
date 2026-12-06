@@ -11,6 +11,7 @@ from qfluentwidgets import FluentIcon as FIF
 
 from app.base_combination import BasePushSettingCard, BaseSettingCardGroup
 from app.card.messagebox_custom import BaseInfoBar
+from app.common.theme import Spacing
 from app.language_manager import LanguageManager
 from tasks import tools
 
@@ -33,6 +34,8 @@ class ToolsInterface(ScrollArea):
         self.scroll_widget = QWidget()
         self.scroll_widget.setObjectName("scrollWidget")
         self.expand_layout = ExpandLayout(self.scroll_widget)
+        # 右边距给悬浮滚动条留位置
+        self.expand_layout.setContentsMargins(0, 0, Spacing.L, Spacing.L)
         self.setWidgetResizable(True)
 
     def __init_card(self):

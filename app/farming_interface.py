@@ -86,8 +86,8 @@ class AfterCompletionActionEditor(FlyoutViewBase):
         self._button_save_default = QT_TRANSLATE_NOOP("AfterCompletionActionEditor", "保存为默认")
 
         self.vbox = QVBoxLayout(self)
-        self.vbox.setSpacing(10)
-        self.vbox.setContentsMargins(18, 14, 18, 14)
+        self.vbox.setSpacing(Spacing.S)
+        self.vbox.setContentsMargins(Spacing.L, Spacing.M, Spacing.L, Spacing.M)
 
         self.label_actions = BodyLabel(self._title_actions)
         self.vbox.addWidget(self.label_actions)
@@ -367,6 +367,8 @@ class FarmingInterface(QWidget):
         super().__init__(parent=parent)
         # objectName 由 addSubInterface 设置，这里不需要设置
         self.hbox_layout = QHBoxLayout(self)
+        self.hbox_layout.setContentsMargins(0, 0, 0, 0)
+        self.hbox_layout.setSpacing(Spacing.L)
         self.hbox_layout_left = QVBoxLayout()
         self.hbox_layout_center = QVBoxLayout()
         self.hbox_layout_right = QVBoxLayout()
@@ -442,6 +444,7 @@ class FarmingInterfaceLeft(QWidget):
 
     def __init_widget(self):
         self.hbox_layout = QVBoxLayout(self)
+        self.hbox_layout.setContentsMargins(0, 0, 0, 0)
         self.setting_layout = QVBoxLayout()
         self.setting_options = QVBoxLayout()
         self.setting_options.setSpacing(10)
@@ -903,6 +906,7 @@ class FarmingInterfaceRight(QWidget):
 
     def __init_widget(self):
         self.main_layout = QVBoxLayout(self)
+        self.main_layout.setContentsMargins(0, 0, 0, 0)
 
     def __init_card(self):
         self.scroll_log_edit = PlainTextEdit()

@@ -46,7 +46,7 @@ class SettingNav(SimpleCardWidget):
         for key, title, _widget in self.nav_items:
             item = QListWidgetItem(title)
             # ListWidget 的 delegate 只认每行自己的字体，没设就画 13px，列表的 setFont() 不起作用
-            item.setFont(getFont(FontSize.BODY))
+            item.setFont(getFont(FontSize.BODY_LARGE))
             item.setData(Qt.ItemDataRole.UserRole, key)
             self.nav_list.addItem(item)
             self.nav_rows[key] = item
