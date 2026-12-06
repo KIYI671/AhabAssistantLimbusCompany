@@ -183,13 +183,16 @@ def _action_exit_game() -> None:
                 if ret == 0:
                     log.info("已执行：退出游戏")
                     return
-        # 兜底：按进程名结束
+        # 兜底：按进程名结束，但只结束当前用户、当前会话、路径相符的进程。
+        # 不能用 taskkill /IM：那会连主桌面/其它会话的同名游戏一起杀掉。
+        from module.game_and_screen.game import terminate_named_process
+
         game_process_name = cfg.get_value("game_process_name", "")
-        ret = _run_command(["taskkill", "/F", "/IM", game_process_name])
-        if ret == 0:
-            log.info("已执行：退出游戏（进程名兜底）")
+        game_path = cfg.get_value("game_path", "") or None
+        if terminate_named_process(game_process_name, executable=game_path):
+            log.info("已执行：退出游戏（本会话进程名兜底）")
         else:
-            log.warning("退出游戏失败：未找到可关闭进程或权限不足")
+            log.warning("退出游戏失败：未找到本会话内可关闭的同名进程")
     except Exception:
         log.exception("退出游戏失败")
 

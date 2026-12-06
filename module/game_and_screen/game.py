@@ -17,6 +17,44 @@ def my_session_id() -> int:
     return int(sid.value)
 
 
+def terminate_named_process(target_process_name, termination_timeout=10, *, executable=None):
+    """只结束属于当前用户和当前会话的同名进程，不误杀其它桌面的游戏。
+
+    移植自 March7thAssistant module/game/local.py 的同名方法。
+    """
+    import getpass
+
+    import win32ts
+
+    current_user = getpass.getuser()
+    session_id = my_session_id()
+    expected_path = os.path.normcase(os.path.abspath(executable)) if executable else None
+    success = False
+    for proc in psutil.process_iter(attrs=["pid", "name", "username"]):
+        try:
+            name = proc.info["name"]
+            user = (proc.info["username"] or "").split("\\")[-1]
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+        if not name or target_process_name.lower() not in name.lower() or user != current_user:
+            continue
+        try:
+            if win32ts.ProcessIdToSessionId(proc.pid) != session_id:
+                continue
+            if expected_path and os.path.normcase(proc.exe()) != expected_path:
+                continue
+            proc.terminate()
+            try:
+                proc.wait(timeout=termination_timeout)
+            except psutil.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=3)
+            success = True
+        except Exception:
+            continue
+    return success
+
+
 class Game(metaclass=SingletonMeta):
     def __init__(self, logger):
         self.game_path = cfg.game_path
@@ -34,16 +72,11 @@ class Game(metaclass=SingletonMeta):
         会骗过启动逻辑导致永远无法真正重启，这里顺手清理。
         刚启动的游戏还没来得及创建窗口，给宽限期避免误杀。
         """
-        from utils.desktop_twin_env import in_desktop_twin
-        twin = in_desktop_twin()
-        if twin:
-            # 用本进程会话 ID，不用活动控制台会话（分身不是活动会话）
-            import ctypes
+        # 主桌面和分身都只认本会话的进程。跨会话同名进程一律跳过，
+        # 否则任意一边都可能把另一边的游戏当僵尸进程杀掉。
+        import win32ts
 
-            import win32ts
-            sid = ctypes.c_uint32()
-            ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(sid))
-            my_session = int(sid.value)
+        my_session = my_session_id()
 
         for proc in psutil.process_iter(["name", "pid"]):
             try:
@@ -51,15 +84,13 @@ class Game(metaclass=SingletonMeta):
                 proc_name = proc.info["name"]
                 # 精确匹配进程名（区分大小写，取决于系统）
                 if self.process_name in proc_name:
-                    # 分身会话看不到主桌面的游戏窗口，绝不能把主桌面的游戏
-                    # 当成僵尸进程杀掉。跨会话进程一律跳过。
-                    if twin:
-                        try:
-                            if win32ts.ProcessIdToSessionId(proc.pid) != my_session:
-                                self.log.debug(f"跳过其它会话的游戏进程 {proc.pid}")
-                                continue
-                        except Exception:
+                    # 跨会话进程一律跳过，主桌面和分身都不能杀掉对方的游戏。
+                    try:
+                        if win32ts.ProcessIdToSessionId(proc.pid) != my_session:
+                            self.log.debug(f"跳过其它会话的游戏进程 {proc.pid}")
                             continue
+                    except Exception:
+                        continue
                     if win32gui.FindWindow("UnityWndClass", cfg.game_title_name):
                         self.log.debug(f"游戏已启动：{self.process_name}，进程ID：{proc.pid}")
                         return True
@@ -75,19 +106,13 @@ class Game(metaclass=SingletonMeta):
         return False
 
     def start_game(self) -> bool:
-        """启动游戏"""
-        from utils.desktop_twin_env import in_desktop_twin
-        if in_desktop_twin():
-            # 分身里不经过 Steam 自动拉起：游戏由用户在 RDP 桌面里手动打开。
-            # 同时用 check_game_config 拒绝其它会话已有游戏的情况，避免两个会话
-            # 同时操作同一个游戏。
-            from utils.desktop_twin import DesktopTwinError, check_game_config
-            try:
-                check_game_config(cfg, my_session_id())
-            except DesktopTwinError as error:
-                self.log.warning(f"桌面分身：{error}")
-            return bool(self.check_game_alive())
+        """启动游戏（主桌面与分身都适用）。
 
+        分身里也走同一套 steam:// → game_path 启动流程：实测在子会话里
+        Steam 协议和直接运行 exe 都能把游戏拉起来。Steam 是单实例的，
+        主桌面开着的 Steam 会被分身抢走，属于预期行为（帮助文档里有提醒）。
+        跨会话互斥交给 GameControlLock，不再靠 check_game_config 拦。
+        """
         if self.check_game_alive():
             if self.last_check_time is None or time() - self.last_check_time > 60:
                 self.last_check_time = time()

@@ -1,4 +1,8 @@
 # coding: utf-8
+# 来源：March7thAssistant (https://github.com/moesnow/March7thAssistant)
+# 原作者 moesnow 及贡献者，采用 GNU GPL-3.0 许可证。
+# 本文件由该项目 utils.paths 移植并适配 AALC（原类比：约 25%），保留原版权声明。
+# 依据 GPL-3.0 第 13 条与 AALC 的 AGPL-3.0 组合，衍生作品沿用 GPL-3.0 授权。
 """桌面分身子进程所需的路径/参数辅助。
 
 对应三月七 utils.paths 中被 desktop_twin.py 使用的少量函数。
