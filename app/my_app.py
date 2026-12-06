@@ -70,6 +70,7 @@ class Language(Enum):
     AUTO = QLocale()
 
 
+from app.common.fluent_tooltip import install_fluent_tooltips
 from app.common.theme import TITLE_BAR_HEIGHT, Spacing, render_qss, theme_palette
 from app.common.ui_config import apply_font_config
 from app.widget.dev_watermark import DevWatermark
@@ -95,6 +96,7 @@ class MainWindow(FramelessWindow):
 
         # 应用全局字体配置
         apply_font_config()
+        install_fluent_tooltips(QApplication.instance())
 
         self.setTitleBar(FluentTitleBar(self))
         self.titleBar.setFixedHeight(TITLE_BAR_HEIGHT)
