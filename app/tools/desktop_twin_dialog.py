@@ -52,6 +52,11 @@ _CONNECT_TIMEOUT = 90
 _LAUNCH_TIMEOUT = 45
 _DESKTOP_ASPECT = 16 / 9
 
+# RDP 断开原因码：这几个属于账户验证失败，可通过切换 ForceGuest 修复
+_AUTHENTICATION_ERRORS = {519, 2055, 6151}
+# 桌面分身排查说明随程序放在 assets/config/，用系统默认程序打开本地文件
+_TROUBLESHOOT_FILE = os.path.join("assets", "config", "desktop_twin_help.txt")
+
 
 class _AspectLayout(QLayout):
     """让画面区保持 16:9 并在剩余空间中居中，不拉伸变形。"""
@@ -191,6 +196,20 @@ class DesktopTwinDialog(QDialog):
         self._error_label.hide()
         root.addWidget(self._error_label)
 
+        # 错误排查入口：验证类错误显示「调整并重试」，其余显示排查文档链接
+        self._error_actions = QWidget(self)
+        error_actions_layout = QHBoxLayout(self._error_actions)
+        error_actions_layout.setContentsMargins(0, 0, 0, 0)
+        error_actions_layout.setSpacing(8)
+        self._error_docs_button = PushButton(FIF.HELP, "", self._error_actions)
+        error_actions_layout.addWidget(self._error_docs_button)
+        self._fix_auth_button = PushButton(self._error_actions)
+        self._fix_auth_button.setAutoDefault(False)
+        error_actions_layout.addWidget(self._fix_auth_button)
+        error_actions_layout.addStretch(1)
+        self._error_actions.hide()
+        root.addWidget(self._error_actions)
+
         # 按钮栏
         self._bar = QWidget(self)
         bar = QHBoxLayout(self._bar)
@@ -226,6 +245,8 @@ class DesktopTwinDialog(QDialog):
             button.setFixedHeight(38)
             bar.addWidget(button)
 
+        self._error_docs_button.clicked.connect(self._open_troubleshoot)
+        self._fix_auth_button.clicked.connect(self._fix_auth_policy)
         self._credentials_button.clicked.connect(self._manage_credentials)
         self._connect_button.clicked.connect(self._toggle_connection)
         self._assistant_button.clicked.connect(self._open_assistant)
@@ -284,6 +305,13 @@ class DesktopTwinDialog(QDialog):
             self._error_label.show()
         else:
             self._error_label.hide()
+        # 验证类错误给「调整并重试」，其它错误给本地排查说明
+        self._error_actions.setVisible(bool(self._error))
+        self._error_docs_button.setText(tr("查看排查方法"))
+        self._error_docs_button.setToolTip(tr("打开桌面分身排查说明"))
+        self._error_docs_button.setVisible(not self._force_guest_available)
+        self._fix_auth_button.setText(tr("调整并重试"))
+        self._fix_auth_button.setVisible(self._force_guest_available)
         self._status.setText(self._status_text())
 
     def _status_text(self):
@@ -309,11 +337,50 @@ class DesktopTwinDialog(QDialog):
             QTimer.singleShot(100, self._rdp.sync_size)
         self.retranslateUi()
 
-    def _show_error(self, text):
+    def _show_error(self, text, *, rdp_code=None, authentication_cancelled=False):
         self._error = str(text)
+        self._error_doc_section = "rdp-516" if rdp_code == 516 else None
+        self._force_guest_available = False
+        if rdp_code in _AUTHENTICATION_ERRORS or authentication_cancelled:
+            try:
+                self._force_guest_available = self._auth_policy.guest_only()
+            except Exception as exc:
+                # 策略读取失败只影响辅助修复，保留原来的连接错误和手动重试入口。
+                log.warning(f"桌面分身：无法检查 ForceGuest 策略：{exc}")
         if self._error:
             log.warning(f"桌面分身：{self._error}")
         self.retranslateUi()
+
+    def _fix_auth_policy(self):
+        """把「仅来宾」验证改为「经典」，然后重试连接。"""
+        if (not self._force_guest_available or self._connect_until or self._connected
+                or self._quit_until or self._logoff_until):
+            return
+        # 按钮文案已说明系统范围的影响，点击即为本次修改的确认。
+        self._force_guest_available = False
+        self.retranslateUi()
+        try:
+            changed = self._auth_policy.use_classic()
+        except PermissionError:
+            self._show_error(tr("无法调整账户验证设置，请以管理员身份运行 AALC；若电脑受组织管理，请联系管理员。"))
+            return
+        except Exception as exc:
+            self._show_error(tr("无法调整账户验证设置：{error}").format(error=exc))
+            return
+        if changed:
+            log.info("桌面分身：经用户确认，将 ForceGuest 从 1 调整为 0，已保存恢复记录")
+        self._toggle_connection()
+
+    def _open_troubleshoot(self):
+        """用系统默认程序打开本地的桌面分身排查说明。"""
+        path = os.path.abspath(_TROUBLESHOOT_FILE)
+        if not os.path.isfile(path):
+            self._show_error(tr("找不到排查说明文件：{path}").format(path=path))
+            return
+        try:
+            os.startfile(path)
+        except Exception as exc:
+            self._show_error(tr("无法打开排查说明：{error}").format(error=exc))
 
     # ---------------------------------------------------------------- 静音
     def _toggle_mute(self, checked):
@@ -526,8 +593,12 @@ class DesktopTwinDialog(QDialog):
             error = tr("连接分身超时")
         else:
             return
+        # Windows 可能在控件内部反复提示凭据错误，直到用户取消才回报 RDP 1。
+        # 只在尚未完成登录时认定为用户取消认证。
+        authentication_cancelled = rdp_code == 1 and not self._rdp.logged_on
         self._cancel_connection()
-        self._show_error(error)
+        self._show_error(error, rdp_code=rdp_code,
+                         authentication_cancelled=authentication_cancelled)
 
     # ---------------------------------------------------------------- 分身内 AALC
     def _listening_pids(self):

@@ -3786,6 +3786,41 @@ Upon entry, gain 1 Dark Vestige, \yellow{1 Faint Vestige}, and \yellow{1 Twinkli
         <source>关闭</source>
         <translation>Close</translation>
     </message>
+    <message>
+        <location filename="../app/tools/desktop_twin_dialog.py" line="0"/>
+        <source>查看排查方法</source>
+        <translation>View troubleshooting guide</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/desktop_twin_dialog.py" line="0"/>
+        <source>打开桌面分身排查说明</source>
+        <translation>Open the desktop twin troubleshooting guide</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/desktop_twin_dialog.py" line="0"/>
+        <source>调整并重试</source>
+        <translation>Adjust and retry</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/desktop_twin_dialog.py" line="0"/>
+        <source>找不到排查说明文件：{path}</source>
+        <translation>Troubleshooting file not found: {path}</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/desktop_twin_dialog.py" line="0"/>
+        <source>无法打开排查说明：{error}</source>
+        <translation>Could not open the troubleshooting guide: {error}</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/desktop_twin_dialog.py" line="0"/>
+        <source>无法调整账户验证设置，请以管理员身份运行 AALC；若电脑受组织管理，请联系管理员。</source>
+        <translation>Could not change account validation settings. Run AALC as administrator; if this PC is managed by your organization, contact an administrator.</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/desktop_twin_dialog.py" line="0"/>
+        <source>无法调整账户验证设置：{error}</source>
+        <translation>Could not change account validation settings: {error}</translation>
+    </message>
 </context>
 <context>
     <name>DesktopTwin</name>
