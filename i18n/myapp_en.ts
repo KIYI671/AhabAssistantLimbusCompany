@@ -263,7 +263,7 @@
     <message>
         <location filename="../app/page_card.py" line="379"/>
         <source>不自动兑换脑啡肽 (?)</source>
-        <translation>Skip Auto Enkephalin Module Assembly (?)</translation>
+        <translation>Skip Auto Module Assembly (?)</translation>
     </message>
     <message>
         <location filename="../app/page_card.py" line="380"/>
@@ -2177,6 +2177,11 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
         <location filename="../app/base_combination.py" line="386"/>
         <source>备注名</source>
         <translation>Nickname</translation>
+    </message>
+    <message>
+        <location filename="../app/base_combination.py" line="270"/>
+        <source>出战顺序</source>
+        <translation>Run order</translation>
     </message>
     <message>
         <location filename="../app/page_card.py" line="416"/>
