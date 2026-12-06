@@ -334,6 +334,15 @@ class MainWindow(FramelessWindow):
     def command_start(self, argv: list[str]):
         """通过命令行参数控制程序启动行为"""
         log.debug(f"接收到命令行参数: {argv}")
+        if "--desktop-twin-quit" in argv:
+            # 控制窗口注销前通过实例管道发来的退出请求：让分身 AALC
+            # 正常退出，避免正在跑的任务被强制注销打断。
+            from utils.desktop_twin_env import in_desktop_twin
+
+            if in_desktop_twin():
+                log.info("桌面分身：收到退出请求，正常退出")
+                QTimer.singleShot(0, self.close)
+            return
         request = parse_start_command(argv)
         if not request.start:
             return

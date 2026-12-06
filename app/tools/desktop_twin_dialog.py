@@ -142,6 +142,11 @@ class DesktopTwinDialog(QDialog):
         self._audio_check_at = 0.0
         self._audio_error = ""
 
+        # 上次崩溃可能留下最高权限的一次性启动任务，打开窗口时清理掉
+        from utils.desktop_twin_support import cleanup_stale_launcher_tasks
+
+        cleanup_stale_launcher_tasks()
+
         self._init_ui()
         self._timer = QTimer(self, interval=250)
         self._timer.timeout.connect(self._poll)
@@ -623,8 +628,8 @@ class DesktopTwinDialog(QDialog):
                          authentication_cancelled=authentication_cancelled)
 
     # ---------------------------------------------------------------- 分身内 AALC
-    def _contact_assistant(self):
-        """探测分身中的 AALC 是否已启动。
+    def _contact_assistant(self, args=None):
+        """探测分身中的 AALC 是否已启动；传入 args 则顺便下发命令。
 
         #1065 的实例转发改成了按安装目录 + Windows 会话 ID 隔离的命名管道，
         直接按目标会话探测即可，不需要端口扫描，也不会误伤同端口的无关程序。
@@ -654,7 +659,7 @@ class DesktopTwinDialog(QDialog):
             resolve_install_dir(main_file=main_file),
             session_id=self._session.session_id,
         )
-        return send_args_to_existing_instance(address, [], family=family, timeout=0.5)
+        return send_args_to_existing_instance(address, list(args or []), family=family, timeout=0.5)
 
     def _open_assistant(self):
         if not self._connected or self._launcher or self._launch_until or self._quit_until or self._logoff_until:
@@ -738,10 +743,18 @@ class DesktopTwinDialog(QDialog):
         self._recovery_check_at = 0.0
         self._refresh_recovery_session()
 
-    def _start_logoff(self):
-        self._quit_until = None
+    def _start_logoff(self, *, notify_assistant=True):
         self._finish_launch(cancel=True)
         self._show_error("")
+        # 先通知分身 AALC 正常退出，最多等 12 秒再注销，避免打断正在跑的任务。
+        # 移植自三月七的 quit-desktop-twin 握手。
+        if (notify_assistant and self._session is not None
+                and self._contact_assistant(["--desktop-twin-quit"])):
+            self._quit_until = time.monotonic() + 12
+            log.info("桌面分身：已通知分身 AALC 退出，等待最多 12 秒后注销")
+            self.retranslateUi()
+            return
+        self._quit_until = None
         try:
             identity = self._session or self._recovery_session
             if identity is None:
@@ -781,6 +794,13 @@ class DesktopTwinDialog(QDialog):
         try:
             if self._logoff_until:
                 self._poll_logoff(now)
+                return
+            if self._quit_until:
+                # 等分身 AALC 正常退出（最多 12 秒），然后才真正注销。
+                assistant_gone = not self._contact_assistant()
+                if assistant_gone or now >= self._quit_until:
+                    self._quit_until = None
+                    self._start_logoff(notify_assistant=False)
                 return
             if self._connect_until:
                 self._poll_connection(now)

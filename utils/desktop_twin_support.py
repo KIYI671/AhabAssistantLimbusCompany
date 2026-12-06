@@ -61,3 +61,39 @@ def apply_task_settings(task_def):
     settings.StopIfGoingOnBatteries = False
     settings.Priority = 4
     settings.AllowHardTerminate = True
+
+def cleanup_stale_launcher_tasks():
+    """删除上次崩溃残留的 AALC-DesktopTwin-* 计划任务。
+
+    任务是按 UUID 命名的一次性启动器，正常流程在 ScheduledLauncher.remove_registration
+    里删掉；进程崩溃时会留下最高权限的空任务。只在打开分身窗口时清理，
+    且只删 AALC 自己的、当前未运行的任务。
+    """
+    if os.name != "nt":
+        return 0
+    try:
+        import win32com.client
+
+        service = win32com.client.Dispatch("Schedule.Service")
+        service.Connect()
+        root = service.GetFolder("\\")
+        removed = 0
+        for task in root.GetTasks(0):
+            name = getattr(task, "Name", "") or ""
+            if not name.startswith("AALC-DesktopTwin-"):
+                continue
+            try:
+                if task.State == 4:  # TASK_STATE_RUNNING
+                    continue
+                root.DeleteTask(name, 0)
+                removed += 1
+            except Exception:
+                continue
+        return removed
+    except Exception as error:
+        # 计划服务不可用（精简版 Windows / 权限不足）不该挡住分身窗口。
+        from module.logger import log
+
+        log.warning(f"桌面分身：清理残留计划任务失败：{error}")
+        return 0
+
