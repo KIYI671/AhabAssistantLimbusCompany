@@ -19,7 +19,11 @@ from module.config import cfg
 from module.game_and_screen import screen
 from module.logger import log
 from module.ocr import ocr
-from module.system.game_control_lock import GameControlLock, acquire_game_control_lock
+from module.system.game_control_lock import (
+    GameControlLock,
+    acquire_game_control_lock,
+    game_lock_path_for_config,
+)
 from tasks.base.retry import get_task_stall_timeout, retry
 from tasks.tools.schemacraft_map import FloorMap, read_map
 from tasks.tools.ui_style import apply_tool_window_theme
@@ -841,7 +845,8 @@ class SchemacraftTool(QWidget):
         if self.can_start is not None and not self.can_start():
             self.status.setText("请先停止主任务并关闭其他小工具。")
             return
-        lease = acquire_game_control_lock(self._game_lock_path)
+        lock_path = self._game_lock_path or game_lock_path_for_config(cfg)
+        lease = acquire_game_control_lock(lock_path)
         if lease is None:
             log.warning("无法启动图式构筑：已有任务正在操作游戏")
             self.status.setText("已有任务正在操作游戏，请等待其结束后再试。")

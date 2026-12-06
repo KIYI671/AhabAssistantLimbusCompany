@@ -6,7 +6,7 @@ from module.automation import auto
 from module.config import cfg
 from module.game_and_screen import screen
 from module.logger import log
-from module.system.game_control_lock import acquire_game_control_lock
+from module.system.game_control_lock import acquire_game_control_lock, game_lock_path_for_config
 
 
 class ScreenshotGet(QThread):
@@ -19,7 +19,8 @@ class ScreenshotGet(QThread):
         self.finished.connect(self.deleteLater)
 
     def run(self):
-        lease = acquire_game_control_lock(self._game_lock_path)
+        lock_path = self._game_lock_path or game_lock_path_for_config(cfg)
+        lease = acquire_game_control_lock(lock_path)
         if lease is None:
             log.warning("无法截图：已有任务正在操作游戏")
             self.lock_busy.emit()

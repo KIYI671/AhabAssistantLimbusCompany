@@ -54,7 +54,11 @@ from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
 from module.logger.my_log import ui_log_dispatcher
 from module.start_command import StartRequest
-from module.system.game_control_lock import GameControlLock, acquire_game_control_lock
+from module.system.game_control_lock import (
+    GameControlLock,
+    acquire_game_control_lock,
+    game_lock_path_for_config,
+)
 from module.system_actions import (
     autodaily_exit_to_after_completion_config,
     get_after_completion_config,
@@ -816,7 +820,8 @@ class FarmingInterfaceLeft(QWidget):
             self._active_lock_lease = None
 
     def _acquire_game_lock_or_warn(self) -> GameControlLock | None:
-        lease = acquire_game_control_lock(self._game_lock_path)
+        lock_path = self._game_lock_path or game_lock_path_for_config(cfg)
+        lease = acquire_game_control_lock(lock_path)
         if lease is None:
             log.warning("无法获取游戏控制锁：已有任务正在操作游戏")
             self._restore_start_button_ui()
