@@ -21,24 +21,6 @@ def child_arguments():
     return ["--data-session", value] if value else []
 
 
-MAIN_PORT = 62333
-TWIN_PORT = 62334
-
-
-def twin_port():
-    """分身实例的单实例通信端口。
-
-    主桌面用 62333，分身必须用不同端口，否则同机回环下两个会话的进程
-    会互相把参数转发给对方，导致分身 AALC 起不来。
-    """
-    return TWIN_PORT
-
-
-def current_port():
-    from utils.desktop_twin import in_desktop_twin
-    return TWIN_PORT if in_desktop_twin() else MAIN_PORT
-
-
 # 分身桌面分辨率设置：独立于 config.yaml，改后下次启动分身生效
 _RESOLUTION_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 "desktop_twin_resolution.txt")

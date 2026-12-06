@@ -115,18 +115,10 @@ class ToolsInterface(ScrollArea):
     def _open_desktop_twin(self):
         if getattr(self, "_twin_dialog", None) is None:
             from app.tools.desktop_twin_dialog import DesktopTwinDialog
-            self._twin_dialog = DesktopTwinDialog(self.window(), check_ready=self._twin_check_ready)
+            self._twin_dialog = DesktopTwinDialog(self.window())
         self._twin_dialog.show()
         self._twin_dialog.raise_()
         self._twin_dialog.activateWindow()
-
-    def _twin_check_ready(self):
-        # 主界面有任务运行或图式构筑在跑时不允许启动分身
-        window = self.window()
-        if window is not None and window._has_running_script():
-            raise RuntimeError("请先停止主界面的任务再启动桌面分身")
-        if self.schemacraft_running():
-            raise RuntimeError("请先停止图式构筑再启动桌面分身")
 
     def _tool_start(self, tool_name: str, card: BasePushSettingCard):
         if tool_name in self.tools:

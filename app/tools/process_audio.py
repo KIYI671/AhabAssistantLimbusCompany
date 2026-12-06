@@ -1,3 +1,7 @@
+# 来源：March7thAssistant (https://github.com/moesnow/March7thAssistant)
+# 原作者 moesnow 及贡献者，采用 GNU GPL-3.0 许可证。
+# 本文件由该项目移植并适配 AALC（原类比：100%），保留原版权声明。
+# 依据 GPL-3.0 第 13 条与 AALC 的 AGPL-3.0 组合，衍生作品沿用 GPL-3.0 授权。
 """静音本进程的音频会话。仅由 Windows 的桌面分身窗口加载。
 
 分身里的声音由本进程中的 RDP 控件在本机播放，隐藏分身窗口时静音这些会话，

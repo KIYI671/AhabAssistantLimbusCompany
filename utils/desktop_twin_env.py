@@ -24,8 +24,11 @@ def _parse():
                 context.check()
                 os.environ[_SESSION_ENV] = " ".join(values)
                 is_twin = True
-            except Exception:
-                pass
+            except Exception as error:
+                # 参数校验失败必须可见：悄悄当普通实例启动会绕过前台输入强制，
+                # 且分身参数可能被当作普通命令转发给其它实例。
+                from module.logger import log
+                log.warning(f"桌面分身：参数校验失败，按普通实例启动：{error}")
         del args[idx:idx + 5]
     if "--data-session" in args:
         idx = args.index("--data-session")

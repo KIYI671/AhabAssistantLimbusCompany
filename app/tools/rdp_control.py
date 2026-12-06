@@ -1,3 +1,7 @@
+# 来源：March7thAssistant (https://github.com/moesnow/March7thAssistant)
+# 原作者 moesnow 及贡献者，采用 GNU GPL-3.0 许可证。
+# 本文件由该项目移植并适配 AALC（原类比：93%），保留原版权声明。
+# 依据 GPL-3.0 第 13 条与 AALC 的 AGPL-3.0 组合，衍生作品沿用 GPL-3.0 授权。
 """在 Qt 窗口中承载系统 RDP ActiveX 控件。仅由 Windows 工具箱加载。"""
 
 import ctypes

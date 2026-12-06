@@ -1,3 +1,7 @@
+# 来源：March7thAssistant (https://github.com/moesnow/March7thAssistant)
+# 原作者 moesnow 及贡献者，采用 GNU GPL-3.0 许可证。
+# 本文件由该项目移植并适配 AALC（原类比：92%），保留原版权声明。
+# 依据 GPL-3.0 第 13 条与 AALC 的 AGPL-3.0 组合，衍生作品沿用 GPL-3.0 授权。
 """在分身窗口管理当前 Windows 用户的分身专用凭据。"""
 
 from PySide6.QtCore import QPoint, QPropertyAnimation, QTimer
