@@ -111,8 +111,27 @@ class Game(metaclass=SingletonMeta):
         分身里也走同一套 steam:// → game_path 启动流程：实测在子会话里
         Steam 协议和直接运行 exe 都能把游戏拉起来。Steam 是单实例的，
         主桌面开着的 Steam 会被分身抢走，属于预期行为（帮助文档里有提醒）。
+        因此分身拉起游戏前先弹确认，取消则中止任务、释放游戏控制锁。
         跨会话互斥交给 GameControlLock，不再靠 check_game_config 拦。
         """
+        from utils.desktop_twin_env import in_desktop_twin
+        if in_desktop_twin():
+            from threading import Event
+
+            from app import mediator
+            from module.my_error.my_error import withOutGameWinError
+
+            result = {"launch": False}
+            event = Event()
+            mediator.twin_game_launch_confirm.emit((result, event))
+            # 没有 GUI 槽接收（无头/脚本模式）时别永久阻塞任务线程
+            if not event.wait(120):
+                self.log.warning("桌面分身：等待游戏启动确认超时，任务中止并释放锁")
+                raise withOutGameWinError("等待分身游戏启动确认超时")
+            if not result["launch"]:
+                self.log.info("桌面分身：用户选择先不拉起游戏，任务中止并释放锁")
+                raise withOutGameWinError("已取消在分身中拉起游戏")
+
         if self.check_game_alive():
             if self.last_check_time is None or time() - self.last_check_time > 60:
                 self.last_check_time = time()

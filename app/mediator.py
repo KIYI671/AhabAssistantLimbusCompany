@@ -18,6 +18,8 @@ class Mediator(QObject):
     download_finished = Signal()
     warning = Signal(str)
     hdr_warning = Signal(object)
+    # 桌面分身：任务线程请求 GUI 确认是否拉起游戏（Steam 单实例会接管主桌面）
+    twin_game_launch_confirm = Signal(object)
     finished_signal = Signal()
     script_finished = Signal()
     kill_signal = Signal()

@@ -276,7 +276,8 @@ class DesktopTwinDialog(QDialog):
         self._tips.setText(tr(
             "桌面分身会在本机用你的 Windows 账户再登录一个独立桌面，游戏和 AALC 在里面运行，\n"
             "不占用你当前的鼠标键盘。需要 Windows 专业版/企业版，账户需设置登录密码。\n"
-            "首次使用需管理员权限开启本地子会话；打过 RDPWrap 等远程桌面补丁的系统可能无法使用。"
+            "首次使用需管理员权限开启本地子会话；打过 RDPWrap 等远程桌面补丁的系统可能无法使用。\n"
+            "注意：Steam 是单实例的，分身里启动游戏会接管主桌面的 Steam 和游戏，两边不能同时玩，请分时复用。"
         ))
         self._credentials_button.setText(tr("自动登录"))
         self._credentials_button.setToolTip(tr("自动登录"))

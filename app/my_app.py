@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QStackedWidget,
     QSystemTrayIcon,
     QVBoxLayout,
@@ -547,6 +548,27 @@ class MainWindow(FramelessWindow):
         finally:
             acknowledged_event.set()
 
+    def show_twin_game_launch_confirm(self, payload):
+        """桌面分身：任务线程请求确认是否拉起游戏，结果写回 payload 后唤醒等待线程。"""
+        result, event = payload
+        try:
+            box = QMessageBox(self)
+            box.setWindowTitle(self.tr("Steam 单实例提醒"))
+            box.setText(self.tr(
+                "分身里启动游戏会把主桌面的 Steam 和游戏整个接管到分身，主桌面端的游戏会退出。\n"
+                "请确认主桌面进度已保存。是否拉起游戏？"
+            ))
+            yes = box.addButton(self.tr("拉起游戏"), QMessageBox.ButtonRole.AcceptRole)
+            box.addButton(self.tr("先不拉起"), QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(yes)
+            box.exec()
+            result["launch"] = box.clickedButton() is yes
+        except Exception as exc:
+            log.error(f"显示分身游戏确认框失败: {exc}")
+            result["launch"] = False
+        finally:
+            event.set()
+
     def show_tasks_warning(self):
         MessageBoxWarning(
             self.tr("任务设置出错"),
@@ -566,6 +588,7 @@ class MainWindow(FramelessWindow):
         mediator.download_finished.connect(self.progress_ring.hide)
         mediator.warning.connect(self.show_warning)
         mediator.hdr_warning.connect(self.show_hdr_warning)
+        mediator.twin_game_launch_confirm.connect(self.show_twin_game_launch_confirm)
         # 由任务线程发起请求、由主窗口执行前台切换，避免执行层直接耦合 UI。
         mediator.request_focus.connect(self._force_foreground)
         mediator.script_finished.connect(self._schedule_next_queued_start)
