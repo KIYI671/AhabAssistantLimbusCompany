@@ -48,6 +48,13 @@ class Config(metaclass=SingletonMeta):
 
         # 加载实际配置，此方法会根据实际配置覆盖默认配置
         self._load_config()
+        # 桌面分身里键鼠本来就不占用户电脑，必须用前台模式；后台模式在分身中会识别失败。
+        # 只在内存中覆盖，不写回共享的 config.yaml。
+        from utils.desktop_twin_env import in_desktop_twin
+        if in_desktop_twin():
+            self.config.background_click = False
+            self.config.win_input_type = "foreground"
+            log.info("桌面分身：已强制使用前台输入模式")
         log.debug(f"配置文件已加载，版本号：{self.version}, 配置版本: {self.get_value('config_version', '未知')}")
         # 进程退出前确保落盘
         atexit.register(self.flush)
@@ -333,6 +340,13 @@ class Config(metaclass=SingletonMeta):
 
     def _save_config(self) -> None:
         """保存到配置文件（立即写盘）"""
+        # 桌面分身与主桌面共用同一份 config.yaml。分身只是临时实例，
+        # 任何写盘（包括启动时的语言检测/备份）都会覆盖主桌面的设置。
+        # 分身里的改动只在内存生效，不回写共享配置。
+        from utils.desktop_twin_env import in_desktop_twin
+        if in_desktop_twin():
+            log.debug("桌面分身：跳过 config.yaml 写盘，避免覆盖主桌面设置")
+            return
         # 拷贝快照后在锁外写盘，避免长时间持锁
         with self._lock:
             snapshot = self.config.model_dump()

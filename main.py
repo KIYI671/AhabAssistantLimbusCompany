@@ -1,5 +1,4 @@
 import os
-import socket
 import sys
 import threading
 
@@ -37,6 +36,10 @@ except (AttributeError, OSError):
 from module.logger import log
 from module.logger.my_log import Logger
 
+# 桌面分身参数必须在 config 导入前解析并剥离：分身实例要强制前台输入，
+# 且不能把 --desktop-twin-session 转发给同会话的其它 AALC。
+import utils.desktop_twin_env  # noqa: F401
+
 Logger()
 
 # 获取管理员权限
@@ -45,6 +48,14 @@ import pyuac
 from app.language_manager import LanguageManager
 from app.my_app import MainWindow
 from module.config import cfg
+from module.system.instance_ipc import (
+    InstanceArgsBuffer,
+    bind_instance_listener,
+    get_instance_ipc_config,
+    resolve_install_dir,
+    send_args_to_existing_instance,
+    serve_instance_listener,
+)
 
 if not pyuac.isUserAdmin():
     try:
@@ -65,47 +76,36 @@ class ArgumentSignaler(QObject):
     arguments_received = Signal(list)
 
 
-def start_socket_server(port, signaler):
-    """后台线程：监听新实例发来的参数"""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", port))
-        s.listen(5)
-        while True:
-            conn, addr = s.accept()
-            with conn:
-                data = conn.recv(1024).decode("utf-8")
-                if data:
-                    # 收到参数后通过信号发送给主线程处理
-                    signaler.arguments_received.emit(data.split("|"))
-
-
-def send_args_to_existing_instance(port, args):
-    """尝试将参数发送给已存在的实例"""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.settimeout(1.0)  # 设置 1 秒超时
-            s.connect(("127.0.0.1", port))
-            s.sendall("|".join(args).encode("utf-8"))
-        return True
-    except ConnectionRefusedError:
-        return False
-    except Exception:
-        return False
-
-
 if __name__ == "__main__":
     if _ORIG_SSLKEYLOGFILE is not None:
         log.warning(f"检测到冲突的环境变量 SSLKEYLOGFILE={_ORIG_SSLKEYLOGFILE}，"
                      f"已在进程内清除，避免 OpenSSL 崩溃")
 
-    # 定义一个唯一的端口号（建议选择 1024-65535 之间的随机数）
-    APP_PORT = 62333
+    ipc_address, ipc_family = get_instance_ipc_config(resolve_install_dir(main_file=__file__))
 
-    # 1. 尝试发送参数给已有实例
-    if send_args_to_existing_instance(APP_PORT, sys.argv[1:]):
+    # 1. 尝试将参数转发给同一安装目录下的已运行实例
+    # desktop_twin_env 在 import 时已剥离分身参数，这里拿到的 sys.argv[1:] 是干净的
+    if send_args_to_existing_instance(ipc_address, sys.argv[1:], family=ipc_family):
         sys.exit(0)
 
-    # 2. 如果发送失败，说明是第一个实例，开始初始化
+    # 2. 绑定后立刻启动监听线程并先缓存参数，避免 MainWindow 初始化期间出现已绑定但无人 accept 的空窗
+    ipc_listener = None
+    try:
+        ipc_listener = bind_instance_listener(ipc_address, family=ipc_family)
+    except OSError as exc:
+        log.error(f"绑定实例参数监听失败 ({ipc_address}): {exc}")
+        if send_args_to_existing_instance(ipc_address, sys.argv[1:], family=ipc_family):
+            sys.exit(0)
+
+    args_buffer = InstanceArgsBuffer()
+    if ipc_listener is not None:
+        threading.Thread(
+            target=serve_instance_listener,
+            args=(ipc_listener, args_buffer.submit),
+            daemon=True,
+        ).start()
+
+    # 3. 如果未命中已有实例，开始初始化
     if cfg.zoom_scale != 0:
         os.environ["QT_SCALE_FACTOR"] = str(cfg.zoom_scale / 100)
 
@@ -118,27 +118,17 @@ if __name__ == "__main__":
     # 创建主窗口
     ui = MainWindow(sys.argv)
 
-    # 3. 设置参数监听信号
+    # 4. 接通参数监听信号并回放启动期间收到的转发参数
     signaler = ArgumentSignaler()
 
     def handle_args(args):
         # 处理新参数的逻辑
         args.insert(0, "aalc")
         ui.command_start(args)
-        ui.showNormal()
-        ui.activateWindow()
-        ui.raise_()
-        # 如果需要，可以在这里调用 ui.open_file(args[0]) 等
+        ui.restore_window()
 
     signaler.arguments_received.connect(handle_args)
-
-    # 4. 在后台启动 Socket 服务器（非阻塞主线程）
-    # 注意：这里需要捕获 bind 异常，防止极短时间内双击导致的竞争
-    try:
-        threading.Thread(target=start_socket_server, args=(APP_PORT, signaler), daemon=True).start()
-    except OSError:
-        # 如果走到这说明刚才的 bind 突然成功了但又瞬间失败，通常直接退出即可
-        sys.exit(1)
+    args_buffer.attach(signaler.arguments_received.emit)
 
     QTimer.singleShot(50, lambda: lang_manager.set_language(lang))
 
