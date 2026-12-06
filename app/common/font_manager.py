@@ -45,3 +45,6 @@ class FontManager(metaclass=SingletonMeta):
             return qconfig.fontFamilies.value
         self.loaded_fonts[font_path] = Font(families=families, font_id=font_id, font_path=font_path)
         return families
+
+
+font_manager = FontManager()

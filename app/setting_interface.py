@@ -39,8 +39,8 @@ from app.common.ui_config import get_setting_interface_qss
 from app.language_manager import SUPPORTED_LANG_NAME, LanguageManager
 from app.theme_pack_setting_interface import ThemePackSettingDialog
 from app.widget.setting_nav import SettingNav
+from app.workers.update import check_update
 from module.config import cfg, theme_list
-from module.update.check_update import check_update
 from utils.adb_endpoint import normalize_adb_host
 from utils.schedule_helper import ScheduleHelper
 

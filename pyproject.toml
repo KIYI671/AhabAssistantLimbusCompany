@@ -73,9 +73,9 @@ files = [
     "app/language_manager.py",
     "app/windows_toast.py",
     "app/announcement_board.py",
-    "module/update/check_update.py",
-    "tasks/base/script_task_scheme.py",
-    "tasks/tools/production_module.py",
+    "app/workers/update.py",
+    "app/workers/script_task.py",
+    "app/tools/enkephalin_assembly.py",
     "app/theme_pack_setting_interface.py",
     "i18n/myapp_en.ts",
 ]
