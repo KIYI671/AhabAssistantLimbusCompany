@@ -1,4 +1,8 @@
 # coding: utf-8
+# 来源：March7thAssistant (https://github.com/moesnow/March7thAssistant)
+# 原作者 moesnow 及贡献者，采用 GNU GPL-3.0 许可证。
+# 本文件由该项目移植并适配 AALC（原类比：约 30%，从多个模块抽取少量函数精简重写），保留原版权声明。
+# 依据 GPL-3.0 第 13 条与 AALC 的 AGPL-3.0 组合，衍生作品沿用 GPL-3.0 授权。
 """桌面分身模块的公共辅助函数。
 
 把三月七的 utils.admin / utils.runs / utils.schedule / utils.data_files
