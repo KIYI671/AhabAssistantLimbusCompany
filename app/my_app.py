@@ -655,6 +655,13 @@ class MainWindow(FramelessWindow):
                 messages_box.show()
                 messages_box.setDefault(0)
 
+        from utils.desktop_twin_env import in_desktop_twin
+
+        if in_desktop_twin():
+            # 分身里不弹公告：公告读取/写盘都基于共享 config.yaml，
+            # 临时实例不该改主桌面的公告已读状态。
+            log.info("桌面分身：跳过公告板")
+            return
         try:
             # 创建一个公告线程实例
             self.announcement_thread = AnnouncementThread()

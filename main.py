@@ -84,6 +84,20 @@ if __name__ == "__main__":
 
     ipc_address, ipc_family = get_instance_ipc_config(resolve_install_dir(main_file=__file__))
 
+    # 桌面分身：子会话登录自启/双击启动时，若控制窗口已持有全局分身锁，
+    # 当前实例必须退出，否则会占住本会话 pipe 并写共享 config.yaml。
+    # 带 --desktop-twin-session 的正牌分身已在上面被识别，不走这里。
+    if not utils.desktop_twin_env.in_desktop_twin():
+        from utils.desktop_twin import connection_reserved
+        from utils.windows_session import child_session_id
+
+        try:
+            if child_session_id() is not None and connection_reserved():
+                log.info("桌面分身：子会话中已有控制窗口持有分身锁，当前实例退出")
+                sys.exit(0)
+        except Exception as error:
+            log.debug(f"桌面分身锁探测失败，按普通实例继续：{error}")
+
     # 1. 尝试将参数转发给同一安装目录下的已运行实例
     # desktop_twin_env 在 import 时已剥离分身参数，这里拿到的 sys.argv[1:] 是干净的
     if send_args_to_existing_instance(ipc_address, sys.argv[1:], family=ipc_family):
@@ -132,5 +146,26 @@ if __name__ == "__main__":
 
     signaler.arguments_received.connect(handle_args)
     args_buffer.attach(signaler.arguments_received.emit)
+
+    QTimer.singleShot(50, lambda: lang_manager.set_language(lang))
+
+    # 桌面分身：定时复核会话身份。控制窗口退出、注销或会话身份变化后，
+    # 分身里的 AALC 自动退出，避免主桌面关掉后留下孤儿进程。
+    if utils.desktop_twin_env.in_desktop_twin():
+        from utils.desktop_twin import SessionContext
+
+        twin_watch = SessionContext.from_environment()
+
+        def _check_twin_session():
+            try:
+                if twin_watch is not None:
+                    twin_watch.check()
+            except Exception as error:
+                log.warning(f"桌面分身会话已失效，分身 AALC 退出：{error}")
+                app.quit()
+
+        twin_timer = QTimer()
+        twin_timer.timeout.connect(_check_twin_session)
+        twin_timer.start(5000)
 
     sys.exit(app.exec())

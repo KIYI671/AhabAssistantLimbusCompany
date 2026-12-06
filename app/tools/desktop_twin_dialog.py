@@ -612,13 +612,25 @@ class DesktopTwinDialog(QDialog):
             return False
         if owned_session_info(self._session) is None:
             return False
+        # 源码运行时 __file__ 在 app/tools/ 下，必须回退到项目根的 main.py，
+        # 否则 pipe 名与 main.py 绑定的不一致，45 秒后误杀分身 AALC。
+        # 打包版 resolve_install_dir 走 sys.executable，不依赖 main_file。
+        import sys
+        from pathlib import Path
+
         from module.system.instance_ipc import (
             get_instance_ipc_config,
             resolve_install_dir,
             send_args_to_existing_instance,
         )
+
+        main_file = (
+            sys.executable
+            if getattr(sys, "frozen", False)
+            else str(Path(__file__).resolve().parents[2] / "main.py")
+        )
         address, family = get_instance_ipc_config(
-            resolve_install_dir(main_file=__file__),
+            resolve_install_dir(main_file=main_file),
             session_id=self._session.session_id,
         )
         return send_args_to_existing_instance(address, [], family=family, timeout=0.5)

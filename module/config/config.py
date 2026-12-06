@@ -20,6 +20,23 @@ from utils.singletonmeta import SingletonMeta
 
 from .config_typing import ConfigModel, TeamSetting
 
+# 桌面分身里只在「读取」时覆盖这些键，self.config 保留主桌面原值。
+# 这样分身能正常把任务状态（镜牢次数、队列等）写回共享 config.yaml，
+# 又不会把分身专用的前台输入/禁止模拟器等设置污染到主桌面。
+# 移植自 March7thAssistant module/config/config.py 的 _DESKTOP_TWIN_OVERRIDES。
+_DESKTOP_TWIN_OVERRIDES = {
+    "background_click": False,
+    "win_input_type": "foreground",
+    "simulator": False,
+    "check_update": False,
+}
+
+
+def _in_desktop_twin() -> bool:
+    from utils.desktop_twin_env import in_desktop_twin
+
+    return in_desktop_twin()
+
 
 class Config(metaclass=SingletonMeta):
     def __init__(self, version_path, example_path, config_path, backup_path: str = "config_backup"):
@@ -48,13 +65,8 @@ class Config(metaclass=SingletonMeta):
 
         # 加载实际配置，此方法会根据实际配置覆盖默认配置
         self._load_config()
-        # 桌面分身里键鼠本来就不占用户电脑，必须用前台模式；后台模式在分身中会识别失败。
-        # 只在内存中覆盖，不写回共享的 config.yaml。
-        from utils.desktop_twin_env import in_desktop_twin
-        if in_desktop_twin():
-            self.config.background_click = False
-            self.config.win_input_type = "foreground"
-            log.info("桌面分身：已强制使用前台输入模式")
+        # 桌面分身的键鼠覆盖放在 get_value 读取层（见 _DESKTOP_TWIN_OVERRIDES），
+        # self.config 保持主桌面原值，分身照常写盘保存任务状态。
         log.debug(f"配置文件已加载，版本号：{self.version}, 配置版本: {self.get_value('config_version', '未知')}")
         # 进程退出前确保落盘
         atexit.register(self.flush)
@@ -339,14 +351,11 @@ class Config(metaclass=SingletonMeta):
             raise
 
     def _save_config(self) -> None:
-        """保存到配置文件（立即写盘）"""
-        # 桌面分身与主桌面共用同一份 config.yaml。分身只是临时实例，
-        # 任何写盘（包括启动时的语言检测/备份）都会覆盖主桌面的设置。
-        # 分身里的改动只在内存生效，不回写共享配置。
-        from utils.desktop_twin_env import in_desktop_twin
-        if in_desktop_twin():
-            log.debug("桌面分身：跳过 config.yaml 写盘，避免覆盖主桌面设置")
-            return
+        """保存到配置文件（立即写盘）。
+
+        分身也写盘，这样镜牢剩余次数等任务状态不会丢；分身专用设置只在
+        读取时覆盖（_DESKTOP_TWIN_OVERRIDES），磁盘上始终是主桌面原值。
+        """
         # 拷贝快照后在锁外写盘，避免长时间持锁
         with self._lock:
             snapshot = self.config.model_dump()
@@ -360,12 +369,14 @@ class Config(metaclass=SingletonMeta):
     def get_value(self, key: str, default: Any = None, *, config_obj: Optional[BaseModel] = None) -> Any:
         """获取配置项的值, 如果是可变对象，则返回其指针"""
         if config_obj is not None:
-            value = getattr(config_obj, key, default)
-        else:
-            try:
-                value = getattr(self.config, key, default)
-            except:
-                value = default
+            return getattr(config_obj, key, default)
+        # 桌面分身：只覆盖会影响主桌面的键，磁盘上的原值保持不变。
+        if key in _DESKTOP_TWIN_OVERRIDES and _in_desktop_twin():
+            return _DESKTOP_TWIN_OVERRIDES[key]
+        try:
+            value = getattr(self.config, key, default)
+        except Exception:
+            value = default
         return value
 
     def get_team_numbers(self) -> list[int]:

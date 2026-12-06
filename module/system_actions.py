@@ -266,6 +266,18 @@ def execute_after_completion(actions: Iterable[str], power_action: str) -> bool:
 
     normalized_actions = normalize_after_actions(actions)
     normalized_power = normalize_power_action(power_action)
+
+    # 桌面分身里只允许「退出游戏」这类本会话动作：关机/睡眠/休眠/锁屏
+    # 作用于整台电脑，会把主桌面一起关掉。移植自三月七 utils/runs.py
+    # 的 session_after_finish。
+    from utils.desktop_twin_env import in_desktop_twin
+
+    if in_desktop_twin():
+        if normalized_power != POWER_ACTION_NONE:
+            log.info("桌面分身：跳过作用于整台电脑的电源收尾动作")
+        normalized_power = POWER_ACTION_NONE
+        normalized_actions = [a for a in normalized_actions if a == ACTION_EXIT_GAME]
+        log.info("桌面分身：收尾动作只保留退出游戏")
     should_exit_aalc = ACTION_EXIT_AALC in normalized_actions
 
     for action in normalized_actions:

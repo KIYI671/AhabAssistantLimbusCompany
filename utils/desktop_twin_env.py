@@ -32,9 +32,13 @@ def _parse():
         del args[idx:idx + 5]
     if "--data-session" in args:
         idx = args.index("--data-session")
-        if not is_twin and idx + 1 < len(args) and args[idx + 1]:
-            os.environ[_SESSION_ENV] = args[idx + 1]
-            is_twin = True
+        if not is_twin:
+            # 只认校验通过的 --desktop-twin-session；--data-session 是
+            # 数据目录参数（三月七遗留），任意值都进分身会让普通实例
+            # 占住分身 pipe 并写共享 config.yaml。
+            from module.logger import log
+
+            log.warning("桌面分身：忽略未校验的 --data-session，按普通实例启动")
         del args[idx:idx + 2]
     return is_twin, args
 
