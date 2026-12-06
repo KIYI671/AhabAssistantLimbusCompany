@@ -952,6 +952,11 @@ Right-click to save this setting as the default.</translation>
 <context>
     <name>BaseLabel</name>
     <message>
+        <location filename="../app/farming_interface.py" line="466"/>
+        <source>窗口设置</source>
+        <translation>Window Settings</translation>
+    </message>
+    <message>
         <location filename="../app/farming_interface.py" line="495"/>
         <source>之后</source>
         <translation>After the Run</translation>
@@ -1190,6 +1195,11 @@ Right-click to save this setting as the default.</translation>
 </context>
 <context>
     <name>CheckBoxWithButton</name>
+    <message>
+        <location filename="../app/farming_interface.py" line="497"/>
+        <source>都是你的错，以实玛利！</source>
+        <translation>The fault lies with you, Ishmael!</translation>
+    </message>
     <message>
         <location filename="../app/farming_interface.py" line="449"/>
         <source>窗口设置</source>

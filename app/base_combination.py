@@ -8,6 +8,7 @@ from PySide6.QtCore import (
     QObject,
     QPropertyAnimation,
     QRect,
+    QSize,
     QTime,
     QUrl,
     Signal,
@@ -46,16 +47,20 @@ from qfluentwidgets import (
     SwitchButton,
     TeachingTipTailPosition,
     TimePicker,
+    ToolTipFilter,
+    ToolTipPosition,
+    TransparentToolButton,
 )
 
 from app.base_tools import *
-from app.base_tools import FluentIconBase, QIcon
+from app.base_tools import GEAR_ICON_SIZE, FluentIconBase, QIcon
 from app.card.messagebox_custom import (
     BaseInfoBar,
     MessageBoxDate,
     MessageBoxEdit,
     MessageBoxSpinbox,
 )
+from app.common.icons import AppIcons, LiveColoredIcon
 from app.common.theme import Spacing, theme_palette
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
@@ -71,22 +76,46 @@ from module.update.check_update import check_update
 from utils.utils import decrypt_string, encrypt_string
 
 
-class CheckBoxWithButton(QFrame):
+# 一键长草任务列表的行：排得紧凑好放下更多任务；左边多留一点，悬停浅底不贴着勾选框
+TASK_ROW_HEIGHT = Spacing.XXL
+TASK_ROW_MARGINS = (Spacing.S, 0, Spacing.XS, 0)
+TASK_ROW_BUTTON_SIZE = TASK_ROW_HEIGHT - Spacing.XS
+
+
+class CheckBoxWithButton(HoverRow):
     def __init__(
         self,
         check_box_name,
         check_box_title,
         check_box_icon: Union[str, QIcon, FluentIconBase, None],
-        button_name,
+        button_name: str | None,
         parent=None,
+        tips: str | None = None,
     ):
+        """button_name 为 None 时这一项没有设置页，右边放一个问号，悬停显示 tips"""
         super().__init__(parent)
-        # self.setFixedHeight(80)
-
+        self.setFixedHeight(TASK_ROW_HEIGHT)
         self.hBoxLayout = QHBoxLayout(self)
+        self.hBoxLayout.setContentsMargins(*TASK_ROW_MARGINS)
         self.box_text = check_box_title
+        self.tips = tips
         self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self, center=False)
-        self.button = ChangePageButton(button_name, parent=self)
+        # BaseCheckBox 末尾有 16px 固定空白；这里勾选框已经占满齿轮左边的宽度，留着它窄栏里会先把文字挤掉
+        trailing = self.box.hBoxLayout.itemAt(self.box.hBoxLayout.count() - 1)
+        if trailing.spacerItem() is not None:
+            self.box.hBoxLayout.removeItem(trailing)
+        if button_name is None:
+            self.button = TransparentToolButton(
+                LiveColoredIcon(AppIcons.QUESTION_CIRCLE, lambda: theme_palette().icon_secondary), self
+            )
+            self.button.setIconSize(QSize(GEAR_ICON_SIZE, GEAR_ICON_SIZE))
+            self.button.installEventFilter(ToolTipFilter(self.button, showDelay=0, position=ToolTipPosition.TOP))
+            self.button.setToolTip(self.tr(tips))
+            tool_button = self.button
+        else:
+            self.button = ChangePageButton(button_name, parent=self)
+            tool_button = self.button.button
+        tool_button.setFixedSize(TASK_ROW_BUTTON_SIZE, TASK_ROW_BUTTON_SIZE)
         self.hBoxLayout.addWidget(self.box, stretch=1)
         self.hBoxLayout.addWidget(self.button)
         task_check_box.append(self.box.check_box)
@@ -96,6 +125,8 @@ class CheckBoxWithButton(QFrame):
 
     def retranslateUi(self):
         self.box.check_box.setText(self.tr(self.box_text))
+        if self.tips is not None:
+            self.button.setToolTip(self.tr(self.tips))
 
 
 class CheckBoxWithComboBox(QFrame):
