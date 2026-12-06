@@ -194,10 +194,9 @@ class LabelWithComboBox(QFrame):
         self.combo_box.add_items(items)
         self.layout_.addWidget(self.label)
         if vbox is not True:
-            self.layout_.addSpacing(10)
+            self.layout_.addSpacing(Spacing.S)
         self.layout_.addWidget(self.combo_box, Qt.AlignmentFlag.AlignLeft)
         self.layout_.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setMaximumHeight(80)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
 
         if tips:
@@ -233,7 +232,6 @@ class LabelWithSpinBox(QFrame):
         self.vbox_layout.addWidget(self.label)
         self.vbox_layout.addWidget(self.box)
         self.vbox_layout.setAlignment(Qt.AlignCenter)
-        self.setMaximumHeight(100)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
 
         if tips:
@@ -257,7 +255,6 @@ class MirrorSpinBox(QFrame):
         self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step, store=store)
         self.box_layout.addWidget(self.label, stretch=1)
         self.box_layout.addWidget(self.box, stretch=2)
-        self.setMaximumHeight(70)
 
     def retranslateUi(self):
         self.label.label.setText(self.tr(self.text))
@@ -819,7 +816,7 @@ class PushSettingCardMirrorchyan(SettingCard):
 
         self.button2 = PrimaryPushButton("获取 CDK", self)
         self.hBoxLayout.addWidget(self.button2, 0, Qt.AlignRight)
-        self.hBoxLayout.addSpacing(10)
+        self.hBoxLayout.addSpacing(Spacing.S)
         self.button2.clicked.connect(self.__onclicked2)
 
         self.button = PushButton(text, self)
@@ -1067,7 +1064,7 @@ class AutoDailyView(FlyoutViewBase):
             cb.check_box.clicked.connect(self.__on_checkbox_clicked)
 
         self.vBoxLayout.setSpacing(Spacing.M)
-        self.vBoxLayout.setContentsMargins(20, 16, 20, 16)
+        self.vBoxLayout.setContentsMargins(Spacing.L, Spacing.L, Spacing.L, Spacing.L)
         self.vBoxLayout.addWidget(self.label)
         self.vBoxLayout.addWidget(self.line_1_box)
         self.vBoxLayout.addWidget(self.label2)
@@ -1193,10 +1190,10 @@ class DailySettingCard(SwitchSettingCard):
         self.button = PushButton(self.button_text, self)
         current_count = self.hBoxLayout.count()
         self.hBoxLayout.insertWidget(current_count - 2, self.autodaily_timepicker)
-        self.hBoxLayout.insertSpacing(current_count - 1, 20)
+        self.hBoxLayout.insertSpacing(current_count - 1, Spacing.L)
         current_count = self.hBoxLayout.count()
         self.hBoxLayout.insertWidget(current_count - 2, self.button)
-        self.hBoxLayout.insertSpacing(current_count - 1, 20)
+        self.hBoxLayout.insertSpacing(current_count - 1, Spacing.L)
         self.autodaily_timepicker.setDisabled(not self.switchButton.isChecked())
         self.autodaily_timepicker.timeChanged.connect(self.__onAutoDailyTimepickerChanged)
         self.button.clicked.connect(self.__show_view)
@@ -1634,7 +1631,6 @@ class ObserveGiftSelectionRow(SimpleCardWidget):
         self.level_combo.setFixedWidth(80)
         self.row_combo.setFixedWidth(90)
         self.col_combo.setFixedWidth(90)
-        self.remove_button.setFixedWidth(34)
         self.remove_button.setToolTip(self.tr("移除或清空当前控件组"))
 
         self._init_group_layout(self.system_group, self.system_label, self.system_combo)
