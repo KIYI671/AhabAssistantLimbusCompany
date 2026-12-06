@@ -469,10 +469,13 @@ class Screen(metaclass=SingletonMeta):
 
     def check_win_size(self, set_win_size: int) -> None:
         """检查窗口大小是否合适，若不合适则切换全屏再切换回窗口模式"""
+        from utils.desktop_twin_env import in_desktop_twin
+
+        # 前台模式通常用工作区（扣掉任务栏）比对；但分身桌面没有任务栏，
+        # 用工作区会把可用的 1080p 误判成「分辨率过低」而中止任务。
+        use_work_area = not cfg.background_click and not in_desktop_twin()
         try:
-            screen_width, screen_height = self.handle.monitor_size(
-                not cfg.background_click  # 前台模式使用工作区大小
-            )
+            screen_width, screen_height = self.handle.monitor_size(use_work_area)
             if cfg.win_input_type != "window_move":
                 if screen_width < set_win_size * 16 / 9 or screen_height < set_win_size:
                     log.error("屏幕分辨率过低，请重新设定分辨率，或考虑使用后台增强模式")

@@ -5,7 +5,6 @@
 """桌面分身的会话归属检查和定向 GUI 启动。"""
 
 import ctypes
-import hashlib
 import os
 import sys
 from ctypes import wintypes
@@ -34,14 +33,14 @@ def _mutex_name(session_id):
 
 
 def reserve_connection(session_id=None):
-    """进程退出时由系统释放，防止两个小助手同时尝试认领子会话。"""
+    """进程退出时由系统释放，防止两个AALC同时尝试认领子会话。"""
     import win32api
     import win32event
 
     handle = win32event.CreateMutex(None, False, _mutex_name(session_id))
     if win32api.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
         handle.Close()
-        raise DesktopTwinError("另一个小助手正在使用桌面分身")
+        raise DesktopTwinError("另一个AALC正在使用桌面分身")
     return handle
 
 
@@ -66,17 +65,6 @@ def in_desktop_twin():
     return bool(os.environ.get(SESSION_ENV))
 
 
-def launcher_path():
-    return os.path.abspath(sys.executable if getattr(sys, "frozen", False) else "main.py")
-
-
-def launcher_server_key(session_id=None):
-    """主 GUI 沿用安装路径的键，分身 GUI 追加 Windows 会话 ID。"""
-    path_hash = hashlib.sha1(launcher_path().encode("utf-8")).hexdigest()
-    key = f"AalcDesktopTwin_{path_hash}"
-    return key if session_id is None else f"{key}_{session_id}"
-
-
 def _session_account(session_id):
     import win32ts
 
@@ -98,7 +86,7 @@ def check_parent_session():
     from utils.desktop_twin_support import current_user_sid
 
     if _session_sid(process_session_id()) != current_user_sid():
-        raise DesktopTwinError("请用当前桌面的登录账户启动小助手")
+        raise DesktopTwinError("请用当前桌面的登录账户启动AALC")
 
 
 def check_child_available():
@@ -129,7 +117,7 @@ def reserve_disconnected_child(identity):
     lease = reserve_connection()
     try:
         if connection_reserved(identity.session_id):
-            raise DesktopTwinError("另一个小助手正在使用桌面分身")
+            raise DesktopTwinError("另一个AALC正在使用桌面分身")
         if disconnected_child_session() != identity:
             raise DesktopTwinError("会话身份已变化，请在 Windows 中检查分身")
     except Exception:
@@ -221,7 +209,7 @@ class SessionContext(NamedTuple):
                 or process_session_id(self.host_pid) == self.session.session_id):
             raise DesktopTwinError("桌面分身的控制窗口已退出或会话不符")
         if process_session_id() != self.session.session_id:
-            raise DesktopTwinError("小助手未在指定的桌面分身内启动")
+            raise DesktopTwinError("AALC未在指定的桌面分身内启动")
         info = session_info(self.session.session_id)
         if info.identity != self.session or (require_active and not info.active):
             raise DesktopTwinError("桌面分身已断开或会话身份已变化")
@@ -254,9 +242,9 @@ class ScheduledLauncher:
         definition.Principal.LogonType = 3  # TASK_LOGON_INTERACTIVE_TOKEN
         definition.Principal.RunLevel = 1  # TASK_RUNLEVEL_HIGHEST
         definition.Settings.AllowDemandStart = True
-        entry = launcher_path()
+        entry = paths.launcher_path()
         if not Path(entry).is_file():
-            raise DesktopTwinError("找不到小助手图形界面入口")
+            raise DesktopTwinError("找不到AALC图形界面入口")
         pid = os.getpid()
         host_time = process_create_time(pid)
         if not host_time:

@@ -3760,9 +3760,11 @@ Release notes:</translation>
     </message>
     <message>
         <source>桌面分身会在本机用你的 Windows 账户再登录一个独立桌面，游戏和 AALC 在里面运行，
-</source>
+不占用你当前的鼠标键盘。需要 Windows 专业版/企业版，账户需设置登录密码。
+首次使用需管理员权限开启本地子会话；打过 RDPWrap 等远程桌面补丁的系统可能无法使用。</source>
         <translation>Desktop Twin signs in to a separate desktop on this PC with your Windows account. The game and AALC run inside it,
-</translation>
+without using your current mouse or keyboard. Requires Windows Pro/Enterprise and a password on your account.
+First use needs admin rights to enable local child sessions; systems patched with RDPWrap or similar may not work.</translation>
     </message>
     <message>
         <source>在独立的 Windows 桌面中运行 AALC 和游戏，任务期间不占用你的鼠标和键盘。</source>
@@ -3942,6 +3944,16 @@ Release notes:</translation>
         <location filename="../app/tools/desktop_twin_dialog.py" line="0"/>
         <source>调整并重试</source>
         <translation>Adjust and retry</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/desktop_twin_dialog.py" line="0"/>
+        <source>恢复验证设置</source>
+        <translation>Restore auth settings</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/desktop_twin_dialog.py" line="0"/>
+        <source>恢复账户验证设置失败：{error}</source>
+        <translation>Failed to restore account auth settings: {error}</translation>
     </message>
     <message>
         <location filename="../app/tools/desktop_twin_dialog.py" line="0"/>

@@ -165,14 +165,9 @@ class DesktopTwinDialog(QDialog):
         intro.addWidget(self._title)
         intro.addWidget(self._desc)
 
-        tips = BodyLabel(self._intro)
-        tips.setWordWrap(True)
-        tips.setText(tr(
-            "桌面分身会在本机用你的 Windows 账户再登录一个独立桌面，游戏和 AALC 在里面运行，\n"
-            "不占用你当前的鼠标键盘。需要 Windows 专业版/企业版，账户需设置登录密码。\n"
-            "首次使用需管理员权限开启本地子会话；打过 RDPWrap 等远程桌面补丁的系统可能无法使用。"
-        ))
-        intro.addWidget(tips)
+        self._tips = BodyLabel(self._intro)
+        self._tips.setWordWrap(True)
+        intro.addWidget(self._tips)
         intro.addStretch(1)
         root.addWidget(self._intro, 1)
 
@@ -262,8 +257,8 @@ class DesktopTwinDialog(QDialog):
         from utils.desktop_twin_paths import set_resolution
         try:
             set_resolution(value)
-            self._show_error("")
-            self._show_error(tr("分辨率已设为 {value}，下次启动分身生效").format(value=value))
+            # 成功提示走状态栏，不走 _show_error（它会弹出"查看排查方法"按钮）
+            self._status.setText(tr("分辨率已设为 {value}，下次启动分身生效").format(value=value))
         except Exception as error:
             self._show_error(error)
 
@@ -272,6 +267,11 @@ class DesktopTwinDialog(QDialog):
         self._title.setText(tr("桌面分身（实验性）"))
         self._desc.setText(tr(
             "在独立的 Windows 桌面中运行 AALC 和游戏，任务期间不占用你的鼠标和键盘。"
+        ))
+        self._tips.setText(tr(
+            "桌面分身会在本机用你的 Windows 账户再登录一个独立桌面，游戏和 AALC 在里面运行，\n"
+            "不占用你当前的鼠标键盘。需要 Windows 专业版/企业版，账户需设置登录密码。\n"
+            "首次使用需管理员权限开启本地子会话；打过 RDPWrap 等远程桌面补丁的系统可能无法使用。"
         ))
         self._credentials_button.setText(tr("自动登录"))
         self._credentials_button.setToolTip(tr("自动登录"))
@@ -308,13 +308,24 @@ class DesktopTwinDialog(QDialog):
             self._error_label.show()
         else:
             self._error_label.hide()
-        # 验证类错误给「调整并重试」，其它错误给本地排查说明
-        self._error_actions.setVisible(bool(self._error))
+        # 有恢复记录时也能从这里把 ForceGuest 还原回去（注销后停在 0 的补救入口）
+        can_restore = False
+        if not self._force_guest_available:
+            try:
+                can_restore = self._auth_policy.restore_available
+            except Exception:
+                can_restore = False
+        self._restore_auth_available = can_restore
+        # 验证类错误给「调整并重试」，其它错误给本地排查说明；
+        # 没有错误但有恢复记录时也显示区域，供用户还原 ForceGuest。
+        self._error_actions.setVisible(bool(self._error) or can_restore)
         self._error_docs_button.setText(tr("查看排查方法"))
         self._error_docs_button.setToolTip(tr("打开桌面分身排查说明"))
-        self._error_docs_button.setVisible(not self._force_guest_available)
-        self._fix_auth_button.setText(tr("调整并重试"))
-        self._fix_auth_button.setVisible(self._force_guest_available)
+        self._error_docs_button.setVisible(bool(self._error) and not self._force_guest_available)
+        self._fix_auth_button.setText(
+            tr("调整并重试") if self._force_guest_available else tr("恢复验证设置")
+        )
+        self._fix_auth_button.setVisible(self._force_guest_available or can_restore)
         self._status.setText(self._status_text())
 
     def _status_text(self):
@@ -344,6 +355,7 @@ class DesktopTwinDialog(QDialog):
         self._error = str(text)
         self._error_doc_section = "rdp-516" if rdp_code == 516 else None
         self._force_guest_available = False
+        self._restore_auth_available = False
         if rdp_code in _AUTHENTICATION_ERRORS or authentication_cancelled:
             try:
                 self._force_guest_available = self._auth_policy.guest_only()
@@ -355,9 +367,18 @@ class DesktopTwinDialog(QDialog):
         self.retranslateUi()
 
     def _fix_auth_policy(self):
-        """把「仅来宾」验证改为「经典」，然后重试连接。"""
-        if (not self._force_guest_available or self._connect_until or self._connected
-                or self._quit_until or self._logoff_until):
+        """把「仅来宾」验证改为「经典」；有恢复记录时点这里还原。"""
+        if self._connect_until or self._connected or self._quit_until or self._logoff_until:
+            return
+        if not self._force_guest_available and getattr(self, "_restore_auth_available", False):
+            try:
+                self._auth_policy.restore()
+                self._show_error("")
+                log.info("桌面分身：已恢复原账户验证设置")
+            except Exception as exc:
+                self._show_error(tr("恢复账户验证设置失败：{error}").format(error=exc))
+            return
+        if not self._force_guest_available:
             return
         # 按钮文案已说明系统范围的影响，点击即为本次修改的确认。
         self._force_guest_available = False

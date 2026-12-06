@@ -85,7 +85,11 @@ class ToolsInterface(ScrollArea):
         self.tools_group.addSettingCard(self.auto_production_card)
         self.tools_group.addSettingCard(self.schemacraft_card)
         self.tools_group.addSettingCard(self.get_screenshot_card)
-        self.tools_group.addSettingCard(self.desktop_twin_card)
+        # 桌面分身依赖 Windows 本地子会话与 RDP ActiveX，非 Windows 不显示入口
+        import sys
+
+        if sys.platform == "win32":
+            self.tools_group.addSettingCard(self.desktop_twin_card)
 
         self.expand_layout.addWidget(self.tools_group)
 
