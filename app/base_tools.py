@@ -1,7 +1,7 @@
 from typing import Callable, Union
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
+from PySide6.QtGui import QIcon, QPainter
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -23,16 +23,18 @@ from qfluentwidgets import (
     SimpleCardWidget,
     SpinBox,
     SplitToolButton,
-    ToggleToolButton,
     ToolButton,
     ToolTipFilter,
     ToolTipPosition,
+    TransparentToolButton,
+    themeColor,
 )
 from qfluentwidgets import FluentIcon as FIF
 from qfluentwidgets.components.settings.setting_card import SettingIconWidget
 
 from app import *
-from app.common.theme import Spacing
+from app.common.icons import AppIcons, LiveColoredIcon
+from app.common.theme import Radius, Spacing, theme_palette
 from module.config import cfg
 
 
@@ -217,15 +219,14 @@ class ToSettingButton(BaseButton):
     def __init__(
         self,
         config_name,
-        icon: Union[str, QIcon, FluentIconBase, None] = FIF.SETTING,
+        icon: Union[str, QIcon, FluentIconBase, None] = AppIcons.SETTING,
         parent=None,
     ):
         super().__init__(config_name, parent=parent)
 
-        self.setFixedHeight(30)
-        self.setFixedWidth(50)
-
         self.button = SplitToolButton(icon, self)
+        if icon is AppIcons.SETTING:
+            use_gear_icon(self.button.button)
 
         self.menu = RoundMenu(parent=self)
         self.edit_name = Action(FIF.EDIT, "命名")
@@ -259,19 +260,87 @@ class ToSettingButton(BaseButton):
         self.paste_settings.setText(self.tr("粘贴"))
 
 
+# 齿轮图形占 svg 宽度的 5/6，22px 时画出来约 18px，和 CheckBox 的勾选框一样大；
+# 用 20px 版 svg 是因为 16px 版放大后线条偏粗
+GEAR_ICON_SIZE = 22
+
+
+class _GearIconFilter(QObject):
+    def eventFilter(self, button, event):
+        if event.type() == QEvent.Enter:
+            _sync_gear_icon(button, hovered=True)
+        elif event.type() in (QEvent.Leave, QEvent.Hide):
+            _sync_gear_icon(button, hovered=False)
+        return False
+
+
+_GEAR_REST = LiveColoredIcon(AppIcons.SETTING, lambda: theme_palette().icon_secondary)
+_GEAR_HOVER = LiveColoredIcon(AppIcons.SETTING, themeColor)
+_GEAR_SELECTED = LiveColoredIcon(AppIcons.SETTING_FILLED, themeColor)
+
+
+def _sync_gear_icon(button: ToolButton, hovered: bool) -> None:
+    if button.isChecked():
+        button.setIcon(_GEAR_SELECTED)
+    else:
+        button.setIcon(_GEAR_HOVER if hovered and button.isEnabled() else _GEAR_REST)
+
+
+def use_gear_icon(button: ToolButton) -> None:
+    """齿轮平时画灰色空心，鼠标移上去时画强调色空心，选中时画强调色实心"""
+    button.setIconSize(QSize(GEAR_ICON_SIZE, GEAR_ICON_SIZE))
+    _sync_gear_icon(button, hovered=False)
+    button._gear_icon_filter = _GearIconFilter(button)
+    button.installEventFilter(button._gear_icon_filter)
+    button.toggled.connect(lambda: _sync_gear_icon(button, hovered=button.underMouse()))
+
+
+class HoverRow(QFrame):
+    """鼠标移到这一行（含子控件）上时整行画一层圆角浅底"""
+
+    def enterEvent(self, e):
+        self.update()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.update()
+        super().leaveEvent(e)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if not self.underMouse():
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(theme_palette().fill_hover)
+        painter.drawRoundedRect(self.rect(), Radius.CONTROL, Radius.CONTROL)
+
+
+class AccentIconToggleButton(TransparentToolButton):
+    """选中时只把图标换成强调色，不像 ToggleToolButton 那样铺满强调色底"""
+
+    def _postInit(self):
+        self.setCheckable(True)
+
+    def _drawIcon(self, icon, painter, rect, state=QIcon.Off):
+        if self.isChecked() and self.isEnabled() and isinstance(icon, FluentIconBase):
+            icon = icon.icon(color=themeColor())
+        return super()._drawIcon(icon, painter, rect, state)
+
+
 class ChangePageButton(BaseButton):
     def __init__(
         self,
         config_name,
-        icon: Union[str, QIcon, FluentIconBase, None] = FIF.SETTING,
+        icon: Union[str, QIcon, FluentIconBase, None] = AppIcons.SETTING,
         parent=None,
     ):
         super().__init__(config_name, parent=parent)
 
-        self.setFixedHeight(30)
-        self.setFixedWidth(50)
-
-        self.button = ToggleToolButton(icon, self)
+        self.button = AccentIconToggleButton(icon, self)
+        if icon is AppIcons.SETTING:
+            use_gear_icon(self.button)
         toggle_button_group[config_name] = self.button
         self.button.clicked.connect(self.on_click)
 
@@ -293,15 +362,14 @@ class SettingTeamsButton(BaseButton):
     def __init__(
         self,
         config_name,
-        icon: Union[str, QIcon, FluentIconBase, None] = FIF.SETTING,
+        icon: Union[str, QIcon, FluentIconBase, None] = AppIcons.SETTING,
         parent=None,
     ):
         super().__init__(config_name, parent=parent)
 
-        self.setFixedHeight(30)
-        self.setFixedWidth(50)
-
         self.button = ToolButton(icon, self)
+        if icon is AppIcons.SETTING:
+            use_gear_icon(self.button)
         self.button.clicked.connect(self.on_click)
 
         self.hBoxLayout.addWidget(self.button)
