@@ -50,6 +50,7 @@ from qfluentwidgets import (
     ToolTipFilter,
     ToolTipPosition,
     TransparentToolButton,
+    setFont,
 )
 
 from app.base_tools import *
@@ -61,7 +62,7 @@ from app.card.messagebox_custom import (
     MessageBoxSpinbox,
 )
 from app.common.icons import AppIcons, LiveColoredIcon
-from app.common.theme import Spacing, theme_palette
+from app.common.theme import FontSize, Spacing, theme_palette
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
     OBSERVE_COL_VALUES,
@@ -230,6 +231,7 @@ class LabelWithSpinBox(QFrame):
     ):
         super().__init__(parent)
         self.vbox_layout = QVBoxLayout(self)
+        self.vbox_layout.setContentsMargins(0, 0, 0, 0)
         self.tips = tips
         self.text = label_text
         self.label = BaseLabel(label_text)
@@ -253,8 +255,10 @@ class MirrorSpinBox(QFrame):
     def __init__(self, label_text, box_name, parent=None, double=False, min_value=0, min_step=1):
         super().__init__(parent)
         self.box_layout = QHBoxLayout(self)
+        self.box_layout.setContentsMargins(0, Spacing.S, 0, Spacing.S)
         self.text = label_text
         self.label = BaseLabel(label_text)
+        setFont(self.label.label, FontSize.BODY_LARGE)
         self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step)
         self.box_layout.addWidget(self.label, stretch=1)
         self.box_layout.addWidget(self.box, stretch=2)
@@ -279,26 +283,29 @@ class MirrorTeamCombination(QFrame):
         self.box_text = check_box_title
 
         self.hBoxLayout = QHBoxLayout(self)
+        self.hBoxLayout.setContentsMargins(0, Spacing.XS, 0, Spacing.XS)
+        self.hBoxLayout.setSpacing(Spacing.S)
         self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self)
         self.button = ToSettingButton(button_name, parent=self)
-
-        self.hBoxLayout.setAlignment(Qt.AlignCenter)
 
         self.team_number = team_number
 
         self.remark_name = LineEdit()
-        self.remark_name.setAlignment(Qt.AlignCenter)
         self.remark_name.setPlaceholderText("备注名")
-        self.remark_name.setMaximumWidth(100)
         self.remark_name.textChanged.connect(self.remark_name_changed)
 
+        # 只显示勾选后的出战顺序，不可编辑，不该抢焦点
         self.order = LineEdit()
         self.order.setAlignment(Qt.AlignCenter)
         self.order.setReadOnly(True)
-        self.order.setMaximumWidth(60)
+        self.order.setFocusPolicy(Qt.NoFocus)
+        self.order.setPlaceholderText("-")
+        self.order.setFixedWidth(48)
+        self.order.setToolTip(self.tr("出战顺序"))
+        self.order.installEventFilter(ToolTipFilter(self.order, showDelay=300, position=ToolTipPosition.TOP))
 
         self.hBoxLayout.addWidget(self.box)
-        self.hBoxLayout.addWidget(self.remark_name)
+        self.hBoxLayout.addWidget(self.remark_name, 1)
         self.hBoxLayout.addWidget(self.order)
         self.hBoxLayout.addWidget(self.button)
 
@@ -412,6 +419,7 @@ class MirrorTeamCombination(QFrame):
 
     def retranslateUi(self):
         self.remark_name.setPlaceholderText(self.tr("备注名"))
+        self.order.setToolTip(self.tr("出战顺序"))
         self.button.retranslateUi()
         if self.team_number == 1:
             self.box.check_box.setText(self.tr(self.box_text))

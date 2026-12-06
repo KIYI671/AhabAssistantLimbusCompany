@@ -2,7 +2,7 @@ import os
 
 from markdown_it import MarkdownIt
 from mdit_py_plugins.anchors import anchors_plugin
-from PySide6.QtCore import QCoreApplication, Qt, QUrl
+from PySide6.QtCore import QCoreApplication, QEvent, QSize, Qt, QUrl
 from PySide6.QtGui import (
     QColor,
     QDesktopServices,
@@ -10,7 +10,7 @@ from PySide6.QtGui import (
     QPainter,
     QTextDocument,
 )
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 from qfluentwidgets import (
     Action,
     InfoBar,
@@ -19,7 +19,6 @@ from qfluentwidgets import (
     PopUpAniStackedWidget,
     RoundMenu,
     ScrollArea,
-    SegmentedWidget,
     SmoothMode,
     TextBrowser,
     TransparentToolButton,
@@ -40,6 +39,7 @@ from app.base_combination import (
 )
 from app.base_tools import BaseCheckBox, BaseComboBox
 from app.common.theme import FLAT_TEXT_BROWSER_QSS, FontSize, Spacing, render_qss_pair
+from app.custom_pivot import FullWidthSegmentedWidget
 from app.language_manager import LanguageManager
 from module.config import TeamSetting, cfg, theme_list
 from module.config.team_import_export import apply_team_settings, import_team_settings
@@ -49,8 +49,14 @@ from utils.repo_info import REPO_URL
 
 from .markdown_it_imgdiv import imgdiv_plugin, render_div_close, render_div_open
 
+# Qt 的 QWIDGETSIZE_MAX，PySide6 没有导出
+_QWIDGETSIZE_MAX = (1 << 24) - 1
+
 
 class PageCard(QFrame):
+    # 右边距给悬浮滚动条留位置；底下的常规/高级切换用同一组左右边距才能和设置行对齐
+    CONTENT_MARGINS = (Spacing.S, Spacing.S, Spacing.L, Spacing.S)
+
     def __init__(self, parent=None):
         super().__init__(parent=parent)
 
@@ -61,6 +67,9 @@ class PageCard(QFrame):
         self.page_advanced = QWidget()
         self.vbox_general = QVBoxLayout(self.page_general)
         self.vbox_advanced = QVBoxLayout(self.page_advanced)
+        self.card_layout.setContentsMargins(0, 0, 0, 0)
+        self.vbox_general.setContentsMargins(*self.CONTENT_MARGINS)
+        self.vbox_advanced.setContentsMargins(*self.CONTENT_MARGINS)
 
         self.scroll_general = ScrollArea(self)
         self.scroll_general.setWidgetResizable(True)
@@ -78,16 +87,38 @@ class PageCard(QFrame):
         self.all_page.addWidget(self.scroll_advanced, deltaX=76, deltaY=0)
 
         self.card_layout.addWidget(self.all_page)
-        self.card_layout.addWidget(self.pivot)
 
         self.scroll_general.enableTransparentBackground()
         self.scroll_advanced.enableTransparentBackground()
+        self.page_general.installEventFilter(self)
+        self.page_advanced.installEventFilter(self)
 
         self.__init_widget()
 
+    def minimumSizeHint(self):
+        # 滚动区默认的最小宽和内容无关，外层按 Tab 宽分配时会把设置行挤出右边
+        content = max(page.minimumSizeHint().width() for page in (self.page_general, self.page_advanced))
+        return super().minimumSizeHint().expandedTo(QSize(content, 0))
+
+    def event(self, event):
+        # Fluent 勾选框的 QSS 带 29px 最小宽，布局会照这个把文字挤掉；外层按文字宽度算最小宽，放不下时整页放宽。
+        # 子类在 super().__init__ 之后才建设置行，要等第一次显示前的 Polish 才拿得到全部勾选框
+        if event.type() == QEvent.Type.Polish:
+            for check_box in self.findChildren(BaseCheckBox):
+                policy = check_box.sizePolicy()
+                policy.setHorizontalPolicy(QSizePolicy.Policy.Minimum)
+                check_box.setSizePolicy(policy)
+        return super().event(event)
+
+    def eventFilter(self, watched, event):
+        # 滚动区里的布局变化（比如切换语言）不会传到外层，要手动让外层重新算最小宽
+        if event.type() == QEvent.Type.LayoutRequest and watched in (self.page_general, self.page_advanced):
+            self.updateGeometry()
+        return super().eventFilter(watched, event)
+
     def set_pivot(self):
-        self.pivot = SegmentedWidget(self)
-        self.pivot.setFixedHeight(36)
+        # 不放进本页布局：FarmingInterfaceCenter 把它放在翻页动画之外，换页时不跟着淡入淡出
+        self.pivot = FullWidthSegmentedWidget()
 
         self.pivot.addItem("general", "常规设置")
         self.pivot.addItem("advanced", "高级设置")
@@ -211,7 +242,14 @@ class PageDailyTask(PageCard):
             "use_continuous_combat_select",
             tips=QT_TRANSLATE_NOOP("BaseCheckBox", "勾选后将使用连续作战模式，设置的值为最大连续作战场次"),
         )
-        self.coutinuous_combat.box.setFixedWidth(200)
+        # 设置页只有一个 Tab 宽，勾选框不能写死宽度（会把下拉框挤出去，英文又比中文长）：按文字宽度占位，
+        # 多出的宽度留在勾选框里，下拉框靠右，左右和上面的输入框对齐
+        combat_box = self.coutinuous_combat.box
+        combat_box.setMinimumWidth(0)
+        combat_box.setMaximumWidth(_QWIDGETSIZE_MAX)
+        combat_box.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
+        combat_margins = self.coutinuous_combat.hBoxLayout.contentsMargins()
+        self.coutinuous_combat.hBoxLayout.setContentsMargins(0, combat_margins.top(), 0, combat_margins.bottom())
         self.coutinuous_combat.combo_box.setFixedWidth(100)
         self.coutinuous_combat.add_items(coutinuous_times, BaseComboBox.times_text)
 
@@ -290,7 +328,7 @@ class PageDailyTask(PageCard):
         self.vbox_advanced.addWidget(self.EXP_day_3_4)
         self.vbox_advanced.addWidget(self.EXP_day_5_6)
         self.vbox_advanced.addWidget(self.EXP_day_7)
-        self.vbox_advanced.addSpacing(30)
+        self.vbox_advanced.addSpacing(Spacing.XXL)
         self.vbox_advanced.addWidget(self.targeted_teaming_thread)
         self.vbox_advanced.addWidget(self.thread_day_1)
         self.vbox_advanced.addWidget(self.thread_day_2)
@@ -543,7 +581,10 @@ class PageMirror(PageCard):
         self.vbox_advanced.addWidget(self.mirror_keyboard_navigation)
         self.vbox_advanced.addWidget(self.mirror_keyboard_simple_pathfinding)
 
-        self.card_layout.insertWidget(self.card_layout.count() - 1, self.mirror_count)
+        # 坐牢次数在滚动区外面，左右边距要和滚动区里的设置行一致
+        left, _, right, _ = self.CONTENT_MARGINS
+        self.mirror_count.setContentsMargins(left, 0, right, 0)
+        self.card_layout.addWidget(self.mirror_count)
 
     def _create_mirror_bar(self, current: int, total: int) -> TextProgressBar:
         """创建进度条"""
