@@ -129,7 +129,7 @@ class MainWindow(FramelessWindow):
         self.resource_sync_status_label.hide()
         self.titleBar.hBoxLayout.insertWidget(3, self.resource_sync_status_label, 0, Qt.AlignLeft)
 
-        self.resize(1080, 600)
+        self.resize(1080, min(780, QApplication.primaryScreen().availableGeometry().height()))
         # 恢复窗口位置
         saved_x = cfg.get_value("window_position_x", None)
         saved_y = cfg.get_value("window_position_y", None)
