@@ -1,4 +1,10 @@
 # coding: utf-8
+# 来源：Small-tailqwq 的 AAALC（https://github.com/Small-tailqwq/AhabAssistantLimbusCompany）
+# 原作者 Small-tailqwq 及贡献者，采用 GNU GPL-3.0 许可证。
+# 本文件由该项目 commit 58f13cd9aa1095ecbebcf881f0c3af666a9b6a38 的
+# DesktopClone.Windows/SessionBridge/{ObjectNamespace,SessionObjectBridge}.cs
+# 移植为 Python 实现，保留原版权声明。
+# 依据 GPL-3.0 第 13 条与 AALC 的 AGPL-3.0 组合，衍生作品沿用 GPL-3.0 授权。
 """让分身会话里的游戏复用主桌面 Steam 的登录态。
 
 Windows 的命名内核对象按会话隔离在 ``\\Sessions\\<id>\\BaseNamedObjects``。
@@ -9,13 +15,6 @@ Steam 主实例在主桌面建的对象（``Steam3Master_SharedMemFile`` 等）�
 指向主会话同名对象的**临时符号链接**（句柄关闭即消失），并把游戏以挂起状态
 创建：先按游戏 PID 建好 ``SteamGameStream_<pid>_*`` 链接，再恢复运行。这样
 游戏全程只连主桌面那一个 Steam，不抢主桌面的客户端和游戏。
-
-来源声明 / Source credit:
-    原理移植自 Small-tailqwq 的 AAALC（C# / .NET 重写版）commit
-    ``58f13cd9aa1095ecbebcf881f0c3af666a9b6a38`` 中的
-    ``DesktopClone.Windows/SessionBridge/{ObjectNamespace,SessionObjectBridge}.cs``。
-    原项目 https://github.com/Small-tailqwq/AhabAssistantLimbusCompany
-    原项目与 AALC 均为 GPL-3.0；本文件按同一许可证衍生。
 
 注意：Steam 必须以**普通权限**运行在主桌面。管理员权限的 Steam 建的对象
 分身会话里的受限令牌打不开，桥接会失败（此时调用方应回退到原有启动方式）。

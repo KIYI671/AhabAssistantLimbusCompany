@@ -157,6 +157,8 @@ class Game(metaclass=SingletonMeta):
 
         # 桌面分身：优先用主桌面 Steam 的命名对象桥接启动游戏，游戏直接复用
         # 主桌面的登录态，不再抢占 Steam 客户端。桥接不可用时回退原流程。
+        # 桥接实现来自 Small-tailqwq 的 AAALC（GPL-3.0），来源见
+        # utils/steam_session_bridge.py 文件头。
         if in_desktop_twin() and self.game_path_exists:
             from utils.steam_session_bridge import try_bridged_launch
 

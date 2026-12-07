@@ -5,6 +5,11 @@ assets/docs/DesktopTwin.md，原作者 moesnow 及贡献者，采用 GNU GPL-3.0
 本文件按 AALC 界面重写并精简，保留原版权声明；依据 GPL-3.0 第 13 条与
 AALC 的 AGPL-3.0 组合，衍生作品沿用 GPL-3.0 授权。
 
+文中「Steam 会话对象桥接」的实现移植自 Small-tailqwq 的 AAALC
+（https://github.com/Small-tailqwq/AhabAssistantLimbusCompany，GPL-3.0）
+commit 58f13cd9aa1095ecbebcf881f0c3af666a9b6a38，由 Python 重写，
+同样依据 GPL-3.0 第 13 条沿用 GPL-3.0 授权。
+
 这个文件由桌面分身窗口的「查看排查方法」按钮打开。
 遇到连接错误时，请把窗口里显示的完整错误文字一并反馈给开发者。
 
@@ -108,6 +113,8 @@ AALC 的 AGPL-3.0 组合，衍生作品沿用 GPL-3.0 授权。
     Steam 是单实例的：确认拉起会接管主桌面的 Steam 和游戏，
     两边不能同时玩，请先确认主桌面的游戏已存档。
     若 Steam 设了开机自启动，开启分身时会自动拉起 Steam。
+    分身会优先尝试 Steam 会话对象桥接（见文首来源声明），复用主桌面 Steam
+    的登录态而不接管客户端；桥接不可用时自动回退到上述接管式启动。
 
 
 六、使用前提
