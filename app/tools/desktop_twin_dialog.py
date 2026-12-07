@@ -45,6 +45,9 @@ from app.tools.process_audio import ProcessAudioMuter
 from app.tools.rdp_control import RdpControl
 from module.localization import tr
 from module.logger import log
+from utils.autorun_guard import restore as restore_autoruns
+from utils.autorun_guard import restore_if_needed
+from utils.autorun_guard import suppress as suppress_autoruns
 from utils.desktop_twin import (
     ScheduledLauncher,
     check_child_available,
@@ -155,6 +158,9 @@ class DesktopTwinDialog(QDialog):
         from utils.desktop_twin_support import cleanup_stale_launcher_tasks
 
         cleanup_stale_launcher_tasks()
+        # 上次若在子会话登录窗口期崩溃，自启动抑制可能没恢复，打开窗口时补做。
+        self._autorun_suppressed = False
+        restore_if_needed(log)
 
         self._init_ui()
         # 独立 QDialog 不继承主窗 QSS：qfluentwidgets 会把文字切成主题色，
@@ -601,6 +607,14 @@ class DesktopTwinDialog(QDialog):
             self._mute_button.setChecked(False)
             self._restore_audio()
             self._show_screen(True)
+            # 全新子会话：RDP 连接会让 explorer 登录并重放 Run 自启动项。
+            # 先临时禁用，避免 Steam -silent 抢占/杀掉主桌面 Steam；登录
+            # 完成后恢复。重连已有会话时 explorer 早已登录，不需要抑制。
+            if self._session is None and self._recovery_session is None:
+                failures = suppress_autoruns()
+                self._autorun_suppressed = True
+                for failure in failures:
+                    log.warning(f"桌面分身：抑制登录自启动失败：{failure}")
             self._connect_until = time.monotonic() + _CONNECT_TIMEOUT
             self._rdp.connect_child()
         except Exception as error:
@@ -608,9 +622,18 @@ class DesktopTwinDialog(QDialog):
             self._show_error(error)
         self.retranslateUi()
 
+    def _restore_autoruns(self):
+        """恢复子会话登录窗口期的自启动抑制，幂等。"""
+        if not self._autorun_suppressed:
+            return
+        self._autorun_suppressed = False
+        for failure in restore_autoruns():
+            log.warning(f"桌面分身：恢复登录自启动失败：{failure}")
+
     def _cancel_connection(self):
         self._connect_until = None
         self._connected = False
+        self._restore_autoruns()
         try:
             self._rdp.dispose()
         except Exception as error:
@@ -657,6 +680,8 @@ class DesktopTwinDialog(QDialog):
             else:
                 self._connect_until = None
                 self._connected = True
+                # explorer 已经登录并读过策略，可以恢复自启动了。
+                self._restore_autoruns()
                 log.info(f"桌面分身已连接：会话 {identity.session_id}")
                 if first or self._replace_assistant:
                     self._open_assistant()
