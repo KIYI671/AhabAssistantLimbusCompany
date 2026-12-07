@@ -45,6 +45,15 @@ def test_symbolic_link_is_temporary():
     assert name.casefold() not in {item.casefold() for item in list_objects(directory)}
 
 
+def test_normal_user_token_is_created_and_closable():
+    """降权令牌链路：拿到句柄就能创建/关闭，非管理员下允许返回 None。"""
+    from utils.steam_session_bridge import _CloseHandle, _create_normal_user_token
+
+    token = _create_normal_user_token()
+    if token is not None:
+        assert _CloseHandle(token)
+
+
 def test_try_bridged_launch_skips_main_desktop():
     from utils.steam_session_bridge import try_bridged_launch
 

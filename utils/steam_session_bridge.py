@@ -44,6 +44,13 @@ CREATE_SUSPENDED = 0x00000004
 CREATE_UNICODE_ENVIRONMENT = 0x00000400
 THREAD_SUSPEND_RESUME = 0x0002
 
+# SAFER：把管理员令牌降为普通权限（medium 完整性）。原方案里分身进程本身就是
+# 受限令牌启动，游戏继承普通权限；我们这里分身 AALC 是管理员，必须显式降权，
+# 否则普通权限的 Steam 打不开游戏在它会话里创建的高完整性对象。
+SAFER_SCOPEID_USER = 0x0001
+SAFER_LEVELID_NORMALUSER = 0x00020000
+SAFER_LEVEL_OPEN = 0x0001
+
 STEAM_APP_ID = "1973530"
 READY_OBJECT = "Steam3Master_SharedMemFile"
 
@@ -110,6 +117,7 @@ class PROCESS_INFORMATION(ctypes.Structure):
 # ---------------------------------------------------------------- 原生函数
 _ntdll = ctypes.WinDLL("ntdll.dll", use_last_error=True)
 _kernel32 = ctypes.WinDLL("kernel32.dll", use_last_error=True)
+_advapi32 = ctypes.WinDLL("advapi32.dll", use_last_error=True)
 
 _NtOpenDirectoryObject = _ntdll.NtOpenDirectoryObject
 _NtOpenDirectoryObject.argtypes = [
@@ -170,6 +178,48 @@ _TerminateProcess.restype = wintypes.BOOL
 _CloseHandle = _kernel32.CloseHandle
 _CloseHandle.argtypes = [wintypes.HANDLE]
 _CloseHandle.restype = wintypes.BOOL
+
+# SAFER：把当前管理员令牌降权成 medium 完整性的普通用户令牌。
+_SaferCreateLevel = _advapi32.SaferCreateLevel
+_SaferCreateLevel.argtypes = [
+    wintypes.DWORD,
+    wintypes.DWORD,
+    wintypes.DWORD,
+    ctypes.POINTER(wintypes.HANDLE),
+    ctypes.c_void_p,
+]
+_SaferCreateLevel.restype = wintypes.BOOL
+
+_SaferComputeTokenFromLevel = _advapi32.SaferComputeTokenFromLevel
+_SaferComputeTokenFromLevel.argtypes = [
+    wintypes.HANDLE,
+    wintypes.HANDLE,
+    ctypes.POINTER(wintypes.HANDLE),
+    wintypes.DWORD,
+    ctypes.c_void_p,
+]
+_SaferComputeTokenFromLevel.restype = wintypes.BOOL
+
+_SaferCloseLevel = _advapi32.SaferCloseLevel
+_SaferCloseLevel.argtypes = [wintypes.HANDLE]
+_SaferCloseLevel.restype = wintypes.BOOL
+
+# CreateProcessAsUserW：用降权令牌创建挂起的游戏进程。
+_CreateProcessAsUserW = _advapi32.CreateProcessAsUserW
+_CreateProcessAsUserW.argtypes = [
+    wintypes.HANDLE,
+    wintypes.LPCWSTR,
+    wintypes.LPWSTR,
+    ctypes.c_void_p,
+    ctypes.c_void_p,
+    wintypes.BOOL,
+    wintypes.DWORD,
+    ctypes.c_void_p,
+    wintypes.LPCWSTR,
+    ctypes.POINTER(STARTUPINFOW),
+    ctypes.POINTER(PROCESS_INFORMATION),
+]
+_CreateProcessAsUserW.restype = wintypes.BOOL
 
 
 def _ntstatus(status: int) -> int:
@@ -388,6 +438,30 @@ class SteamSessionBridge:
         self.close()
 
 
+def _create_normal_user_token(log=None) -> wintypes.HANDLE | None:
+    """把当前进程令牌降为普通用户（medium 完整性），失败返回 None。
+
+    SAFER_LEVELID_NORMALUSER 去掉管理员组/特权并降完整性到 medium，
+    和主桌面普通权限运行的 Steam 对齐。句柄由调用方 CloseHandle。
+    """
+    level = wintypes.HANDLE()
+    if not _SaferCreateLevel(
+        SAFER_SCOPEID_USER, SAFER_LEVELID_NORMALUSER, SAFER_LEVEL_OPEN, ctypes.byref(level), None
+    ):
+        if log:
+            log.warning(f"桌面分身：SaferCreateLevel 失败（WinError {ctypes.get_last_error()}），用原令牌启动")
+        return None
+    try:
+        token = wintypes.HANDLE()
+        if not _SaferComputeTokenFromLevel(level, None, ctypes.byref(token), 0, None):
+            if log:
+                log.warning(f"桌面分身：SaferComputeTokenFromLevel 失败（WinError {ctypes.get_last_error()}），用原令牌启动")
+            return None
+        return token
+    finally:
+        _SaferCloseLevel(level)
+
+
 def launch_game_in_twin(
     executable: str,
     provider_session: int,
@@ -409,20 +483,51 @@ def launch_game_in_twin(
         startup = STARTUPINFOW()
         startup.cb = ctypes.sizeof(STARTUPINFOW)
         info = PROCESS_INFORMATION()
-        ok = _CreateProcessW(
-            executable,
-            command_line,
-            None,
-            None,
-            False,
-            CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
-            environment,
-            os.path.dirname(executable),
-            ctypes.byref(startup),
-            ctypes.byref(info),
-        )
-        if not ok:
-            raise ctypes.WinError(ctypes.get_last_error())
+
+        # 降权到普通权限：原方案里分身进程是受限令牌，游戏继承 medium 完整性，
+        # 和主桌面普通权限的 Steam 对得上。我们这里 AALC 是管理员，直接
+        # CreateProcessW 会让游戏拿 high 令牌，Steam 打不开游戏建的对象而卡登录。
+        # 降权失败就回退原来的 CreateProcessW，不比现状更差。
+        token = _create_normal_user_token(log)
+        created = False
+        if token is not None:
+            try:
+                created = bool(
+                    _CreateProcessAsUserW(
+                        token,
+                        executable,
+                        command_line,
+                        None,
+                        None,
+                        False,
+                        CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
+                        environment,
+                        os.path.dirname(executable),
+                        ctypes.byref(startup),
+                        ctypes.byref(info),
+                    )
+                )
+                if not created:
+                    err = ctypes.get_last_error()
+                    if log:
+                        log.warning(f"桌面分身：普通权限启动游戏失败（WinError {err}），回退管理员令牌")
+            finally:
+                _CloseHandle(token)
+        if not created:
+            ok = _CreateProcessW(
+                executable,
+                command_line,
+                None,
+                None,
+                False,
+                CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
+                environment,
+                os.path.dirname(executable),
+                ctypes.byref(startup),
+                ctypes.byref(info),
+            )
+            if not ok:
+                raise ctypes.WinError(ctypes.get_last_error())
 
         pid = int(info.dwProcessId)
         try:
