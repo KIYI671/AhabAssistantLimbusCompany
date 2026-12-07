@@ -3769,6 +3769,10 @@ First use needs admin rights to enable local child sessions; systems patched wit
 Note: Steam is single-instance. Starting the game in the twin takes over the Steam client and game from your main desktop; the two cannot play at the same time.</translation>
     </message>
     <message>
+        <source>注意：若 Steam 设置了开机自启动，请确认其中的游戏已经关闭并存档；分身开启时会自动拉起 Steam。</source>
+        <translation>Note: If Steam is set to launch at startup, make sure any game is closed and your progress is saved. The twin will launch Steam automatically when it starts.</translation>
+    </message>
+    <message>
         <source>在独立的 Windows 桌面中运行 AALC 和游戏，任务期间不占用你的鼠标和键盘。</source>
         <translation>Run AALC and the game in a separate Windows desktop, without occupying your mouse or keyboard.</translation>
     </message>

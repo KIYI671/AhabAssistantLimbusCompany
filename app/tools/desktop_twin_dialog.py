@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from qfluentwidgets import BodyLabel, ComboBox, PrimaryPushButton, PushButton, SubtitleLabel
+from qfluentwidgets import BodyLabel, ComboBox, PrimaryPushButton, PushButton, StrongBodyLabel, SubtitleLabel
 from qfluentwidgets import FluentIcon as FIF
 
 from app.tools.desktop_twin_credentials import saved_account
@@ -173,6 +173,17 @@ class DesktopTwinDialog(QDialog):
         self._tips = BodyLabel(self._intro)
         self._tips.setWordWrap(True)
         intro.addWidget(self._tips)
+
+        # Steam 开机自启动提示单独一行、加大加粗，避免被上面的说明淹没
+        self._steam_warning = StrongBodyLabel(self._intro)
+        self._steam_warning.setWordWrap(True)
+        warning_font = self._steam_warning.font()
+        # 默认字体用像素尺寸（pointSize 为 -1），必须用 pixelSize 才真能加大
+        warning_font.setPixelSize(max(warning_font.pixelSize(), 14) + 4)
+        warning_font.setBold(True)
+        self._steam_warning.setFont(warning_font)
+        intro.addWidget(self._steam_warning)
+
         intro.addStretch(1)
         root.addWidget(self._intro, 1)
 
@@ -278,6 +289,9 @@ class DesktopTwinDialog(QDialog):
             "不占用你当前的鼠标键盘。需要 Windows 专业版/企业版，账户需设置登录密码。\n"
             "首次使用需管理员权限开启本地子会话；打过 RDPWrap 等远程桌面补丁的系统可能无法使用。\n"
             "注意：Steam 是单实例的，分身里启动游戏会接管主桌面的 Steam 和游戏，两边不能同时玩，请分时复用。"
+        ))
+        self._steam_warning.setText(tr(
+            "注意：若 Steam 设置了开机自启动，请确认其中的游戏已经关闭并存档；分身开启时会自动拉起 Steam。"
         ))
         self._credentials_button.setText(tr("自动登录"))
         self._credentials_button.setToolTip(tr("自动登录"))
@@ -729,6 +743,13 @@ class DesktopTwinDialog(QDialog):
             self.close()
             return
         if self._recovery_session is not None and not self._connect_until and not self._logoff_until:
+            # 残留会话恢复态也要确认：这条路径不经过 closeEvent，之前会直接注销。
+            answer = self._ask_logoff()
+            if answer is None:
+                return
+            if answer == "hide":
+                self.hide()
+                return
             try:
                 self._logoff_lease = reserve_disconnected_child(self._recovery_session)
             except Exception as error:
