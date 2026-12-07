@@ -1,0 +1,51 @@
+# coding: utf-8
+"""Steam 会话对象桥接的基础行为测试（不需要 Steam 运行）。"""
+import os
+import uuid
+
+import pytest
+
+pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows NT 对象管理器 API")
+
+
+def test_session_directory_format():
+    from utils.steam_session_bridge import session_directory
+
+    assert session_directory(7) == r"\Sessions\7\BaseNamedObjects"
+
+
+def test_list_objects_reads_current_session():
+    from utils.steam_session_bridge import list_objects, my_session_id, session_directory
+
+    names = list_objects(session_directory(my_session_id()))
+    assert names
+    assert all(isinstance(name, str) for name in names)
+
+
+def test_symbolic_link_is_temporary():
+    from utils.steam_session_bridge import (
+        STATUS_SUCCESS,
+        _NtClose,
+        create_symbolic_link,
+        list_objects,
+        my_session_id,
+        session_directory,
+    )
+
+    name = "AALC_TestLink_" + uuid.uuid4().hex[:8]
+    directory = session_directory(my_session_id())
+    status, handle = create_symbolic_link(
+        rf"{directory}\{name}", rf"{directory}\DoesNotNeedToExist"
+    )
+    assert status == STATUS_SUCCESS
+    try:
+        assert name.casefold() in {item.casefold() for item in list_objects(directory)}
+    finally:
+        _NtClose(handle)
+    assert name.casefold() not in {item.casefold() for item in list_objects(directory)}
+
+
+def test_try_bridged_launch_skips_main_desktop():
+    from utils.steam_session_bridge import try_bridged_launch
+
+    assert try_bridged_launch("does-not-matter.exe") is None

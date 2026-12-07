@@ -155,6 +155,20 @@ class Game(metaclass=SingletonMeta):
             self.log.error(f"游戏路径不存在：{self.game_path}，使用steam命令启动...")
             self.game_path_exists = False
 
+        # 桌面分身：优先用主桌面 Steam 的命名对象桥接启动游戏，游戏直接复用
+        # 主桌面的登录态，不再抢占 Steam 客户端。桥接不可用时回退原流程。
+        if in_desktop_twin() and self.game_path_exists:
+            from utils.steam_session_bridge import try_bridged_launch
+
+            try:
+                bridged_pid = try_bridged_launch(self.game_path, log=self.log)
+            except Exception as error:
+                self.log.warning(f"桌面分身：Steam 对象桥接失败，回退到 steam:// 启动：{error}")
+                bridged_pid = None
+            if bridged_pid:
+                sleep(5)
+                return True
+
         try:
             # 调用系统打开该 URL（会触发 Steam 启动游戏）
             webbrowser.open(self.game_url)
