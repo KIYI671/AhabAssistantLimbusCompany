@@ -74,6 +74,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
+      - name: Run ruff
+        run: uv run python scripts/check_ruff.py
+
       - name: Run pytest
         run: uv run pytest -ra
 
