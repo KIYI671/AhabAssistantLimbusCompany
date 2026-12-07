@@ -26,7 +26,16 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from qfluentwidgets import BodyLabel, ComboBox, PrimaryPushButton, PushButton, StrongBodyLabel, SubtitleLabel
+from qfluentwidgets import (
+    BodyLabel,
+    ComboBox,
+    PrimaryPushButton,
+    PushButton,
+    StrongBodyLabel,
+    SubtitleLabel,
+    isDarkTheme,
+    qconfig,
+)
 from qfluentwidgets import FluentIcon as FIF
 
 from app.tools.desktop_twin_credentials import saved_account
@@ -148,6 +157,10 @@ class DesktopTwinDialog(QDialog):
         cleanup_stale_launcher_tasks()
 
         self._init_ui()
+        # 独立 QDialog 不继承主窗 QSS：qfluentwidgets 会把文字切成主题色，
+        # 但窗口背景仍是 Qt 默认白色，深色主题下就变成白底白字。这里让背景跟着主题走。
+        self._apply_theme_styles()
+        qconfig.themeChanged.connect(self._apply_theme_styles)
         self._timer = QTimer(self, interval=250)
         self._timer.timeout.connect(self._poll)
         self._timer.start()
@@ -155,6 +168,25 @@ class DesktopTwinDialog(QDialog):
         self._show_screen(False)
 
     # ---------------------------------------------------------------- UI
+    def _apply_theme_styles(self):
+        """让独立对话框的背景/边框跟随 qfluentwidgets 全局主题。
+
+        主窗用 MainWindow QSS 设了背景，但 QDialog 不继承；qfluentwidgets 的
+        BodyLabel 等文字会随主题变白，深色主题下不放背景就是白底白字。
+        颜色取自 app/common/ui_config.py 的主窗色，避免两套配色。
+        """
+        from app.common.ui_config import get_main_window_style
+
+        dark = isDarkTheme()
+        bg = get_main_window_style(dark)["bg_color"]
+        border = "#545454" if dark else "#c0c0c0"
+        # 只设对话框背景和画面框边框，文字颜色交给 qfluentwidgets 自己管
+        # （BodyLabel 等已随 qconfig.theme 切换，全局 QLabel 规则反而会覆盖状态点）
+        self.setStyleSheet(
+            f"DesktopTwinDialog {{ background: {bg}; }}"
+            f"QFrame#screenFrame {{ border: 1px solid {border}; background: #1a1a1a; }}"
+        )
+
     def _init_ui(self):
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 12, 16, 12)
@@ -193,7 +225,6 @@ class DesktopTwinDialog(QDialog):
         screen_layout.setContentsMargins(0, 0, 0, 0)
         self._screenFrame = QFrame(self._screen)
         self._screenFrame.setObjectName("screenFrame")
-        self._screenFrame.setStyleSheet("QFrame#screenFrame { border: 1px solid #d0d0d0; background: #1a1a1a; }")
         frame_layout = QVBoxLayout(self._screenFrame)
         frame_layout.setContentsMargins(1, 1, 1, 1)
         self._rdp = RdpControl(self._screenFrame)
