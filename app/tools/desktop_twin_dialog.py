@@ -160,6 +160,11 @@ class DesktopTwinDialog(QDialog):
         cleanup_stale_launcher_tasks()
         # 上次若在子会话登录窗口期崩溃，自启动抑制可能没恢复，打开窗口时补做。
         self._autorun_suppressed = False
+        # explorer 在登录后才重放 Run 项，立刻恢复策略会让 Steam 在进桌面时启动。
+        # 与原方案一致：登录成功后延迟 180 秒再恢复；提前退出走 _restore_autoruns。
+        self._autorun_restore_timer = QTimer(self, interval=180000)
+        self._autorun_restore_timer.setSingleShot(True)
+        self._autorun_restore_timer.timeout.connect(self._restore_autoruns)
         restore_if_needed(log)
 
         self._init_ui()
@@ -624,6 +629,7 @@ class DesktopTwinDialog(QDialog):
 
     def _restore_autoruns(self):
         """恢复子会话登录窗口期的自启动抑制，幂等。"""
+        self._autorun_restore_timer.stop()
         if not self._autorun_suppressed:
             return
         self._autorun_suppressed = False
@@ -680,8 +686,11 @@ class DesktopTwinDialog(QDialog):
             else:
                 self._connect_until = None
                 self._connected = True
-                # explorer 已经登录并读过策略，可以恢复自启动了。
-                self._restore_autoruns()
+                # explorer 登录后才重放 Run 项，此时恢复会让 Steam 在进桌面时被拉起。
+                # 延迟 180 秒再恢复（原方案的 AutorunRestore），覆盖 explorer 的登录回放窗口。
+                if self._autorun_suppressed:
+                    self._autorun_restore_timer.start()
+                    log.info("桌面分身：自启动抑制将在 180 秒后恢复")
                 log.info(f"桌面分身已连接：会话 {identity.session_id}")
                 if first or self._replace_assistant:
                     self._open_assistant()
