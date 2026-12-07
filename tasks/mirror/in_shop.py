@@ -13,6 +13,45 @@ from tasks.mirror import fusion_result, must_be_abandoned, must_purchase
 from utils.image_utils import ImageUtils
 
 
+def _points_settled(a, b, tol=12):
+    """判断两次多点识别读数是否一致（即画面已经静止）"""
+    if not a or not b:
+        return not a and not b
+    if len(a) != len(b):
+        return False
+    for p, q in zip(sorted(a, key=lambda c: (c[1], c[0])), sorted(b, key=lambda c: (c[1], c[0]))):
+        if abs(p[0] - q[0]) > tol or abs(p[1] - q[1]) > tol:
+            return False
+    return True
+
+
+def _find_multi_stable(name, interval=0.5, tries=6, **find_kw):
+    """连续识别多点目标，两次读数一致才返回，避免读到滚动/拖拽的中间态。
+
+    Args:
+        name: 目标图像路径
+        interval: 两次读数之间的间隔秒数，用于等待惯性滚动（拖拽松手后的回弹）结束
+        tries: 最多读取次数
+        **find_kw: 透传给 find_element 的其他参数（如 threshold、take_screenshot）
+    Returns:
+        稳定后的坐标列表；识别不到时返回 []；始终不稳定时返回最后一次读数
+    """
+    last = auto.find_element(name, find_type="image_with_multiple_targets", **find_kw)
+    if not last:
+        return []
+    last = list(last)
+    for _ in range(max(1, tries) - 1):
+        sleep(interval)
+        points = auto.find_element(name, find_type="image_with_multiple_targets", **find_kw)
+        if not points:
+            return []
+        points = list(points)
+        if _points_settled(last, points):
+            return points
+        last = points
+    return last
+
+
 class Shop:
     def __init__(self, team_setting: TeamSetting):
         self.system = all_systems[team_setting.team_system]  # 队伍体系
@@ -698,9 +737,10 @@ class Shop:
         while True:
             if list_block := auto.find_element("mirror/shop/gifts_list_block.png", take_screenshot=True):
                 auto.mouse_drag(list_block[0], list_block[1], drag_time=1, dy=-500)
-            points = auto.find_element(
+            # 拖拽松手后列表有惯性回弹，当帧读到的 fuse_label 坐标是滚动中间态，
+            # 据此点合成素材会点错饰品，而合成不可逆，因此必须连读两次坐标一致才落点
+            points = _find_multi_stable(
                 "mirror/shop/fuse_label.png",
-                find_type="image_with_multiple_targets",
                 threshold=0.85,
                 take_screenshot=True,
             )
