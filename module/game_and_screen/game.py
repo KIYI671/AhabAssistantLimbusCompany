@@ -64,6 +64,9 @@ class Game(metaclass=SingletonMeta):
         self.game_path_exists = True
         self.last_check_time = None
         self.check_in_short_time = 0
+        # 桌面分身的 Steam 接管确认：每个进程只问一次，避免一次任务里
+        # init_game 和 screen.init_handle 各拉一次游戏时弹两次框。
+        self._twin_launch_confirmed = False
 
     def check_game_alive(self):
         """检查游戏是否存活：进程与主窗口都在才算存活。
@@ -115,7 +118,7 @@ class Game(metaclass=SingletonMeta):
         跨会话互斥交给 GameControlLock，不再靠 check_game_config 拦。
         """
         from utils.desktop_twin_env import in_desktop_twin
-        if in_desktop_twin():
+        if in_desktop_twin() and not self._twin_launch_confirmed:
             from threading import Event
 
             from app import mediator
@@ -131,6 +134,8 @@ class Game(metaclass=SingletonMeta):
             if not result["launch"]:
                 self.log.info("桌面分身：用户选择先不拉起游戏，任务中止并释放锁")
                 raise withOutGameWinError("已取消在分身中拉起游戏")
+            # 确认一次就够：同一次任务里后续 start_game 不再弹窗。
+            self._twin_launch_confirmed = True
 
         if self.check_game_alive():
             if self.last_check_time is None or time() - self.last_check_time > 60:

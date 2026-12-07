@@ -313,22 +313,30 @@ class Screen(metaclass=SingletonMeta):
 
     def init_handle(self) -> bool:
         try:
+            from utils.desktop_twin_env import in_desktop_twin
+
+            twin = in_desktop_twin()
             self.handle.init_handle(self.title)
             if self.handle.hwnd == 0:
                 log.info(f"未能获取到游戏窗口: {self.title},尝试启动游戏")
                 self.game.start_game()
-                sleep(30)
-                self.handle.init_handle(self.title)
+                # Steam 单实例在子会话里要重新初始化，比主桌面慢得多；
+                # 30 秒太短，会把"正在启动"误判成"启动失败"中断任务。
+                for _ in range(9 if twin else 3):  # 分身 90 秒 / 主桌面 30 秒
+                    sleep(10)
+                    self.handle.init_handle(self.title)
+                    if self.handle.hwnd != 0:
+                        break
 
             if self.handle.hwnd == 0:
+                # 只记录，不再重复 start_game：重复拉起会让 Steam 反复初始化，
+                # 反而更慢；外层 init_game 的 while 会继续轮询等待。
                 log.error(f"未能获取到游戏窗口: {self.title}")
-                self.game.start_game()
                 return False
             else:
                 return True
         except Exception as e:
             log.error(f"未能获取到游戏窗口: {e}")
-            self.game.start_game()
             return False
 
     def set_win(self) -> None:
