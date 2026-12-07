@@ -3762,11 +3762,11 @@ Release notes:</translation>
         <source>桌面分身会在本机用你的 Windows 账户再登录一个独立桌面，游戏和 AALC 在里面运行，
 不占用你当前的鼠标键盘。需要 Windows 专业版/企业版，账户需设置登录密码。
 首次使用需管理员权限开启本地子会话；打过 RDPWrap 等远程桌面补丁的系统可能无法使用。
-注意：Steam 是单实例的，分身里启动游戏会接管主桌面的 Steam 和游戏，两边不能同时玩，请分时复用。</source>
+注意：分身里启动游戏会关闭主桌面的游戏，两边不能同时玩，请分时复用。</source>
         <translation>Desktop Twin signs in to a separate desktop on this PC with your Windows account. The game and AALC run inside it,
 without using your current mouse or keyboard. Requires Windows Pro/Enterprise and a password on your account.
 First use needs admin rights to enable local child sessions; systems patched with RDPWrap or similar may not work.
-Note: Steam is single-instance. Starting the game in the twin takes over the Steam client and game from your main desktop; the two cannot play at the same time.</translation>
+Note: Starting the game in the twin closes the game on your main desktop; the two cannot play at the same time.</translation>
     </message>
     <message>
         <source>注意：若 Steam 设置了开机自启动，请确认其中的游戏已经关闭并存档；分身开启时会自动拉起 Steam。</source>
@@ -3953,14 +3953,14 @@ Note: Steam is single-instance. Starting the game in the twin takes over the Ste
     </message>
     <message>
         <location filename="../app/my_app.py" line="0"/>
-        <source>Steam 单实例提醒</source>
-        <translation>Steam single-instance notice</translation>
+        <source>拉起游戏前确认</source>
+        <translation>Confirm before launching game</translation>
     </message>
     <message>
         <location filename="../app/my_app.py" line="0"/>
-        <source>分身里启动游戏会把主桌面的 Steam 和游戏整个接管到分身，主桌面端的游戏会退出。
+        <source>分身里启动游戏会关闭主桌面的游戏（不影响主桌面的 Steam），主桌面端的游戏会退出。
 请确认主桌面进度已保存。是否拉起游戏？</source>
-        <translation>Starting the game in the twin takes over the Steam client and game from the main desktop, and the game there will exit.
+        <translation>Starting the game in the twin closes the game on your main desktop (the Steam client is not affected).
 Make sure your main desktop progress is saved. Launch the game?</translation>
     </message>
     <message>

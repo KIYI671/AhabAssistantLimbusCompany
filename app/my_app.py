@@ -553,9 +553,9 @@ class MainWindow(FramelessWindow):
         result, event = payload
         try:
             box = QMessageBox(self)
-            box.setWindowTitle(self.tr("Steam 单实例提醒"))
+            box.setWindowTitle(self.tr("拉起游戏前确认"))
             box.setText(self.tr(
-                "分身里启动游戏会把主桌面的 Steam 和游戏整个接管到分身，主桌面端的游戏会退出。\n"
+                "分身里启动游戏会关闭主桌面的游戏（不影响主桌面的 Steam），主桌面端的游戏会退出。\n"
                 "请确认主桌面进度已保存。是否拉起游戏？"
             ))
             yes = box.addButton(self.tr("拉起游戏"), QMessageBox.ButtonRole.AcceptRole)

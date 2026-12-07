@@ -111,10 +111,10 @@ class Game(metaclass=SingletonMeta):
     def start_game(self) -> bool:
         """启动游戏（主桌面与分身都适用）。
 
-        分身里也走同一套 steam:// → game_path 启动流程：实测在子会话里
-        Steam 协议和直接运行 exe 都能把游戏拉起来。Steam 是单实例的，
-        主桌面开着的 Steam 会被分身抢走，属于预期行为（帮助文档里有提醒）。
-        因此分身拉起游戏前先弹确认，取消则中止任务、释放游戏控制锁。
+        分身里优先用 Steam 会话对象桥接拉起游戏（复用主桌面登录态、不碰主桌面
+        Steam），桥接不可用时才回退 steam:// → game_path。无论哪种方式，主桌面
+        开着的游戏都会被关闭，因此分身拉起游戏前先弹确认，取消则中止任务、
+        释放游戏控制锁。
         跨会话互斥交给 GameControlLock，不再靠 check_game_config 拦。
         """
         from utils.desktop_twin_env import in_desktop_twin
