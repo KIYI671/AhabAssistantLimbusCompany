@@ -134,6 +134,7 @@ floor_3_exit: False # 只打三层
 infinite_dungeons: False # 无限刷牢
 save_rewards: False # 保存奖励不领
 hard_mirror_single_bonuses: False # 困难镜牢使用单次加成
+weekly_bonus_guard: False # 未 5/5 全通时点掉结算页已选中的周加成（不浪费每周 3 次额度）
 select_event_pack: False # 第五层选择（最左边）活动卡包
 skip_event_pack: False # 第五层跳过（最左边）活动卡包
 re_claim_rewards: False # 再次执行领取奖励任务

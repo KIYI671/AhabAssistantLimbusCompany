@@ -516,6 +516,9 @@ class ConfigModel(BaseModel):
     hard_mirror_single_bonuses: bool
     """困难镜牢使用单次加成"""
 
+    weekly_bonus_guard: bool
+    """未5/5全通时点掉结算页已选中的每周加成"""
+
     select_event_pack: bool
     """第五层选择活动卡包"""
 
