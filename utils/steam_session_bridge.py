@@ -23,9 +23,11 @@ from __future__ import annotations
 
 import ctypes
 import os
+import re
 import threading
 import time
 from ctypes import wintypes
+from pathlib import Path
 
 import psutil
 
@@ -463,6 +465,74 @@ def _bridge_guard(bridge: SteamSessionBridge, pid: int) -> None:
             bridge.mirror()
         except Exception:
             pass
+
+
+def find_game_executable(configured_path: str = "", *, log=None) -> str | None:
+    """自动定位 LimbusCompany.exe，不依赖用户在设置里填对路径。
+
+    来源：Small-tailqwq AAALC 的 ``GameInstallationLocator.cs``（GPL-3.0），
+    移植为 Python。搜索顺序：配置路径 → Steam 卸载项 InstallLocation →
+    Steam 注册表根 → 每个 libraryfolders.vdf 库 → appmanifest installdir。
+    要求同目录存在 ``LimbusCompany_Data``，避免命中同名无关文件。
+    """
+    import winreg
+
+    exe_name = "LimbusCompany.exe"
+    candidates: list[str] = []
+
+    def add(path: str | None) -> None:
+        if not path:
+            return
+        expanded = os.path.expandvars(str(path).strip().strip('"'))
+        try:
+            candidates.append(str(Path(expanded).resolve()))
+        except OSError:
+            candidates.append(expanded)
+
+    add(configured_path)
+
+    steam_roots: set[str] = set()
+    views = (0x200, 0x100)  # KEY_WOW64_64KEY, KEY_WOW64_32KEY
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for view in views:
+            try:
+                with winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 1973530", 0, winreg.KEY_READ | view) as key:
+                    add(winreg.QueryValueEx(key, "InstallLocation")[0])
+            except OSError:
+                pass
+            try:
+                with winreg.OpenKey(hive, r"SOFTWARE\Valve\Steam", 0, winreg.KEY_READ | view) as key:
+                    name = "SteamPath" if hive == winreg.HKEY_CURRENT_USER else "InstallPath"
+                    add(winreg.QueryValueEx(key, name)[0])
+                    steam_roots.add(os.path.normcase(str(winreg.QueryValueEx(key, name)[0]).strip().strip('"')))
+            except OSError:
+                pass
+
+    def vdf_values(file: Path, key: str) -> list[str]:
+        try:
+            text = file.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            return []
+        return [m.replace(r"\\", "\\") for m in re.findall(rf'"{key}"\s*"([^"]+)"', text)]
+
+    for root in steam_roots:
+        for library in [root] + vdf_values(Path(root) / "steamapps" / "libraryfolders.vdf", "path"):
+            apps = Path(library) / "steamapps"
+            for install in vdf_values(apps / f"appmanifest_{STEAM_APP_ID}.acf", "installdir"):
+                add(str(apps / "common" / install))
+
+    seen: set[str] = set()
+    for directory in candidates:
+        key = os.path.normcase(directory)
+        if key in seen:
+            continue
+        seen.add(key)
+        exe = Path(directory) / exe_name
+        if exe.is_file() and (exe.parent / "LimbusCompany_Data").is_dir():
+            return str(exe)
+    if log:
+        log.warning("桌面分身：未能自动定位 LimbusCompany.exe，配置路径与 Steam 库均未找到")
+    return None
 
 
 def try_bridged_launch(executable: str, *, log=None, wait_seconds: float = 15.0) -> int | None:

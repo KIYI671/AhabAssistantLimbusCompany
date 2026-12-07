@@ -49,3 +49,16 @@ def test_try_bridged_launch_skips_main_desktop():
     from utils.steam_session_bridge import try_bridged_launch
 
     assert try_bridged_launch("does-not-matter.exe") is None
+
+
+def test_find_game_executable_ignores_bad_configured_path():
+    """配置里的默认 C 盘路径不存在时，仍能从 Steam 库定位真实游戏。"""
+    from utils.steam_session_bridge import find_game_executable
+
+    found = find_game_executable(
+        r"C:/Program Files (x86)/Steam/steamapps/common/Limbus Company/LimbusCompany.exe"
+    )
+    assert found is not None
+    assert os.path.isfile(found)
+    assert os.path.basename(found).lower() == "limbuscompany.exe"
+    assert os.path.isdir(os.path.join(os.path.dirname(found), "LimbusCompany_Data"))

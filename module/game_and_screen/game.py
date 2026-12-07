@@ -159,17 +159,24 @@ class Game(metaclass=SingletonMeta):
         # 主桌面的登录态，不再抢占 Steam 客户端。桥接不可用时回退原流程。
         # 桥接实现来自 Small-tailqwq 的 AAALC（GPL-3.0），来源见
         # utils/steam_session_bridge.py 文件头。
-        if in_desktop_twin() and self.game_path_exists:
-            from utils.steam_session_bridge import try_bridged_launch
+        if in_desktop_twin():
+            from utils.steam_session_bridge import find_game_executable, try_bridged_launch
 
-            try:
-                bridged_pid = try_bridged_launch(self.game_path, log=self.log)
-            except Exception as error:
-                self.log.warning(f"桌面分身：Steam 对象桥接失败，回退到 steam:// 启动：{error}")
-                bridged_pid = None
-            if bridged_pid:
-                sleep(5)
-                return True
+            # 配置里的默认 C 盘路径在很多机器上不存在；自动从 Steam 注册表和
+            # libraryfolders.vdf 定位真实路径，避免桥接被跳过而回退到 steam://
+            # （后者正是触发单实例接管主桌面 Steam 的路径）。
+            exe_path = find_game_executable(self.game_path, log=self.log) or self.game_path
+            if os.path.exists(exe_path):
+                self.game_path = exe_path
+                self.game_path_exists = True
+                try:
+                    bridged_pid = try_bridged_launch(exe_path, log=self.log)
+                except Exception as error:
+                    self.log.warning(f"桌面分身：Steam 对象桥接失败，回退到 steam:// 启动：{error}")
+                    bridged_pid = None
+                if bridged_pid:
+                    sleep(5)
+                    return True
 
         try:
             # 调用系统打开该 URL（会触发 Steam 启动游戏）
