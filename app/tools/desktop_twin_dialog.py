@@ -547,7 +547,7 @@ class DesktopTwinDialog(QDialog):
         candidate = None
         try:
             # 用 OpenMutex 探测即可：CreateMutex 会真的占用命名锁，多次启停时
-            # 句柄泄漏会让下一次启动被误判成"另一个小助手正在使用"。
+            # 句柄泄漏会让下一次启动被误判成"另一个AALC正在使用桌面分身"。
             if not connection_reserved():
                 candidate = disconnected_child_session()
                 if candidate and connection_reserved(candidate.session_id):
