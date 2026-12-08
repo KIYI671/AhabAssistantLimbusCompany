@@ -288,7 +288,7 @@ class DesktopTwinDialog(QDialog):
         self._indicator = QLabel(self._bar)
         self._indicator.setFixedSize(10, 10)
         bar.addWidget(self._indicator)
-        self._status = QLabel(self._bar)
+        self._status = BodyLabel(self._bar)
         self._status.setWordWrap(True)
         bar.addWidget(self._status, 1)
 
