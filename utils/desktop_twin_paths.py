@@ -25,7 +25,9 @@ def child_arguments():
     return ["--data-session", value] if value else []
 
 
-# 分身桌面分辨率设置：独立于 config.yaml，改后下次启动分身生效
+# 分身桌面分辨率设置：存在 config.yaml 的 desktop_twin_resolution 键，改后下次启动分身生效。
+# 这个值只在主桌面的分身对话框写、主桌面建会话时读，分身不会改它，不触碰共享配置的防污染规则。
+_RESOLUTION_KEY = "desktop_twin_resolution"
 _RESOLUTION_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 "desktop_twin_resolution.txt")
 _RESOLUTION_OPTIONS = {
@@ -41,23 +43,44 @@ def resolution_options():
     return dict(_RESOLUTION_OPTIONS)
 
 
-def current_resolution():
-    """返回当前配置的分身桌面分辨率字符串。"""
+def _migrate_legacy_file():
+    """把旧版独立 txt 的值迁进 config，并把 txt 改名备份（只迁一次）。"""
+    from module.logger import log
+
     try:
         with open(_RESOLUTION_FILE, encoding="utf-8") as f:
             value = f.read().strip()
-        if value in _RESOLUTION_OPTIONS:
-            return value
     except OSError:
-        pass
+        return
+    if value not in _RESOLUTION_OPTIONS:
+        return
+    try:
+        from module.config import cfg
+
+        cfg.set_value(_RESOLUTION_KEY, value)
+        os.replace(_RESOLUTION_FILE, _RESOLUTION_FILE + ".bak")
+        log.info(f"分身分辨率已从旧配置文件迁移到 config.yaml: {value}")
+    except Exception as exc:
+        log.warning(f"分身分辨率迁移失败，暂用旧配置文件: {exc}")
+
+
+def current_resolution():
+    """返回当前配置的分身桌面分辨率字符串。"""
+    _migrate_legacy_file()
+    from module.config import cfg
+
+    value = cfg.get_value(_RESOLUTION_KEY, DEFAULT_RESOLUTION)
+    if value in _RESOLUTION_OPTIONS:
+        return value
     return DEFAULT_RESOLUTION
 
 
 def set_resolution(value):
     if value not in _RESOLUTION_OPTIONS:
         raise ValueError(f"未知的分辨率: {value}")
-    with open(_RESOLUTION_FILE, "w", encoding="utf-8") as f:
-        f.write(value)
+    from module.config import cfg
+
+    cfg.set_value(_RESOLUTION_KEY, value)
 
 
 def desktop_size():

@@ -186,17 +186,31 @@ class DesktopTwinDialog(QDialog):
         BodyLabel 等文字会随主题变白，深色主题下不放背景就是白底白字。
         颜色取自 app/common/ui_config.py 的主窗色，避免两套配色。
         """
-        from app.common.ui_config import get_main_window_style
+        from app.common.ui_config import get_main_window_style, get_twin_status_color
 
         dark = isDarkTheme()
         bg = get_main_window_style(dark)["bg_color"]
-        border = "#545454" if dark else "#c0c0c0"
+        border = get_twin_status_color(dark, "screen_border")
+        screen_bg = get_twin_status_color(dark, "screen_bg")
         # 只设对话框背景和画面框边框，文字颜色交给 qfluentwidgets 自己管
         # （BodyLabel 等已随 qconfig.theme 切换，全局 QLabel 规则反而会覆盖状态点）
         self.setStyleSheet(
             f"DesktopTwinDialog {{ background: {bg}; }}"
-            f"QFrame#screenFrame {{ border: 1px solid {border}; background: #1a1a1a; }}"
+            f"QFrame#screenFrame {{ border: 1px solid {border}; background: {screen_bg}; }}"
         )
+        # 状态点颜色也在 retranslateUi 设置，但主线程主题切换只发 themeChanged；
+        # 这里顺带刷新，避免切主题后状态点沿用旧配色。
+        self._refresh_indicator()
+
+    def _refresh_indicator(self):
+        """按当前连接状态与主题刷新状态点颜色。"""
+        from app.common.ui_config import get_twin_status_color
+
+        connecting = bool(self._connect_until)
+        state = "connected" if self._connected else ("connecting" if connecting else "idle")
+        color = get_twin_status_color(isDarkTheme(), state)
+        self._indicator.setStyleSheet(
+            f"QLabel {{ background: {color}; border-radius: 5px; }}")
 
     def _init_ui(self):
         root = QVBoxLayout(self)
@@ -359,9 +373,7 @@ class DesktopTwinDialog(QDialog):
         self._logoff_button.setVisible(self._session is not None or self._recovery_session is not None)
         self._logoff_button.setEnabled(not self._logoff_until)
 
-        indicator_color = "#2ab36a" if self._connected else ("#e8a33d" if connecting else "#9aa0a6")
-        self._indicator.setStyleSheet(
-            f"QLabel {{ background: {indicator_color}; border-radius: 5px; }}")
+        self._refresh_indicator()
         self._indicator.setToolTip(self._status_text())
 
         if self._error:

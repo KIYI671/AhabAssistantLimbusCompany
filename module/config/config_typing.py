@@ -402,6 +402,9 @@ class ConfigModel(BaseModel):
     set_win_size: int
     """设置使用的分辨率"""
 
+    desktop_twin_resolution: str
+    """桌面分身 RDP 会话分辨率，形如 1920*1080"""
+
     set_win_position: str
     """是否自动设置窗口的位置"""
 
