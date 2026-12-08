@@ -5,7 +5,6 @@
 """在分身窗口管理当前 Windows 用户的分身专用凭据。"""
 
 from PySide6.QtCore import QPoint, QPropertyAnimation, QTimer
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QVBoxLayout
 from qfluentwidgets import (
     BodyLabel,
@@ -18,6 +17,7 @@ from qfluentwidgets import (
     setCustomStyleSheet,
 )
 
+from app.common.theme import render_qss_pair, theme_palette
 from app.components.notice_bar import NoticeBar
 from app.tools import desktop_twin_credentials as credentials
 from module.localization import tr
@@ -37,11 +37,10 @@ class TwinPasswordDialog(MessageBoxBase):
         account_label = BodyLabel(tr("Windows 账户"), self.widget)
         form.addWidget(account_label)
         self.account = LineEdit(self.widget)
-        setCustomStyleSheet(
-            self.account,
-            "LineEdit:read-only { background-color: #eeeeee; color: #606060; }",
-            "LineEdit:read-only { background-color: #323232; color: #bdbdbd; }",
+        light_qss, dark_qss = render_qss_pair(
+            "LineEdit:read-only { background-color: $surface_subtle; color: $text_secondary; }"
         )
+        setCustomStyleSheet(self.account, light_qss, dark_qss)
         account_label.setBuddy(self.account)
         self.account.setAccessibleName(account_label.text())
         self.account.setPlaceholderText(tr("MicrosoftAccount\\邮箱 或 计算机名\\用户名"))
@@ -61,7 +60,9 @@ class TwinPasswordDialog(MessageBoxBase):
         self._password_form = form
 
         self.hint = CaptionLabel(tr("若保存的密码有误，启动分身时仍会要求输入"), self.widget)
-        self.hint.setTextColor(QColor(96, 96, 96), QColor(206, 206, 206))
+        self.hint.setTextColor(
+            theme_palette(False).text_muted, theme_palette(True).text_muted
+        )
         self.hint.setWordWrap(True)
         self.feedback = NoticeBar(parent=self.widget)
         self.viewLayout.addWidget(self.feedback)

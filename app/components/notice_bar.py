@@ -6,15 +6,17 @@ setIcon/setContent/show/hide 同名接口，让凭据对话框无需改动调用
 """
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy
 from qfluentwidgets import FluentIcon as FIF
+from qfluentwidgets import qconfig
+
+from app.common.theme import render_qss
 
 
 class NoticeBar(QFrame):
     def __init__(self, parent=None, closable=False):
         super().__init__(parent)
         self.setObjectName("twinNoticeBar")
-        self.setStyleSheet(
-            "QFrame#twinNoticeBar { background: rgba(0,0,0,0.06); border-radius: 6px; }"
-        )
+        self._apply_theme_styles()
+        qconfig.themeChanged.connect(self._apply_theme_styles)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 6)
         layout.setSpacing(8)
@@ -27,6 +29,11 @@ class NoticeBar(QFrame):
         layout.addWidget(self._content, 1)
         self.setIcon(FIF.INFO)
         self.hide()
+
+    def _apply_theme_styles(self):
+        self.setStyleSheet(render_qss(
+            "QFrame#twinNoticeBar { background: $fill_subtle; border-radius: 6px; }"
+        ))
 
     def setIcon(self, icon):
         try:
