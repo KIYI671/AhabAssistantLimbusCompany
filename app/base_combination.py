@@ -283,7 +283,7 @@ class MirrorSpinBox(QFrame):
     ):
         super().__init__(parent)
         self.box_layout = QHBoxLayout(self)
-        self.box_layout.setContentsMargins(0, Spacing.S, 0, Spacing.S)
+        self.box_layout.setContentsMargins(0, 0, 0, 0)
         self.text = label_text
         self.label = BaseLabel(label_text)
         setFont(self.label.label, FontSize.BODY_LARGE)

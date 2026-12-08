@@ -20,6 +20,7 @@ from qfluentwidgets import (
     PopUpAniStackedWidget,
     RoundMenu,
     ScrollArea,
+    SimpleCardWidget,
     SmoothMode,
     TextBrowser,
     TransparentToolButton,
@@ -453,7 +454,6 @@ class PageMirror(PageCard):
         self.get_setting()
         self.refresh()
         self.bar = None
-        self.bar_layout = None
         self.connect_mediator()
         self.retranslateUi()
 
@@ -591,24 +591,28 @@ class PageMirror(PageCard):
         self.vbox_advanced.addWidget(self.mirror_keyboard_navigation)
         self.vbox_advanced.addWidget(self.mirror_keyboard_simple_pathfinding)
 
-        # 坐牢次数在滚动区外面，左右边距要和滚动区里的设置行一致
+        # 两个页签共用一个边框，把会滚动的列表和下面的控件分开；左右边缘和下面的常规/高级切换对齐
         left, _, right, _ = self.CONTENT_MARGINS
-        self.mirror_count.setContentsMargins(left, 0, right, 0)
+        list_frame = SimpleCardWidget(self)
+        frame_layout = QVBoxLayout(list_frame)
+        frame_layout.setContentsMargins(0, 0, 0, 0)
+        self.card_layout.replaceWidget(self.all_page, list_frame)
+        frame_layout.addWidget(self.all_page)
+        self.card_layout.setContentsMargins(left, 0, right, 0)
+        # 框里四边留白一样宽：右边本来就要给悬浮滚动条留 L，左边跟着用 L；行自带 XS 上下边距，上下用 M 补齐到 L
+        for page in (self.vbox_general, self.vbox_advanced):
+            page.setContentsMargins(Spacing.L, Spacing.M, Spacing.L, Spacing.M)
+
+        # 列表下面的控件之间的距离只由 card_layout 的间距决定，控件自己不带上下边距
+        self.card_layout.setSpacing(Spacing.M)
         self.card_layout.addWidget(self.mirror_count)
 
     def _create_mirror_bar(self, current: int, total: int) -> TextProgressBar:
         """创建进度条"""
         bar = TextProgressBar(self)
-        self.bar_layout = QVBoxLayout()
-        self.bar_layout.addWidget(bar)
-
-        bar_width = int(200)
-        bar_height = int(bar_width / 10)
-        bar.setFixedHeight(bar_height)
-        bar.setFixedWidth(bar_width)
-        self.bar_layout.setAlignment(Qt.AlignRight)
-        self.bar_layout.setContentsMargins(0, 0, Spacing.XXL, 0)
-        self.card_layout.insertLayout(1, self.bar_layout)
+        # Fluent 进度条默认只有 4px 高，要放下一行进度文字
+        bar.setFixedHeight(bar.fontMetrics().height() + Spacing.XS)
+        self.card_layout.insertWidget(self.card_layout.indexOf(self.mirror_count), bar)
 
         QT_TRANSLATE_NOOP("PageCard", "镜 牢 进 度 ")
         if cfg.hard_mirror:
@@ -661,9 +665,6 @@ class PageMirror(PageCard):
             )
             self.bar.deleteLater()
             self.bar = None
-        if self.bar_layout is not None:
-            self.bar_layout.deleteLater()
-            self.bar_layout = None
 
     def get_setting(self):
         team_toggle_button_group.clear()
