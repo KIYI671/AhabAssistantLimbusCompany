@@ -3769,8 +3769,8 @@ First use needs admin rights to enable local child sessions; systems patched wit
 Note: Starting the game in the twin closes the game on your main desktop; the two cannot play at the same time.</translation>
     </message>
     <message>
-        <source>注意：若 Steam 设置了开机自启动，请确认其中的游戏已经关闭并存档；分身开启时会自动拉起 Steam。</source>
-        <translation>Note: If Steam is set to launch at startup, make sure any game is closed and your progress is saved. The twin will launch Steam automatically when it starts.</translation>
+        <source>注意：分身开启时不会拉起 Steam，也不会关闭主桌面的 Steam。</source>
+        <translation>Note: Starting the twin neither launches Steam nor closes Steam on your main desktop.</translation>
     </message>
     <message>
         <source>在独立的 Windows 桌面中运行 AALC 和游戏，任务期间不占用你的鼠标和键盘。</source>

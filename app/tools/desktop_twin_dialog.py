@@ -217,7 +217,7 @@ class DesktopTwinDialog(QDialog):
         self._tips.setWordWrap(True)
         intro.addWidget(self._tips)
 
-        # Steam 开机自启动提示单独一行、加大加粗，避免被上面的说明淹没
+        # Steam 行为提示单独一行、加大加粗，避免被上面的说明淹没
         self._steam_warning = StrongBodyLabel(self._intro)
         self._steam_warning.setWordWrap(True)
         warning_font = self._steam_warning.font()
@@ -333,7 +333,7 @@ class DesktopTwinDialog(QDialog):
             "注意：分身里启动游戏会关闭主桌面的游戏，两边不能同时玩，请分时复用。"
         ))
         self._steam_warning.setText(tr(
-            "注意：若 Steam 设置了开机自启动，请确认其中的游戏已经关闭并存档；分身开启时会自动拉起 Steam。"
+            "注意：分身开启时不会拉起 Steam，也不会关闭主桌面的 Steam。"
         ))
         self._credentials_button.setText(tr("自动登录"))
         self._credentials_button.setToolTip(tr("自动登录"))
