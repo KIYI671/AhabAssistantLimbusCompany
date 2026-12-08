@@ -45,7 +45,6 @@ LEGACY_RUFF_ALLOWLIST = frozenset(
         "tasks/mirror/mirror.py",
         "tasks/teams/team_formation.py",
         "tasks/tools/__init__.py",
-        "tasks/tools/ui_style.py",
         "updater.py",
         "utils/archive_7z.py",
     }

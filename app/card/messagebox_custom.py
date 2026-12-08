@@ -1,11 +1,11 @@
 import datetime
 
-from PySide6.QtCore import QCoreApplication, QDate, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QIcon, QKeyEvent, QWheelEvent
-from PySide6.QtWidgets import QDateTimeEdit, QSizePolicy
+from PySide6.QtCore import QCoreApplication, QDate, Qt, QTime, QUrl
+from PySide6.QtGui import QDesktopServices, QIcon
+from PySide6.QtWidgets import QHBoxLayout, QSizePolicy
 from qfluentwidgets import (
     BodyLabel,
-    DateTimeEdit,
+    CalendarPicker,
     FluentStyleSheet,
     InfoBar,
     LineEdit,
@@ -13,10 +13,12 @@ from qfluentwidgets import (
     PrimaryPushButton,
     ScrollArea,
     SpinBox,
+    TimePicker,
 )
 from qfluentwidgets.common.icon import FluentIconBase
 from qfluentwidgets.components.widgets.info_bar import InfoBarIcon, InfoBarPosition
 
+from app.common.theme import Spacing
 from module.config import cfg
 
 
@@ -44,7 +46,7 @@ class MessageBoxHtml(MessageBox):
         self.scrollArea.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)  # 隐藏水平滚动条
         self.scrollArea.setWidget(self.contentLabel)  # 将内容标签放入滚动区域
         # 设置 ScrollArea 的最小高度
-        self.scrollArea.setMinimumHeight(300)
+        self.scrollArea.setMinimumHeight(300)  # ui-size: 正文滚动区的最小可读高度
 
         # 添加新的跳转按钮
 
@@ -60,21 +62,21 @@ class MessageBoxHtml(MessageBox):
         # 调整按钮组的大小策略（关键！）
         button_policy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.buttonGroup.setSizePolicy(button_policy)
-        self.buttonGroup.setMinimumWidth(750)  # 保留最小宽度，但移除固定高度
+        self.buttonGroup.setMinimumWidth(750)  # 保留最小宽度，但移除固定高度  # ui-size: 决定弹窗最小宽度
         # self.buttonGroup.setMinimumHeight(500)  # 移除这行！避免固定高度挤压上方空间
 
         # 重新添加控件到布局（调整顺序和拉伸因子）
         # textLayout中滚动区域占满空间（拉伸因子1）
         self.textLayout.addWidget(self.scrollArea, 0, Qt.AlignTop)
-        self.textLayout.setContentsMargins(24, 24, 24, 24)  # 保持边距合理
-        self.textLayout.setSpacing(12)  # 保持内边距合理
+        self.textLayout.setContentsMargins(Spacing.XL, Spacing.XL, Spacing.XL, Spacing.XL)  # 保持边距合理
+        self.textLayout.setSpacing(Spacing.M)  # 保持内边距合理
 
         # buttonLayout中按钮均匀分布（拉伸因子1）
         self.buttonLayout.addWidget(self.cancelButton, 1, Qt.AlignVCenter)
         self.buttonLayout.addWidget(self.jumpButton, 1, Qt.AlignVCenter)
         self.buttonLayout.addWidget(self.yesButton, 1, Qt.AlignVCenter)
-        self.buttonLayout.setSpacing(12)
-        self.buttonLayout.setContentsMargins(24, 24, 24, 24)
+        self.buttonLayout.setSpacing(Spacing.M)
+        self.buttonLayout.setContentsMargins(Spacing.XL, Spacing.XL, Spacing.XL, Spacing.XL)
 
         # 调整主布局的空间分配（textLayout占剩余空间）
         main_layout = self.layout()  # 获取主垂直布局（vBoxLayout）
@@ -138,7 +140,7 @@ class MessageBoxEdit(MessageBox):
 
         self.textLayout.addWidget(self.lineEdit, 0, Qt.AlignTop)
 
-        self.buttonGroup.setMinimumWidth(400)
+        self.buttonGroup.setMinimumWidth(400)  # ui-size: 决定弹窗最小宽度
 
         self.lineEdit.setFocus()
 
@@ -156,7 +158,7 @@ class MessageBoxWarning(MessageBox):
 
         self.yesButton.setText(self.tr("我已了解以上信息"))
         if cfg.language_in_program == "en":
-            self.buttonGroup.setMinimumWidth(350)
+            self.buttonGroup.setMinimumWidth(350)  # ui-size: 决定弹窗最小宽度
         self.cancelButton.setHidden(True)
 
 
@@ -314,104 +316,11 @@ class BaseInfoBar(InfoBar):
         )
 
 
-class BetterDateTimeEdit(DateTimeEdit):
-    """为`DateTimeEdit`添加时间进/退位的功能
-    \n更方便的选择时间"""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-
-        self.last_min = None
-        self.last_hour = None
-        self.last_day = None
-        self.last_month = None
-
-        self.index_lock = False
-
-        self.setMinimumDate(QDate(2024, 5, 18))  # 设置最小日期为2024年5月18日
-
-        self.upButton.clicked.connect(self.handle_overflow)
-        self.downButton.clicked.connect(self.handle_overflow)
-
-    def handle_overflow(self, plus=True):
-        """处理时间溢出的情况"""
-        time = self.time()
-        date = self.date()
-
-        # 处理分钟溢出和下溢
-        if self.currentSection() == QDateTimeEdit.Section.MinuteSection and time.minute() == self.last_min:
-            if plus and time.minute() >= 59:
-                time.setHMS(time.hour() + 1, 0, time.second())
-            if not plus and time.minute() <= 0:
-                time.setHMS(time.hour() - 1, 59, time.second())
-
-        # 处理小时溢出和下溢
-        if self.currentSection() == QDateTimeEdit.Section.HourSection and time.hour() == self.last_hour:
-            if plus and time.hour() >= 23:
-                time.setHMS(0, time.minute(), time.second())
-                date = date.addDays(1)
-            if not plus and time.hour() <= 0:
-                time.setHMS(23, time.minute(), time.second())
-                date = date.addDays(-1)
-
-        # 处理天数溢出和下溢
-        if self.currentSection() == QDateTimeEdit.Section.DaySection and date.day() == self.last_day:
-            days_in_month = date.daysInMonth()
-            if plus and date.day() >= days_in_month:
-                date = date.addMonths(1)
-                date = date.addDays(-date.day() + 1)
-            if not plus and date.day() <= 1:
-                date = date.addMonths(-1)
-                days_in_prev_month = date.daysInMonth()
-                date = date.addDays(days_in_prev_month - 1)
-
-        # 处理月份溢出和下溢
-        if self.currentSection() == QDateTimeEdit.Section.MonthSection and date.month() == self.last_month:
-            if plus and date.month() >= 12:
-                date = date.addYears(1)
-                date = date.addMonths(-date.month() + 1)
-            if not plus and date.month() <= 1:
-                date = date.addYears(-1)
-                date = date.addMonths(11)
-
-        self.setTime(time)
-        self.setDate(date)
-        self.last_min = time.minute()
-        self.last_hour = time.hour()
-        self.last_day = date.day()
-        self.last_month = date.month()
-
-    def wheelEvent(self, e: QWheelEvent | None) -> None:
-        super().wheelEvent(e)
-        if e is not None:
-            y = e.angleDelta().y()  # 上下的滚动向量 上为正
-            x = e.angleDelta().x()  # 左右的滚动向量 左为正
-            if y > 0:
-                self.handle_overflow(True)
-            elif y < 0:
-                self.handle_overflow(False)
-            if self.index_lock:
-                return
-            if x != 0:
-                self.index_lock = True
-            if x > 0:
-                self.setCurrentSectionIndex(self.currentSectionIndex() - 1)
-                self.index_lock = False
-            elif x < 0:
-                self.setCurrentSectionIndex(self.currentSectionIndex() + 1)
-                self.index_lock = False
-
-    def keyPressEvent(self, e: QKeyEvent | None) -> None:
-        super().keyPressEvent(e)
-        if e is not None:
-            if e.key() == Qt.Key_Up:
-                self.handle_overflow(True)
-            elif e.key() == Qt.Key_Down:
-                self.handle_overflow(False)
+_EARLIEST_DATE = datetime.datetime(2024, 5, 18)
 
 
 class MessageBoxDate(MessageBox):
-    def __init__(self, title: str, content: datetime, parent=None):
+    def __init__(self, title: str, content: datetime.datetime, parent=None):
         super().__init__(title, "", parent)
 
         self.textLayout.removeWidget(self.contentLabel)
@@ -420,15 +329,23 @@ class MessageBoxDate(MessageBox):
         self.yesButton.setText(self.tr("确认"))
         self.cancelButton.setText(self.tr("取消"))
 
-        self.datePicker = BetterDateTimeEdit(self)
-        self.datePicker.setDateTime(content)
+        self.datePicker = CalendarPicker(self)
+        self.datePicker.setDate(QDate(content.year, content.month, content.day))
+        self.timePicker = TimePicker(self)
+        self.timePicker.setTime(QTime(content.hour, content.minute))
 
-        self.textLayout.addWidget(self.datePicker, 0, Qt.AlignTop)
+        pickers = QHBoxLayout()
+        pickers.setSpacing(Spacing.S)
+        pickers.addWidget(self.datePicker, 1)
+        pickers.addWidget(self.timePicker)
+        self.textLayout.addLayout(pickers)
 
-        self.buttonGroup.setMinimumWidth(480)
+        self.buttonGroup.setMinimumWidth(480)  # ui-size: 决定弹窗最小宽度
 
     def getDateTime(self):
-        return self.datePicker.dateTime().toPython()
+        picked = datetime.datetime.combine(self.datePicker.getDate().toPython(), self.timePicker.getTime().toPython())
+        # 时间戳为 0 时程序会崩溃，最早只能选到仓库创建那天
+        return max(picked, _EARLIEST_DATE)
 
 
 class MessageBoxSpinbox(MessageBox):
@@ -452,7 +369,7 @@ class MessageBoxSpinbox(MessageBox):
 
         self.textLayout.addWidget(self.box, 0, Qt.AlignTop)
 
-        self.buttonGroup.setMinimumWidth(250)
+        self.buttonGroup.setMinimumWidth(250)  # ui-size: 决定弹窗最小宽度
 
     def getValue(self):
         return self.box.value()

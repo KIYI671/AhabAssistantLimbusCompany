@@ -14,10 +14,8 @@ COLOR_LITERAL_RE = re.compile(r"(#[0-9a-fA-F]{3,8}\b|rgba?\s*\(\s*\d)")
 # 以下白名单仅放行历史遗留文件，只减不增；随重构清理完毕后必须从白名单移除。
 LEGACY_HARDCODED_COLOR_FILES = frozenset(
     {
-        "app/announcement_board.py",
         "app/base_combination.py",
         "app/common/ui_config.py",
-        "app/page_card.py",
         "app/team_setting_card.py",
         "app/theme_pack_setting_interface.py",
         "app/widget/dev_watermark.py",
@@ -45,43 +43,49 @@ LEGACY_DYNAMIC_I18N_FILES = frozenset(
 
 LEGACY_UI_CONFIG_QSS_FUNCS = frozenset(
     {
-        "get_announcement_content_qss",
-        "get_announcement_footer_qss",
-        "get_announcement_list_qss",
-        "get_announcement_sidebar_qss",
-        "get_log_text_edit_qss",
-        "get_pivot_item_qss",
-        "get_setting_interface_qss",
         "get_starlight_cost_label_qss",
         "get_starlight_level_button_qss",
         "get_starlight_selector_qss",
         "get_starlight_tooltip_qss",
         "get_starlight_total_cost_qss",
-        "get_theme_aware_text_browser_qss",
     }
 )
 
 LEGACY_UI_CONFIG_STYLE_CONSTS = frozenset(
     {
-        "ANNOUNCEMENT_CONTENT_STYLES",
-        "ANNOUNCEMENT_FOOTER_STYLES",
-        "ANNOUNCEMENT_LIST_STYLES",
-        "ANNOUNCEMENT_SIDEBAR_STYLES",
-        "LOG_TEXT_EDIT_STYLES",
-        "MAIN_WINDOW_STYLES",
-        "PIVOT_ITEM_STYLES",
-        "SEGMENTED_WIDGET_QSS",
-        "SETTING_INTERFACE_STYLES",
-        "SETTING_LAYOUT_STYLES",
         "STARLIGHT_COST_LABEL_STYLES",
         "STARLIGHT_LEVEL_BUTTON_STYLES",
         "STARLIGHT_SELECTOR_STYLES",
         "STARLIGHT_TOOLTIP_STYLES",
         "STARLIGHT_TOTAL_COST_STYLES",
-        "THEME_AWARE_TEXT_BROWSER_STYLES",
-        "TITLE_BAR_STYLES",
     }
 )
+
+
+UI_SIZE_METHODS = frozenset(
+    f"set{limit}{dimension}" for limit in ("Fixed", "Minimum", "Maximum") for dimension in ("Size", "Width", "Height")
+) | {"resize", "setGeometry", "setIconSize", "addStrut"}
+
+UI_SPACING_METHODS = frozenset(
+    {
+        "setContentsMargins",
+        "setViewportMargins",
+        "setSpacing",
+        "setHorizontalSpacing",
+        "setVerticalSpacing",
+        "addSpacing",
+        "insertSpacing",
+    }
+)
+
+UI_SIZE_OVERRIDE_RE = re.compile(r"#\s*ui-size:\s*\S")
+
+# 每个历史文件里尚未清理的手写尺寸/间距调用数，只减不增。
+LEGACY_UI_SIZE_COUNTS = {
+    "app/starlight_bonus.py": 3,
+    "app/team_setting_card.py": 28,
+    "app/theme_pack_setting_interface.py": 14,
+}
 
 
 @lru_cache(maxsize=1)
@@ -193,6 +197,52 @@ def _imports_prefix(tree: ast.Module, prefixes: tuple[str, ...]) -> list[str]:
             if any(node.module == p or node.module.startswith(f"{p}.") for p in prefixes):
                 hits.append(node.module)
     return hits
+
+
+def _has_handwritten_size(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+        return False
+    method = node.func.attr
+    if method not in UI_SIZE_METHODS and method not in UI_SPACING_METHODS:
+        return False
+    # cv2.resize 和 PIL 的 Image.resize((w, h)) 处理的是图片像素，不是界面尺寸
+    if isinstance(node.func.value, ast.Name) and node.func.value.id == "cv2":
+        return False
+    if method == "resize" and node.args and isinstance(node.args[0], ast.Tuple):
+        return False
+    values = node.args[1:] if method == "insertSpacing" else node.args
+    return any(
+        isinstance(part, ast.Constant) and type(part.value) in (int, float) and part.value != 0
+        for value in values
+        for part in ast.walk(value)
+    )
+
+
+def _unexplained_size_lines(source: str, tree: ast.Module) -> list[int]:
+    lines = source.splitlines()
+    return sorted(
+        node.lineno
+        for node in ast.walk(tree)
+        if _has_handwritten_size(node)
+        and not any(UI_SIZE_OVERRIDE_RE.search(line) for line in lines[node.lineno - 1 : node.end_lineno])
+    )
+
+
+def test_no_unexplained_handwritten_sizes() -> None:
+    found = {
+        rel: numbers
+        for rel, tree in _parsed_sources()
+        if (numbers := _unexplained_size_lines((ROOT / rel).read_text(encoding="utf-8"), tree))
+    }
+    errors = [
+        f"{rel}: 应为 {LEGACY_UI_SIZE_COUNTS.get(rel, 0)} 处，实际 {len(found.get(rel, []))} 处，行号 {found.get(rel, [])}"
+        for rel in sorted(found.keys() | LEGACY_UI_SIZE_COUNTS.keys())
+        if len(found.get(rel, [])) != LEGACY_UI_SIZE_COUNTS.get(rel, 0)
+    ]
+    assert not errors, (
+        "手写尺寸/间距请删掉、改用 Spacing 等常量，或在同一调用上写 `# ui-size: <理由>`；"
+        "历史计数减少后请同步调小 LEGACY_UI_SIZE_COUNTS:\n" + "\n".join(errors)
+    )
 
 
 def test_no_new_hardcoded_colors_in_app() -> None:
