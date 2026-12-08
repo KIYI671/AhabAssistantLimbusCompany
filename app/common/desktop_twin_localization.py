@@ -6,7 +6,8 @@ AALC 的翻译后端是 Qt 的 QTranslator（.ts/.qm），而三月七桌面分�
 的 tr()/tn()，内部转成 QCoreApplication.translate()，让移植过来的代码
 无需改动调用点即可接入 AALC 现有的语言切换机制。
 
-msgid 沿用中文原文，与 AALC 其它卡片保持一致。
+放在 app/common/ 而不是 module/：本文件依赖 PySide6，module/ 保持无 Qt 依赖，
+Qt 相关代码统一放进 app/ 层。翻译上下文仍是 DesktopTwin，msgid 沿用中文原文。
 """
 from PySide6.QtCore import QCoreApplication
 

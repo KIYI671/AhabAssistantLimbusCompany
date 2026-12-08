@@ -38,12 +38,12 @@ from qfluentwidgets import (
 )
 from qfluentwidgets import FluentIcon as FIF
 
+from app.common.desktop_twin_localization import tr
 from app.tools.desktop_twin_credentials import saved_account
 from app.tools.desktop_twin_password_dialog import TwinPasswordDialog
 from app.tools.desktop_twin_policy import TwinAuthPolicy
 from app.tools.process_audio import ProcessAudioMuter
 from app.tools.rdp_control import RdpControl
-from module.localization import tr
 from module.logger import log
 from utils.autorun_guard import restore as restore_autoruns
 from utils.autorun_guard import restore_if_needed

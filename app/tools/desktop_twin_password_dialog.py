@@ -17,10 +17,10 @@ from qfluentwidgets import (
     setCustomStyleSheet,
 )
 
+from app.common.desktop_twin_localization import tr
 from app.common.theme import render_qss_pair, theme_palette
 from app.components.notice_bar import NoticeBar
 from app.tools import desktop_twin_credentials as credentials
-from module.localization import tr
 
 
 class TwinPasswordDialog(MessageBoxBase):

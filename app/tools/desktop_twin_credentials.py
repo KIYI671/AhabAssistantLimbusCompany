@@ -13,7 +13,7 @@ import win32con
 import win32cred
 from PySide6.QtCore import QLockFile, QStandardPaths
 
-from module.localization import tr
+from app.common.desktop_twin_localization import tr
 
 CREDENTIAL_TARGET = "AALC/DesktopTwin/localhost"
 _EDIT_LOCK_PATH = (QStandardPaths.writableLocation(QStandardPaths.GenericDataLocation)

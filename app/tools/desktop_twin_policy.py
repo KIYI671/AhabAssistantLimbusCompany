@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QLockFile, QStandardPaths
 
-from module.localization import tr
+from app.common.desktop_twin_localization import tr
 from utils.desktop_twin_support import atomic_json
 
 _LSA_KEY = r"SYSTEM\CurrentControlSet\Control\Lsa"
