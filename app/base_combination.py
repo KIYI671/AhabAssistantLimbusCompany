@@ -286,7 +286,7 @@ class MirrorTeamCombination(QFrame):
         self.hBoxLayout = QHBoxLayout(self)
         self.hBoxLayout.setContentsMargins(0, Spacing.XS, 0, Spacing.XS)
         self.hBoxLayout.setSpacing(Spacing.S)
-        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self)
+        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self, center=False)
         self.button = ToSettingButton(button_name, parent=self)
 
         self.team_number = team_number
@@ -304,6 +304,8 @@ class MirrorTeamCombination(QFrame):
         self.order.setFixedWidth(48)
         self.order.setToolTip(self.tr("出战顺序"))
         self.order.installEventFilter(ToolTipFilter(self.order, showDelay=300, position=ToolTipPosition.TOP))
+        # 设置按钮默认比输入框高，一行里要一样高
+        self.button.button.setFixedHeight(self.remark_name.maximumHeight())
 
         self.hBoxLayout.addWidget(self.box)
         self.hBoxLayout.addWidget(self.remark_name, 1)
@@ -316,6 +318,7 @@ class MirrorTeamCombination(QFrame):
         self.button.paste_settings.triggered.connect(self.paste_team_settings)
 
         self.refresh_remark_name()
+        self.retranslateUi()
 
     def copy_team_settings(self):
         setting = cfg.config.teams[f"{self.team_number}"].model_dump_json()
@@ -432,6 +435,19 @@ class MirrorTeamCombination(QFrame):
             text = self.box_text[:-2]
             box_text = f"{self.tr(text)}{self.team_number}"
             self.box.check_box.setText(box_text)
+        self._reserve_two_digit_width()
+
+    def _reserve_two_digit_width(self):
+        # 编队号最多两位；一位数的行也按两位数留宽，各行勾选框一样宽，右边的输入框才对得齐。
+        # 最小宽设在外层：勾选框自己的最小宽会在重新套用 QSS 时被 min-width 盖掉
+        metrics = self.box.check_box.fontMetrics()
+
+        def text_width(text: str) -> int:
+            # 和 QCheckBox.sizeHint 量文字的方式一样，否则差 1px 的取整
+            return metrics.size(Qt.TextFlag.TextShowMnemonic, text).width()
+
+        shortfall = max(0, text_width(self.tr("编队1") + "0") - text_width(self.box.check_box.text()))
+        self.box.setMinimumWidth(self.box.sizeHint().width() + shortfall)
 
     def retranslateTempUi(self, message_box: MessageBoxEdit):
         message_box.retranslateUi()
