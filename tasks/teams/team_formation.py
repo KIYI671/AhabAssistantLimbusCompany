@@ -123,6 +123,9 @@ def select_battle_team(num):
     find = False
     while auto.take_screenshot() is None:
         continue
+    if auto.close_tutorial_popup():
+        while auto.take_screenshot() is None:
+            continue
     if auto.find_element("home/first_prompt_assets.png", model="clam", threshold=0.9):
         if back_button := auto.click_element("home/back_assets.png", model="normal"):
             auto.mouse_click(back_button[0], back_button[1])

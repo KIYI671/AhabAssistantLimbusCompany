@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 import os
 import socket
 import sys
@@ -53,7 +54,7 @@ if not pyuac.isUserAdmin():
     except Exception:
         sys.exit(1)
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QApplication
 
 QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
@@ -109,14 +110,16 @@ if __name__ == "__main__":
     if cfg.zoom_scale != 0:
         os.environ["QT_SCALE_FACTOR"] = str(cfg.zoom_scale / 100)
 
-    lang_manager = LanguageManager()
-    lang = lang_manager.init_language()
-
     app = QApplication(sys.argv)
     app.setAttribute(Qt.AA_DontCreateNativeWidgetSiblings)
 
+    lang_manager = LanguageManager()
+    lang = lang_manager.init_language()
+    lang_manager.reload_translator(lang)
+
     # 创建主窗口
     ui = MainWindow(sys.argv)
+    lang_manager.retranslate_registered()
 
     # 3. 设置参数监听信号
     signaler = ArgumentSignaler()
@@ -139,7 +142,5 @@ if __name__ == "__main__":
     except OSError:
         # 如果走到这说明刚才的 bind 突然成功了但又瞬间失败，通常直接退出即可
         sys.exit(1)
-
-    QTimer.singleShot(50, lambda: lang_manager.set_language(lang))
 
     sys.exit(app.exec())

@@ -631,6 +631,8 @@ class MainWindow(FramelessWindow):
         mediator.tasks_warning.connect(self.show_tasks_warning)
         mediator.update_progress.connect(self.set_progress_ring)
         mediator.download_complete.connect(self.download_and_install)
+        # 下载结束（成功/失败/取消）后隐藏进度环，避免其以最终百分比常驻遮挡界面
+        mediator.download_finished.connect(self.progress_ring.hide)
         mediator.warning.connect(self.show_warning)
         mediator.hdr_warning.connect(self.show_hdr_warning)
         # 由任务线程发起请求、由主窗口执行前台切换，避免执行层直接耦合 UI。
@@ -678,6 +680,8 @@ class MainWindow(FramelessWindow):
 
     def set_ring(self):
         self.progress_ring.raise_()  # 保持最上层显示
+        # 进度环为纯展示控件，不拦截鼠标事件，避免遮挡页面右下角的操作按钮（如队伍设置页的"保存"）
+        self.progress_ring.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.progress_ring.setValue(0)
         self.progress_ring.setTextVisible(True)
         self.progress_ring.setFixedSize(80, 80)

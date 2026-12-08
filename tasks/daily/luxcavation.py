@@ -54,6 +54,8 @@ def EXP_luxcavation(combat_count: int = 1):
             continue
         if auto.find_element("teams/identify_assets.png"):
             break
+        if auto.close_tutorial_popup():
+            continue
         if (
             auto.find_element("home/first_prompt_assets.png", model="clam")
             and (
@@ -151,6 +153,8 @@ def thread_luxcavation(combat_count: int = 1):
             continue
         if auto.find_element("teams/identify_assets.png"):
             break
+        if auto.close_tutorial_popup():
+            continue
         if (
             auto.find_element("home/first_prompt_assets.png", model="clam")
             and (

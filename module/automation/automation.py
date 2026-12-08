@@ -22,7 +22,6 @@ from ..logger import log
 from ..ocr import ocr
 from .input_handlers.input import AbstractInput
 from .screenshot import ScreenShot
-from .tutorial_popup import TutorialPopupMixin
 
 # ponytail: 交互门最长关闭时间。监控线程卡在持久弹窗上时,超时放行业务输入,
 # 恢复 retry() 等流程的卡死看门狗(kill_game/restart_game)。
@@ -38,12 +37,8 @@ class TextMatchResult:
     position: list[float]
 
 
-class Automation(TutorialPopupMixin, metaclass=SingletonMeta):
-    """自动化管理类，用于管理与游戏窗口有关的自动化操作
-
-    ``TutorialPopupMixin`` 负责新手教程弹窗的检测与关闭，
-    由 ``take_screenshot()`` 在每一帧截图后统一触发。
-    """
+class Automation(metaclass=SingletonMeta):
+    """自动化管理类，用于管理与游戏窗口有关的自动化操作"""
 
     def __init__(self, windows_title):
         self.windows_title = windows_title
@@ -347,16 +342,18 @@ class Automation(TutorialPopupMixin, metaclass=SingletonMeta):
 
         return True
 
-    def take_screenshot(self, gray: bool = True) -> Image | None:
+    def take_screenshot(self, gray: bool = True, *, interval: float | None = None) -> Image | None:
         """
         截取当前屏幕并返回图像对象。
         Args:
             gray (bool): 是否将图像转换为灰度图，默认为True。
+            interval: 本次调用的截图间隔下限（秒）；None 沿用全局配置或 0.85 秒兜底，不修改全局配置。
+                实际间隔还受锁等待和截图耗时影响，不保证固定截图周期。
         Returns:
-            Image: 截取当前屏幕的图像对象
+            Image | None: 成功时返回截图，底层截图未取得有效图像时返回 None。
         """
         start_time = time.time()
-        screenshot_interval_time = cfg.screenshot_interval if cfg.screenshot_interval else 0.85
+        screenshot_interval_time = interval if interval is not None else (cfg.screenshot_interval or 0.85)
         while True:
             try:
                 if time.time() - self.last_screenshot_time < screenshot_interval_time:
@@ -372,13 +369,11 @@ class Automation(TutorialPopupMixin, metaclass=SingletonMeta):
                 if result:
                     self.screenshot = result
                     self.last_screenshot_time = time.time()
-                    # 每一帧新截图都检查新手教程弹窗；命中则关闭并用关闭后的新帧替换
-                    fresh = self.handle_tutorial_popups(result)
-                    return fresh if fresh is not None else result
+                    return result
                 else:
                     return None
-            except Exception as e:
-                log.error(f"截图失败:{e}")
+            except Exception:
+                log.exception("截图失败")
             time.sleep(1)
             if time.time() - start_time > 60:
                 log.error("截图超时，尝试重启游戏")
@@ -414,6 +409,51 @@ class Automation(TutorialPopupMixin, metaclass=SingletonMeta):
         if output == "bbox":
             return left, top, right, bottom
         return (left + right) // 2, (top + bottom) // 2
+
+    #: 教程弹窗返回键模板：复用 schemacraft 里已有的两张（默认/暗色各一，语言无关），不新增图片资源
+    TUTORIAL_BACK_TEMPLATES: tuple[str, ...] = (
+        "schemacraft/tutorial_back_mobile_assets.png",
+        "schemacraft/tutorial_back_assets.png",
+    )
+    #: 与 schemacraft 中关闭图式构筑教程时使用的阈值保持一致
+    TUTORIAL_BACK_THRESHOLD: float = 0.93
+    #: 两次教程检测之间的最小间隔（秒）。教程会停在屏上等人点，不需要实时性；
+    #: 用时间节流后，截图间隔再小也不会放大这项检查的开销。
+    TUTORIAL_CHECK_INTERVAL: float = 2.0
+    #: 点击成功后的额外静默时间（秒），避免同一弹窗被反复点击、误点退回多级页面
+    TUTORIAL_CLICK_SETTLE: float = 3.0
+    _tutorial_check_at: float = 0.0
+
+    def close_tutorial_popup(self) -> bool:
+        """命中教程弹窗的返回键就点掉它，命中返回 True。
+        只在"教程可能出现的少量入口"调用（进镜牢、选队、日常刷本等），
+        不挂在每次截图之后。点击位置使用匹配到的实际坐标（随分辨率缩放），不使用写死坐标。"""
+        now = time.monotonic()
+        if now < self._tutorial_check_at:
+            return False
+        screenshot = getattr(self, "screenshot", None)
+        if screenshot is None:
+            return False
+        self._tutorial_check_at = now + self.TUTORIAL_CHECK_INTERVAL
+        # find_element 依赖灰度截图；万一调用方最后一次截图是彩色的，先临时转灰度
+        original = screenshot
+        if getattr(screenshot, "mode", "") not in ("L", "1"):
+            try:
+                self.screenshot = screenshot.convert("L")
+            except Exception:
+                self.screenshot = original
+        try:
+            for target in self.TUTORIAL_BACK_TEMPLATES:
+                position = self.find_element(target, threshold=self.TUTORIAL_BACK_THRESHOLD)
+                if not position:
+                    continue
+                log.info(f"看到新手教程弹窗{target}了！在这里！{target}，尝试关掉了！")
+                self.mouse_action_with_pos(position, offset=False, action="click")
+                self._tutorial_check_at = time.monotonic() + self.TUTORIAL_CLICK_SETTLE
+                return True
+            return False
+        finally:
+            self.screenshot = original
 
     def find_element(
         self,
@@ -454,7 +494,7 @@ class Automation(TutorialPopupMixin, metaclass=SingletonMeta):
             # 根据查找类型执行不同的查找策略
             if find_type in ["image", "text"]:
                 center = None
-                if find_type in ["image"]:
+                if find_type == "image":
                     # 使用图像查找方法查找元素
                     center = self.find_image_element(
                         target,
@@ -468,9 +508,9 @@ class Automation(TutorialPopupMixin, metaclass=SingletonMeta):
                     center = self.find_text_element(target, my_crop, additional_stack=additional_stack)
                 if center:
                     return center
-            elif find_type in ["feature"]:
+            elif find_type == "feature":
                 return self.find_feature_element(target, my_crop, additional_stack=additional_stack)
-            elif find_type in ["image_with_multiple_targets"]:
+            elif find_type == "image_with_multiple_targets":
                 # 使用多目标图像查找方法查找元素
                 return self.find_image_with_multiple_targets(
                     target, threshold, my_crop=my_crop, min_dist=min_dist, additional_stack=additional_stack
@@ -489,6 +529,12 @@ class Automation(TutorialPopupMixin, metaclass=SingletonMeta):
         在当前截图中查找多个目标图像的位置
         """
         try:
+            # 主题未知时先通过单目标匹配识别主题，避免加载错误模板
+            if path_manager.current_theme is None:
+                self.find_element(
+                    target, threshold=threshold, my_crop=my_crop,
+                    additional_stack=additional_stack + 1,
+                )
             template = ImageUtils.load_image(target)
             if target.endswith("assets.png"):
                 bbox = ImageUtils.get_bbox(template)
@@ -742,8 +788,6 @@ class Automation(TutorialPopupMixin, metaclass=SingletonMeta):
         """清除图片缓存"""
         self.img_cache.clear()
         self._unavailable_feature_templates.clear()
-        # 教程弹窗的点击计数与一次性告警也随主题/语言切换一起重置
-        self.clear_tutorial_cache()
         gc.collect()  # 强制垃圾回收，清理内存
         log.debug("图片缓存已清除", stacklevel=2)
 
