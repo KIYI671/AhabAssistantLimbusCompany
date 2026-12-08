@@ -447,7 +447,7 @@ class Automation(metaclass=SingletonMeta):
                 position = self.find_element(target, threshold=self.TUTORIAL_BACK_THRESHOLD)
                 if not position:
                     continue
-                log.info(f"看到新手教程弹窗{target}了！在这里！{target}，尝试关掉了！")
+                log.info(f"看到教程弹窗了，尝试关掉了！( •̀ ω •́ )✧")
                 self.mouse_action_with_pos(position, offset=False, action="click")
                 self._tutorial_check_at = time.monotonic() + self.TUTORIAL_CLICK_SETTLE
                 return True
