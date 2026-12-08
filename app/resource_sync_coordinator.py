@@ -7,10 +7,9 @@ from typing import Any, Callable
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer
 from PySide6.QtWidgets import QLabel
-from qfluentwidgets import InfoBarPosition, isDarkTheme
+from qfluentwidgets import InfoBarPosition
 
 from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm
-from app.common.theme import qss_color, theme_palette
 from module.config import cfg
 from module.logger import log
 from module.resource_sync import (
@@ -92,15 +91,6 @@ class ResourceSyncCoordinator(QObject):
         # 第二步：手动入口也先走软件更新门禁，确保与启动入口共用同一套版本规则。
         log.debug("开始手动检查图片资源更新前的软件版本状态")
         self._start_resource_sync_gate_check(trigger="manual")
-
-    def apply_status_style(self, is_dark: bool) -> None:
-        """根据主题刷新标题栏资源状态标签样式。
-
-        参数:
-            is_dark: 当前是否为深色主题。
-        """
-        # 对外暴露一个轻量刷新入口，供主窗口在主题切换时调用。
-        self._apply_resource_sync_status_style(is_dark)
 
     def refresh_status_text(self) -> None:
         """根据当前状态重新设置标题栏资源状态文本。"""
@@ -614,24 +604,12 @@ class ResourceSyncCoordinator(QObject):
             parent=self._window,
         )
 
-    def _resolve_resource_sync_status_presentation(self, is_dark: bool) -> tuple[str | None, str | None]:
-        """解析当前标题栏资源状态需要展示的文案与颜色。
-
-        参数:
-            is_dark: 当前是否为深色主题。
-
-        返回:
-            一个二元组；第一个值为标题栏文案，第二个值为对应文字颜色。
-            若当前状态无需展示，则两个值都返回 None。
-        """
-        # 第一步：仅在“检测到更新”状态下返回标题栏展示内容，其余状态统一视为隐藏。
+    def _resolve_resource_sync_status_text(self) -> str | None:
+        """当前标题栏资源状态需要展示的文案；无需展示时返回 None。"""
+        # 仅在“检测到更新”状态下返回标题栏展示内容，其余状态统一视为隐藏。
         if self._resource_sync_status_kind != "update_available":
-            return None, None
-
-        # 第二步：根据当前主题为同一状态挑选对应的高亮文字颜色。
-        text = QCoreApplication.translate("ResourceSyncCoordinator", "检测到图片资源更新")
-        text_color = qss_color(theme_palette(is_dark).attention)
-        return text, text_color
+            return None
+        return QCoreApplication.translate("ResourceSyncCoordinator", "检测到图片资源更新")
 
     def _set_resource_sync_status(self, status_kind: str) -> None:
         """更新标题栏中的资源同步状态标记。
@@ -644,9 +622,9 @@ class ResourceSyncCoordinator(QObject):
             log.info("图片资源同步任务已完成")
             status_kind = "hidden"
 
-        # 第二步：缓存当前状态类型，便于主题切换和界面翻译时重绘。
+        # 第二步：缓存当前状态类型，便于界面翻译时重绘。
         self._resource_sync_status_kind = status_kind
-        status_text, _ = self._resolve_resource_sync_status_presentation(isDarkTheme())
+        status_text = self._resolve_resource_sync_status_text()
         if status_text is None:
             self._status_label.hide()
             return
@@ -654,33 +632,6 @@ class ResourceSyncCoordinator(QObject):
         # 第三步：根据当前状态解析结果更新标题栏文案。
         self._status_label.setText(status_text)
 
-        # 第四步：刷新样式并显示标记。
-        self._apply_resource_sync_status_style(isDarkTheme())
+        # 第四步：显示标记。
         self._status_label.adjustSize()
         self._status_label.show()
-
-    def _apply_resource_sync_status_style(self, is_dark: bool) -> None:
-        """根据当前主题刷新标题栏资源状态标记的配色。
-
-        参数:
-            is_dark: 当前是否为深色主题。
-        """
-        # 第一步：若当前状态无需展示，则直接收起标签，避免残留旧样式。
-        _, text_color = self._resolve_resource_sync_status_presentation(is_dark)
-        if text_color is None:
-            self._status_label.hide()
-            return
-
-        # 第二步：统一更新标题栏状态标记的字号和前景色。
-        self._status_label.setStyleSheet(
-            f"""
-            QLabel {{
-                background-color: transparent;
-                border: none;
-                color: {text_color};
-                font-size: 12px;
-                font-weight: 600;
-                padding: 0 2px;
-            }}
-            """
-        )

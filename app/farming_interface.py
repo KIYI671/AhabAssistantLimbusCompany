@@ -3,27 +3,27 @@ from typing import Callable
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt
 from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import QApplication, QDialog, QTextEdit
+from PySide6.QtWidgets import QApplication, QDialog
 from qfluentwidgets import (
     BodyLabel,
     CheckBox,
     ComboBox,
     FlyoutViewBase,
+    PlainTextEdit,
     PopUpAniStackedWidget,
     PrimaryPushButton,
     PushButton,
-    TextEdit,
+    SimpleCardWidget,
     ToolTipFilter,
     ToolTipPosition,
     TransparentToolButton,
-    qconfig,
     setCustomStyleSheet,
 )
 
 from app import mediator
 from app.base_combination import *
 from app.base_tools import *
-from app.common.ui_config import get_log_text_edit_qss, set_border_style
+from app.common.theme import Spacing, render_qss_pair
 from app.language_manager import LanguageManager
 from app.page_card import (
     PageDailyTask,
@@ -161,7 +161,19 @@ class AfterCompletionActionEditor(FlyoutViewBase):
         self.button_save.setText(self.tr(self._button_save_default))
 
 
-class AfterCompletionSelector(QFrame):
+# qfluentwidgets PlainTextEdit 自带底色（深色主题下是灰块）和 hover/focus 底色变化，只读日志框不需要这些交互态，
+# 所以背景设为 transparent 并统一三种状态；focus 的强调色下划线由调用处 layer.hide() 隐藏
+_LOG_TEXT_EDIT_QSS = """
+    PlainTextEdit, PlainTextEdit:hover, PlainTextEdit:focus {
+        color: $text_secondary;
+        background-color: transparent;
+        border: 1px solid $border;
+        padding: $spacing_m;
+    }
+"""
+
+
+class AfterCompletionSelector(SimpleCardWidget):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
         self._none_text = QT_TRANSLATE_NOOP("AfterCompletionSelector", "无")
@@ -195,8 +207,8 @@ class AfterCompletionSelector(QFrame):
         )
 
         self.hbox = QHBoxLayout(self)
-        self.hbox.setContentsMargins(10, 5, 10, 5)
-        self.hbox.setSpacing(8)
+        self.hbox.setContentsMargins(Spacing.S, Spacing.XS, Spacing.S, Spacing.XS)
+        self.hbox.setSpacing(Spacing.S)
 
         self.summary = BodyLabel("", self)
         self.summary.setWordWrap(True)
@@ -215,17 +227,11 @@ class AfterCompletionSelector(QFrame):
         self.summary.installEventFilter(ToolTipFilter(self.summary, position=ToolTipPosition.BOTTOM))
 
         self.edit_button.clicked.connect(self._show_editor)
-        self.apply_style()
         # 抑制状态决定摘要口径，必须在首次 refresh_from_config 之前就绪。
         # 此刻队列逻辑尚未运行，抑制开关必为关。
         self._completion_suppressed = False
         mediator.completion_suppressed_changed.connect(self._on_completion_suppressed_changed)
         self.retranslateUi()
-
-        qconfig.themeChangedFinished.connect(self.apply_style)
-
-    def apply_style(self):
-        set_border_style(self)
 
     def _summary_text(self, actions: list[str], power_action: str) -> tuple[str, str]:
         exit_names = [self.tr(self._action_text[action]) for action in actions if action in self._action_text]
@@ -899,13 +905,12 @@ class FarmingInterfaceRight(QWidget):
         self.main_layout = QVBoxLayout(self)
 
     def __init_card(self):
-        self.scroll_log_edit = TextEdit()
-        self.scroll_log_edit.setAutoFormatting(QTextEdit.AutoFormattingFlag.AutoAll)
+        self.scroll_log_edit = PlainTextEdit()
         self.scroll_log_edit.setReadOnly(True)
+        self.scroll_log_edit.setMaximumBlockCount(ui_log_dispatcher.max_lines)
 
     def _apply_theme_style(self):
-        light, dark = get_log_text_edit_qss()
-        setCustomStyleSheet(self.scroll_log_edit, light, dark)
+        setCustomStyleSheet(self.scroll_log_edit, *render_qss_pair(_LOG_TEXT_EDIT_QSS))
         self.scroll_log_edit.layer.hide()  # 隐藏指示线
 
     def __init_layout(self):
@@ -929,7 +934,7 @@ class FarmingInterfaceRight(QWidget):
         scrollbar = self.scroll_log_edit.verticalScrollBar()
         at_bottom = scrollbar.value() == scrollbar.maximum()
         for line in lines:
-            self.scroll_log_edit.append(line)
+            self.scroll_log_edit.appendPlainText(line)
         if force_scroll or at_bottom:
             self.scroll_log_edit.moveCursor(QTextCursor.End)
 

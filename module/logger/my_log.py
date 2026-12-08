@@ -36,6 +36,7 @@ class UILogDispatcher(QObject):
 
     def __init__(self, max_lines: int = 10000):
         super().__init__()
+        self.max_lines = max_lines
         self._lock = Lock()
         self._buffer = deque(maxlen=max_lines)
 

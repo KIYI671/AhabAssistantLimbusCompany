@@ -27,7 +27,7 @@
 - **按用途取色（semantic token）**：手写 `QPainter` 绘制与动态样式统一通过 `theme_palette()` 获取颜色，不要在控件里散落 `isDarkTheme()` 加 hard coded 黑白或 alpha 值。`ThemePalette` 共 14 个字段，按用途分组：
   - 文字：`text_primary`（正文、标题、选中项）、`text_secondary`（次要文字、未选中的导航项）、`text_muted`（提示、占位文字）。
   - 图标：`icon_secondary`（次要图标）。
-  - 底色：`window`（窗口与页面背景）、`surface`（输入框、卡片等控件底色）、`surface_subtle`（侧边栏、标题栏、底部按钮区、浮层）。
+  - 底色：`window`（窗口与页面背景）、`surface`（输入框、卡片等控件底色）、`surface_subtle`（侧边栏、底部按钮区、浮层）。
   - 填充：`fill_subtle`（静止状态的浅底）、`fill_hover`（悬停）、`fill_selected`（选中、按下）。
   - 线条：`divider`（区域分隔线、卡片描边）、`border`（控件边框）、`border_strong`（需要明显可见的边框）。
   - 状态色：`attention`（警告、错误文字）。
@@ -46,6 +46,65 @@
   - 使用 `setCustomStyleSheet()` 的控件直接用 `--ThemeColorPrimary`。
   - 直接调用 `setStyleSheet()` 的控件需要同时连接 `qconfig.themeChanged` 和 `qconfig.themeColorChanged`。
 
+## 优先用 qfluentwidgets 现成组件
+
+本项目对控件外观没有像素级要求。`qfluentwidgets` 有对应组件时直接用，和手写样式差几个像素、字号或字重不同都可以接受，不为了还原旧外观再写 QSS。
+
+### 常用 `qfluentwidgets` 组件速查（基于 1.9.1）
+
+新增页面或弹窗前，先按类别查下表选用现成组件，再看项目已有封装：
+
+| 类别 | 常用组件 | 适用场景与注意事项 |
+| --- | --- | --- |
+| 文字与图标 | `CaptionLabel` (12px)、`BodyLabel` (14px)、`StrongBodyLabel` (14px 加粗)、`SubtitleLabel` (20px)、`TitleLabel` (28px)、`HyperlinkLabel`、`IconWidget`、`FluentIcon` | 颜色用 `setTextColor(light, dark)`；`ColoredFluentIcon` 的颜色在创建时固定，切换主题或强调色后不会更新。 |
+| 按钮与菜单 | `PushButton`、`PrimaryPushButton`、`ToolButton`、`TransparentToolButton`、`DropDownPushButton`、`SplitToolButton`、`TogglePushButton`、`RoundMenu` + `Action` | 主操作用 `PrimaryPushButton`；菜单外部点击关闭可参考 `TrayRoundMenu`。 |
+| 输入与选择 | `LineEdit`、`SearchLineEdit`、`PasswordLineEdit`、`SpinBox`、`DoubleSpinBox`、`CheckBox`、`RadioButton`、`SwitchButton`、`ComboBox`、`EditableComboBox`、`Slider` | `SwitchButton` 必须显式调用 `setOnText()` / `setOffText()`（项目未装 `FluentTranslator`），取文案用 `getText()`；往空 `ComboBox` 添加第一项会自动选中并发 `currentIndexChanged`，绑定配置时监听 `activated`。 |
+| 多行文本与富文本 | `PlainTextEdit`、`TextEdit`、`TextBrowser` | 日志等纯文本用 `PlainTextEdit` + `appendPlainText()` + `setMaximumBlockCount()`；只读富文本（帮助页、公告正文）用 `TextBrowser` 配 `FLAT_TEXT_BROWSER_QSS` 和 `layer.hide()`，滚动留白用 `document().setDocumentMargin()`。 |
+| 日期与时间 | `CalendarPicker`、`FastCalendarPicker`、`DatePicker`、`ZhDatePicker`、`TimePicker`、`AMTimePicker` | 日期和时间选择优先用弹出日历和滚轮选择器，避免原生 `DateTimeEdit` 一格一格调数字。 |
+| 容器、卡片与列表 | `SimpleCardWidget`、`CardWidget`、`ElevatedCardWidget`、`HeaderCardWidget`、`ScrollArea`、`SmoothScrollArea`、`ListWidget`、`TableWidget`、`TreeWidget`、`HorizontalSeparator`、`VerticalSeparator`、`ExpandLayout`、`FlowLayout` | 静态分组框用 `SimpleCardWidget`，可点击卡片用 `CardWidget`，浮层感卡片用 `ElevatedCardWidget`；`ScrollArea` 统一调 `enableTransparentBackground()`；`ListWidget` 的 delegate 只认每行自己的字体（默认 13px、行高 35px），改字号须对每行 `item.setFont(getFont(...))`。 |
+| 设置卡片 | `SettingCardGroup`、`SettingCard`、`PushSettingCard`、`PrimaryPushSettingCard`、`ExpandSettingCard`、`ExpandGroupSettingCard`、`ComboBoxSettingCard`、`OptionsSettingCard`、`RangeSettingCard`、`ColorSettingCard`、`HyperlinkCard` | 不要直接用 `SwitchSettingCard`：切换时会把文案重置成 `On`/`Off`，中文界面改用自定义设置卡包 `SwitchButton`；设置卡按钮临时高亮可 `setObjectName("primaryButton")`。 |
+| 导航与窗口 | `FluentTitleBar`、`Pivot`、`SegmentedWidget`、`BreadcrumbBar`、`TabBar`、`PopUpAniStackedWidget`、`OpacityAniStackedWidget` | `FluentTitleBar` 适合无边框主窗口和弹窗；顶部 Tab 导航参考 `FullWidthPivot`。 |
+| 弹窗、提示与进度 | `MessageBox`、`MessageBoxBase`、`InfoBar`、`Flyout`、`FlyoutViewBase`、`TeachingTip`、`PopupTeachingTip`、`ToolTipFilter`、`ProgressBar`、`IndeterminateProgressBar`、`ProgressRing`、`IndeterminateProgressRing`、`StateToolTip`、`InfoBadge` | 自定义模态框继承 `MessageBoxBase`（见 `app/card/messagebox_custom.py`）；轻量非阻塞通知用 `InfoBar`；悬停提示配合 `ToolTipFilter` 和 `ToolTipPosition` 使用。 |
+
+### 项目封装与替换对照
+
+| 需求 | 用这个 | 不要这样写 |
+| --- | --- | --- |
+| 窗口标题栏 | `FluentTitleBar`（主窗口和公告窗口设 `setFixedHeight(32)`） | `StandardTitleBar` 加手写标题文字 QSS |
+| 带边框的分组框、行 | `SimpleCardWidget`；需要内边距用 `setContentsMargins()` | `QFrame` 加 `border` / `border-radius` QSS |
+| 列表、侧边导航 | `ListWidget`（自带平滑滚动、圆角选中底色和强调色指示条；delegate 只认每一行自己的字体，没设就画 13px，对列表 `setFont()` 不起作用；要改字号就对每个 item `item.setFont(getFont(px))`） | `QListWidget` 或可勾选 `QPushButton` 加 hover/selected QSS |
+| 顶部 Tab | `Pivot`（`FullWidthPivot` 只自绘全宽指示条和底部分割线） | 自定义 `PivotItem` 加文字颜色 QSS |
+| 按钮 | `PushButton`、`PrimaryPushButton` | `QPushButton` 加 QSS |
+| 文字 | `CaptionLabel`（12px）、`BodyLabel`（14px）、`StrongBodyLabel`（14px 加粗）、`SubtitleLabel`（20px）、`TitleLabel`（28px）；颜色用 `setTextColor(light, dark)` | `QLabel` 加 `font-size` / `color` QSS，或 `setFont(QFont("Microsoft YaHei", ...))` |
+| 页面滚动区 | `ScrollArea` 加 `enableTransparentBackground()` | 给滚动区和内容控件写 `background: transparent` |
+| 只读富文本（帮助页、公告正文） | `TextBrowser` 加 `FLAT_TEXT_BROWSER_QSS`（`app/common/theme.py`，已清掉默认底色、边框和 QSS `padding`）和 `layer.hide()`，自带平滑滚动和 Fluent 滚动条；留白走 `document().setDocumentMargin()` | 原生 `QTextBrowser` 手写颜色 QSS 再挂 `SmoothScrollDelegate` |
+| 日志等纯文本输出 | `PlainTextEdit` 加 `appendPlainText()`，用 `setMaximumBlockCount()` 限制行数 | `TextEdit.append()`（会把形似 HTML 的行当富文本显示） |
+| 分段切换 | `SegmentedWidget` | 子类化后用 QSS 隐藏自带绘制再手绘 |
+| 设置卡按钮临时变成强调色（如工具运行中） | `button.setObjectName("primaryButton")`，样式来自 qfluentwidgets 的 `setting_card.qss` | 自定义属性加 QSS |
+| 设置卡按钮旁的只读值 | `BasePushSettingCard.add_value_box()` | 直接插入 `LineEdit`（固定 33px，和按钮不一样高） |
+
+### 替换后和旧外观的区别（均已接受）
+
+- 标题栏图标 18px（原 20px）；标题文字用 qfluentwidgets 的字体和颜色。
+- 设置页导航的行更高；它和公告列表的选中项显示强调色指示条，不再加粗。公告列表保持紧凑，通过 `_TITLE_LIST_QSS` 清掉外层 `padding` 并将行高压到 24px、左右内边距收紧到 `Spacing.S` / `Spacing.XS`，保持长标题显示空间与 `main` 一致。
+- 分组框描边改为卡片自带的浅色描边，深色主题下多一层卡片底色。
+- 顶部 Tab 文字为 18px，选中项文字不再变成强调色，只靠下方指示条区分。
+- 标题栏「检测到图片资源更新」提示为 12px 常规字重（原为 600 字重）。
+- 小工具窗口（自动战斗、自动换饼、图式构筑）：说明文字段落之间不再空行；开始按钮为通栏强调色；状态文字不再带边框。
+- 镜牢页「常规设置 / 高级设置」改用 `SegmentedWidget` 默认的抬起底块和强调色指示条，不再是强调色描边。
+- 设置页左侧导航：点击后一直保持选中；手动滚到底部附近时，最后几组依次高亮，滚到底是「实验性」。
+- 工具页「运行中」按钮左右内边距 12px，比空闲时窄。
+- 快捷键输入弹窗里的按键用普通按钮字号（原为 24px）。
+
+### 仍需写 QSS 时
+
+- 底色只画在顶层窗口（`$window`）和有意区分的区域（如公告的侧栏、底栏）；页面和容器保持透明。
+- 描边只用 `$border`，分隔线只用 `$divider`，圆角只用 `$radius_*`。
+- 不写 `qfluentwidgets` 或 Qt 已有的默认值，例如 `border: none`、`margin: 0`、`font-weight: 400`、`text-align: center`、全局字体。
+- 窗口四角不写圆角，由系统处理。
+- 滚动内容（如 `TextBrowser`）的留白用 `document().setDocumentMargin()`，QSS `padding` 不随内容滚动。
+- 每条声明都要说得出删掉后哪里会变；说不出就删。只看静态截图不够，hover、选中、焦点状态和 `padding` 对控件尺寸的影响要单独确认。
+
 ## 间距、圆角与字号（`app/common/theme.py`）
 
 - **间距 `Spacing`**：按 4px 网格取值，`XS=4`、`S=8`、`M=12`、`L=16`、`XL=24`、`XXL=32`。常见搭配：
@@ -56,7 +115,7 @@
   - `SMALL=4`：徽章、标签、Tooltip 等小元素。
   - `CONTROL=5`：按钮、输入框、分段控件、普通卡片（同 `PushButton`、`LineEdit`、`CardWidget`）。
   - `OVERLAY=8`：弹窗、Flyout、浮层面板、悬浮卡片（同 `ElevatedCardWidget`、`Flyout`）。
-- **字号 `FontSize`**（px）：`CAPTION=12`、`BODY=14`、`BODY_LARGE=16`、`SUBTITLE=20`、`TITLE=28`。`CAPTION`、`BODY`、`SUBTITLE`、`TITLE` 和 qfluentwidgets 的同名 Label 一致；`BODY_LARGE` 用于正文偏大场景。代码里不写裸的字号数字，用 `setFont(widget, FontSize.BODY_LARGE)` 或 `getFont(FontSize.BODY)`。
+- **字号 `FontSize`**（px）：`CAPTION=12`、`BODY=14`、`BODY_LARGE=16`、`SUBTITLE=20`、`TITLE=28`。`CAPTION`、`BODY`、`SUBTITLE`、`TITLE` 和 qfluentwidgets 的同名 Label 一致；`BODY_LARGE` 用于帮助文档正文。代码里不写裸的字号数字，用 `setFont(widget, FontSize.BODY_LARGE)` 或 `getFont(FontSize.BODY)`。
 - **Python 布局与自绘**：`Spacing`、`Radius`、`FontSize` 是 `IntEnum`，可直接传给 Qt：
 
   ```python
