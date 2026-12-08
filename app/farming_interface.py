@@ -963,8 +963,10 @@ class FarmingInterfaceCenter(QWidget):
         self.setting_page.currentChanged.connect(self.pivot_stack.setCurrentIndex)
         pivot_row = QVBoxLayout()
         left, _, right, _ = PageCard.CONTENT_MARGINS
-        pivot_row.setContentsMargins(left, Spacing.S, right, 0)
+        pivot_row.setContentsMargins(left, 0, right, 0)
         pivot_row.addWidget(self.pivot_stack)
+        # 和镜牢页列表下面几个控件之间的间距一致
+        self.vbox.setSpacing(Spacing.M)
         self.vbox.addWidget(self.setting_page, 1)
         self.vbox.addLayout(pivot_row)
         # self.setting_box.setLayout(self.vbox)
