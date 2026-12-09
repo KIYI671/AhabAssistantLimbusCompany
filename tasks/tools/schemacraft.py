@@ -12,8 +12,6 @@ from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 
 from module.automation import auto
-from module.automation.input_handlers.input import BackgroundInput, Input
-from module.automation.screenshot import ScreenShot
 from module.config import cfg
 from module.game_and_screen import screen
 from module.logger import log
@@ -238,24 +236,27 @@ class SchemacraftRun(QThread):
 
             self.status.emit("正在连接模拟器")
             init_game()
-            mouse = auto.input_handler
-            capture = ScreenShot.take_screenshot
+            require_foreground = False
             log.info("图式构筑：已连接模拟器，使用截图和触控")
         else:
             hwnd = screen.handle.init_handle(screen.title)
             if not hwnd:
                 raise RuntimeError("请先打开 Windows 游戏客户端")
+            auto.init_input()
+            require_foreground = not cfg.background_click or cfg.win_input_type == "foreground"
             if screen.handle.isMinimized:
                 screen.handle.restore()
-            if not screen.handle.isActive:
+            if require_foreground and not screen.handle.isActive:
                 try:
                     screen.handle.setForeground()
                 except win32gui.error:
                     self.status.emit("请将游戏切到前台")
-            auto.init_input()
-            mouse = BackgroundInput()
-            capture = ScreenShot.take_screenshot_gdi
-        if mouse.is_pause:
+            log.info(
+                "图式构筑：已连接 Windows 客户端，输入=%s，后台截图=%s",
+                type(auto.input_handler).__name__,
+                bool(cfg.background_click),
+            )
+        if auto.check_pause():
             raise RuntimeError("请先恢复 AALC 的输入")
         path_manager.initialize_paths(reset_eliminations=False)
         templates = {}
@@ -270,7 +271,7 @@ class SchemacraftRun(QThread):
         while not self.stop_requested.is_set():
             if hwnd is not None and (screen.handle.hwnd != hwnd or not win32gui.IsWindow(hwnd)):
                 raise RuntimeError("游戏窗口已关闭")
-            if hwnd is not None and not screen.handle.isActive:
+            if require_foreground and not screen.handle.isActive:
                 if self.inactive_since is None:
                     self.inactive_since = monotonic()
                     log.info("图式构筑：等待游戏窗口回到前台")
@@ -287,7 +288,7 @@ class SchemacraftRun(QThread):
                 self.inactive_since = None
                 self.status.emit("继续识别游戏画面")
             frame = None
-            if (image := capture(gray=False)) is not None:
+            if (image := auto.take_screenshot(gray=False, interval=0)) is not None:
                 width, height = image.size
                 if hwnd is not None and (width, height) != (screen.handle.width(True), screen.handle.height(True)):
                     raise RuntimeError("请让游戏窗口完整显示在同一块屏幕上")
@@ -355,8 +356,8 @@ class SchemacraftRun(QThread):
                         return
                     if self.stop_requested.is_set():
                         break
-                    if hwnd is None or (screen.handle.isActive and screen.handle.hwnd == hwnd):
-                        self.perform_action(mouse, position, width, height, steam=hwnd is not None)
+                    if hwnd is None or (screen.handle.hwnd == hwnd and (not require_foreground or screen.handle.isActive)):
+                        self.perform_action(position, width, height, steam=hwnd is not None)
                         self.status.emit(label)
                         log.info(f"图式构筑：{label}")
                         last_click = monotonic()
@@ -386,25 +387,20 @@ class SchemacraftRun(QThread):
             self.stop_requested.wait(0.75)
         self.status.emit("图式构筑已停止")
 
-    def perform_action(self, mouse, position, width, height, *, steam):
+    def perform_action(self, position, width, height, *, steam):
         x = round(position[0] * width / 2560)
         y = round(position[1] * height / 1440)
-        foreground = Input() if steam else None
         if position in (SCAN_MAP, SCAN_MAP_UP):
-            if steam:
-                foreground.mouse_move(foreground.pos_offset(x, y))
-                # Input.mouse_scroll 接收滚轮格数，内部由 pyautogui 转成 WHEEL_DELTA。
-                foreground.mouse_scroll(-5)
-            else:
-                distance = height // (3 if self.map_scans else 2)
-                mouse.mouse_drag(x, y, 0.3, 0, distance if position == SCAN_MAP_UP else -distance)
+            distance = height // (3 if self.map_scans else 2)
+            auto.mouse_drag(x, y, 0.3, 0, distance if position == SCAN_MAP_UP else -distance)
         elif position != CLEAR_MAP_HOVER:
-            mouse.mouse_click(x, y)
-        if steam:
-            # 点击会还原鼠标，缩放也会让图标移到鼠标下；悬停高亮会破坏下一帧的模板匹配。
+            auto.mouse_click(x, y)
+        if steam and (not cfg.background_click or cfg.win_input_type == "foreground" or screen.handle.isActive):
+            # 点击会还原鼠标，拖动也可能让图标移到鼠标下；悬停高亮会破坏下一帧的模板匹配。
+            left, top, _, _ = screen.handle.rect(True)
             px = round(CLEAR_MAP_HOVER[0] * width / 2560)
             py = round(CLEAR_MAP_HOVER[1] * height / 1440)
-            foreground.mouse_move(foreground.pos_offset(px, py))
+            auto.mouse_to_blank((left + px, top + py))
 
     def next_action(self, frame: SchemacraftFrame):
         if position := (
@@ -841,7 +837,7 @@ class SchemacraftTool(QWidget):
         self.closing = False
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle("图式构筑")
-        self.status = QLabel("击败第一层首领后结算并自动重开。Steam 模式需保持游戏在前台。")
+        self.status = QLabel("击败第一层首领后结算并自动重开。前台模式需保持游戏在前台。")
         self.status.setWordWrap(True)
         self.button = QPushButton("开始")
         self.button.clicked.connect(self.toggle_run)
