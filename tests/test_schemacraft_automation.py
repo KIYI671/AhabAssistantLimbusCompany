@@ -231,3 +231,73 @@ def test_perform_action_clears_hover_via_auto_mouse_to_blank(schemacraft_mod, mo
 
     worker.perform_action((1280, 720), 1280, 720, steam=False)
     assert fake_auto.blanks == [(1060, 85), (1060, 85)]
+
+
+@pytest.mark.parametrize(
+    ("win_input_type", "background_click"),
+    [
+        ("foreground", False),
+        ("background", True),
+        ("window_move", True),
+    ],
+)
+def test_perform_action_clear_map_hover_dispatches_to_real_backends(
+    schemacraft_mod, monkeypatch, win_input_type, background_click
+):
+    input_mod = importlib.import_module("module.automation.input_handlers.input")
+    handle = _DummyHandle(active=True, rect=(100, 50, 1380, 770))
+    moved_positions = []
+
+    monkeypatch.setattr(schemacraft_mod.cfg, "simulator", False)
+    monkeypatch.setattr(schemacraft_mod.cfg, "win_input_type", win_input_type)
+    monkeypatch.setattr(schemacraft_mod.cfg, "background_click", background_click)
+    monkeypatch.setattr(schemacraft_mod.screen, "handle", handle)
+    monkeypatch.setattr(input_mod.screen, "handle", handle)
+    monkeypatch.setattr(input_mod.win32api, "GetCursorPos", lambda: (500, 400))
+    monkeypatch.setattr(input_mod.win32api, "SetCursorPos", lambda pos: moved_positions.append(pos))
+    monkeypatch.setattr(input_mod.pyautogui, "moveTo", lambda x, y: moved_positions.append((x, y)))
+    monkeypatch.setattr(schemacraft_mod.auto, "input_handler", schemacraft_mod.auto.input_handler)
+
+    schemacraft_mod.auto.init_input()
+    monkeypatch.setattr(schemacraft_mod.auto.input_handler, "is_pause", False)
+
+    worker = schemacraft_mod.SchemacraftRun()
+    worker.perform_action(schemacraft_mod.CLEAR_MAP_HOVER, 1280, 720, steam=True)
+
+    assert moved_positions == [(1060, 85)]
+
+
+def test_window_move_mouse_to_blank_skips_when_inactive_outside_or_already_at_target(schemacraft_mod, monkeypatch):
+    input_mod = importlib.import_module("module.automation.input_handlers.input")
+    handle = _DummyHandle(active=False, rect=(100, 50, 1380, 770))
+    moved_positions = []
+    cursor_pos = [(500, 400)]
+
+    monkeypatch.setattr(schemacraft_mod.cfg, "simulator", False)
+    monkeypatch.setattr(schemacraft_mod.cfg, "win_input_type", "window_move")
+    monkeypatch.setattr(schemacraft_mod.cfg, "background_click", True)
+    monkeypatch.setattr(schemacraft_mod.screen, "handle", handle)
+    monkeypatch.setattr(input_mod.screen, "handle", handle)
+    monkeypatch.setattr(input_mod.win32api, "GetCursorPos", lambda: cursor_pos[0])
+    monkeypatch.setattr(input_mod.win32api, "SetCursorPos", lambda pos: moved_positions.append(pos))
+    monkeypatch.setattr(input_mod.pyautogui, "moveTo", lambda x, y: moved_positions.append((x, y)))
+    monkeypatch.setattr(schemacraft_mod.auto, "input_handler", schemacraft_mod.auto.input_handler)
+
+    schemacraft_mod.auto.init_input()
+    monkeypatch.setattr(schemacraft_mod.auto.input_handler, "is_pause", False)
+
+    schemacraft_mod.auto.mouse_to_blank((1060, 85))
+    assert moved_positions == []
+
+    handle._active = True
+    cursor_pos[0] = (20, 20)
+    schemacraft_mod.auto.mouse_to_blank((1060, 85))
+    assert moved_positions == []
+
+    cursor_pos[0] = (1060, 85)
+    schemacraft_mod.auto.mouse_to_blank((1060, 85))
+    assert moved_positions == []
+
+    cursor_pos[0] = (500, 400)
+    schemacraft_mod.auto.mouse_to_blank((1060, 85))
+    assert moved_positions == [(1060, 85)]
