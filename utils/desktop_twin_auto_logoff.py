@@ -43,13 +43,22 @@ def auto_logoff_after_completion() -> bool:
         return False
 
     try:
-        from utils.windows_session import child_session_id, process_session_id
+        from utils.desktop_twin import SessionContext
+        from utils.windows_session import process_session_id, session_info
 
+        context = SessionContext.from_environment()
+        if context is None:
+            log.warning("桌面分身：缺少会话上下文，拒绝自动注销")
+            return False
         current = process_session_id()
-        child = child_session_id()
-        # 双重校验：当前进程会话必须与子会话一致，且不是主桌面会话。
-        if not child or current != child:
-            log.warning(f"桌面分身：当前会话({current})非子会话({child})，拒绝自动注销")
+        # 只认启动时校验过的会话身份（session_id + logon_time）。logon_time
+        # 一起比对，防止会话 ID 被系统复用后误注销别的会话。
+        # 不能用 WTSGetChildSessionId：那是父会话查自己子会话的 API，分身进程
+        # 本来就跑在子会话里，它查不到"自己的子会话"，会永远返回 None。
+        if current != context.session.session_id or session_info(current).identity != context.session:
+            log.warning(
+                f"桌面分身：当前会话({current})与启动子会话({context.session.session_id})不符，拒绝自动注销"
+            )
             return False
 
         # 统计落盘：mirror 用属性直改统计，未走延迟保存；这里统一强制写盘。

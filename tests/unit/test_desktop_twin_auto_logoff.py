@@ -7,6 +7,32 @@ import types
 import pytest
 
 from utils.desktop_twin_auto_logoff import auto_logoff_after_completion, should_auto_logoff
+from utils.windows_session import SessionIdentity
+
+
+def _install_fake_context(monkeypatch, session_id, logon_time=123):
+    """装一个假的启动会话上下文。context 为 None 表示没有上下文。"""
+    context = (
+        None
+        if session_id is None
+        else types.SimpleNamespace(session=SessionIdentity(session_id, logon_time))
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "utils.desktop_twin",
+        types.SimpleNamespace(
+            SessionContext=types.SimpleNamespace(from_environment=lambda: context)
+        ),
+    )
+    return context
+
+
+def _install_fake_session_info(monkeypatch, logon_time=123):
+    """WTS 查询返回指定 logon_time 的会话身份。"""
+    monkeypatch.setattr(
+        "utils.windows_session.session_info",
+        lambda sid: types.SimpleNamespace(identity=SessionIdentity(sid, logon_time)),
+    )
 
 
 def test_should_auto_logoff_requires_all_conditions():
@@ -68,21 +94,7 @@ def test_auto_logoff_skips_when_tasks_queued(monkeypatch):
     assert save_calls == []
 
 
-def test_auto_logoff_saves_then_logoffs_child_session(monkeypatch):
-    save_calls = []
-    _install_fake_cfg(monkeypatch, enabled=True, save_calls=save_calls)
-    monkeypatch.setattr("utils.desktop_twin_env.in_desktop_twin", lambda: True)
-    monkeypatch.setattr(
-        "module.system_actions.completion_actions_suspended", lambda: False
-    )
-    monkeypatch.setattr(
-        "utils.windows_session.process_session_id", lambda: 7
-    )
-    monkeypatch.setattr(
-        "utils.windows_session.child_session_id", lambda: 7
-    )
-
-    calls = []
+def _install_fake_win32ts(monkeypatch, calls):
     monkeypatch.setitem(
         sys.modules,
         "win32ts",
@@ -91,34 +103,62 @@ def test_auto_logoff_saves_then_logoffs_child_session(monkeypatch):
         ),
     )
 
-    assert auto_logoff_after_completion() is True
-    # 必须先立即写盘再注销，保证统计落盘
-    assert save_calls == [True]
-    assert calls == [(None, 7, False)]
 
-
-def test_auto_logoff_refuses_when_session_is_not_child(monkeypatch):
-    """主桌面会话绝不能被注销：当前会话 != 子会话时必须拒绝。"""
+@pytest.fixture
+def auto_logoff_ready(monkeypatch):
     save_calls = []
     _install_fake_cfg(monkeypatch, enabled=True, save_calls=save_calls)
     monkeypatch.setattr("utils.desktop_twin_env.in_desktop_twin", lambda: True)
     monkeypatch.setattr(
         "module.system_actions.completion_actions_suspended", lambda: False
     )
-    monkeypatch.setattr(
-        "utils.windows_session.process_session_id", lambda: 1
-    )
-    monkeypatch.setattr(
-        "utils.windows_session.child_session_id", lambda: 7
-    )
+    calls = []
+    _install_fake_win32ts(monkeypatch, calls)
+    return save_calls, calls
 
-    called = {"logoff": False}
-    monkeypatch.setitem(
-        sys.modules,
-        "win32ts",
-        types.SimpleNamespace(WTSLogoffSession=lambda *a: called.__setitem__("logoff", True)),
-    )
+
+def test_auto_logoff_saves_then_logoffs_owned_session(monkeypatch, auto_logoff_ready):
+    save_calls, calls = auto_logoff_ready
+    _install_fake_context(monkeypatch, session_id=7, logon_time=123)
+    monkeypatch.setattr("utils.windows_session.process_session_id", lambda: 7)
+    _install_fake_session_info(monkeypatch, logon_time=123)
+
+    assert auto_logoff_after_completion() is True
+    # 必须先立即写盘再注销，保证统计落盘
+    assert save_calls == [True]
+    assert calls == [(None, 7, False)]
+
+
+def test_auto_logoff_refuses_when_session_id_differs(monkeypatch, auto_logoff_ready):
+    """当前会话不是启动时校验过的子会话（例如主桌面），必须拒绝。"""
+    save_calls, calls = auto_logoff_ready
+    _install_fake_context(monkeypatch, session_id=7, logon_time=123)
+    monkeypatch.setattr("utils.windows_session.process_session_id", lambda: 1)
+    _install_fake_session_info(monkeypatch, logon_time=123)
 
     assert auto_logoff_after_completion() is False
-    assert called["logoff"] is False
-    assert save_calls == []  # 校验失败时不写盘
+    assert calls == []
+    assert save_calls == []
+
+
+def test_auto_logoff_refuses_when_logon_time_differs(monkeypatch, auto_logoff_ready):
+    """会话 ID 被系统复用（logon_time 变了）必须拒绝，防止误注销别的会话。"""
+    save_calls, calls = auto_logoff_ready
+    _install_fake_context(monkeypatch, session_id=7, logon_time=123)
+    monkeypatch.setattr("utils.windows_session.process_session_id", lambda: 7)
+    _install_fake_session_info(monkeypatch, logon_time=999)
+
+    assert auto_logoff_after_completion() is False
+    assert calls == []
+    assert save_calls == []
+
+
+def test_auto_logoff_refuses_without_context(monkeypatch, auto_logoff_ready):
+    """没有启动上下文时不盲注销。"""
+    save_calls, calls = auto_logoff_ready
+    _install_fake_context(monkeypatch, session_id=None)
+    monkeypatch.setattr("utils.windows_session.process_session_id", lambda: 7)
+
+    assert auto_logoff_after_completion() is False
+    assert calls == []
+    assert save_calls == []

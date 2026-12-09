@@ -62,6 +62,7 @@ from utils.desktop_twin import (
     reserve_disconnected_child,
     session_exists,
 )
+from utils.desktop_twin_config_sync import reload_config_from_disk
 from utils.desktop_twin_support import is_user_admin
 from utils.windows_session import child_sessions_enabled, enable_child_sessions, process_session_id, session_info
 
@@ -902,6 +903,9 @@ class DesktopTwinDialog(QDialog):
         self._session = None
         self._recovery_session = None
         self._cancel_connection()
+        # 分身会话已结束：把分身写盘的镜牢统计同步回主桌面内存并固化，
+        # 否则主桌面下次保存会用旧对象覆盖分身刚写的统计。
+        reload_config_from_disk()
         self.retranslateUi()
 
     # ---------------------------------------------------------------- 定时轮询
@@ -929,6 +933,8 @@ class DesktopTwinDialog(QDialog):
                 self._replace_assistant = False
                 self._session = None
                 self._cancel_connection()
+                # 分身会话已消失（含任务完成后自动注销）：同步统计并固化。
+                reload_config_from_disk()
             elif self._session is None and self.isVisible() and now >= self._recovery_check_at:
                 # 注销是异步的：刚注销完仍可能短暂显示为已断开的旧会话，
                 # 每秒刷新一次才能及时清掉过期的恢复候选，让下一次"启动分身"直接生效。
@@ -949,6 +955,9 @@ class DesktopTwinDialog(QDialog):
             self._timer.stop()
             self._cancel_connection()
             self._restore_audio()
+            # 关闭前若有已结束的分身写入统计，同步回内存并固化，
+            # 避免 atexit flush 把主桌面的旧内存值写回磁盘。
+            reload_config_from_disk()
             event.accept()
             return
         event.ignore()
