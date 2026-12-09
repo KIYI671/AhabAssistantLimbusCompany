@@ -415,8 +415,8 @@ class Automation(metaclass=SingletonMeta):
         "schemacraft/tutorial_back_mobile_assets.png",
         "schemacraft/tutorial_back_assets.png",
     )
-    #: 与 schemacraft 中关闭图式构筑教程时使用的阈值保持一致
-    TUTORIAL_BACK_THRESHOLD: float = 0.93
+    #: 与 schemacraft 中关闭图式构筑教程时使用的阈值保持一致（一致吗）
+    TUTORIAL_BACK_THRESHOLD: float = 0.96
     #: 两次教程检测之间的最小间隔（秒）。教程会停在屏上等人点，不需要实时性；
     #: 用时间节流后，截图间隔再小也不会放大这项检查的开销。
     TUTORIAL_CHECK_INTERVAL: float = 2.0
