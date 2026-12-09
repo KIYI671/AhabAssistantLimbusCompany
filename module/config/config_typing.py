@@ -405,6 +405,9 @@ class ConfigModel(BaseModel):
     desktop_twin_resolution: str
     """桌面分身 RDP 会话分辨率，形如 1920*1080"""
 
+    desktop_twin_auto_logoff: bool
+    """桌面分身任务全部完成且统计落盘后自动注销分身会话"""
+
     set_win_position: str
     """是否自动设置窗口的位置"""
 

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 from qfluentwidgets import (
     BodyLabel,
+    CheckBox,
     ComboBox,
     PrimaryPushButton,
     PushButton,
@@ -241,6 +242,14 @@ class DesktopTwinDialog(QDialog):
         self._game_warning.setFont(warning_font)
         intro.addWidget(self._game_warning)
 
+        # 任务完成后自动注销分身（默认关）；开关读写共享 config，分身侧据此判断。
+        from module.config import cfg
+
+        self._auto_logoff_check = CheckBox(self._intro)
+        self._auto_logoff_check.setChecked(bool(cfg.get_value("desktop_twin_auto_logoff", False)))
+        self._auto_logoff_check.toggled.connect(self._on_auto_logoff_changed)
+        intro.addWidget(self._auto_logoff_check)
+
         intro.addStretch(1)
         root.addWidget(self._intro, 1)
 
@@ -334,6 +343,11 @@ class DesktopTwinDialog(QDialog):
         except Exception as error:
             self._show_error(error)
 
+    def _on_auto_logoff_changed(self, checked):
+        from module.config import cfg
+
+        cfg.set_value("desktop_twin_auto_logoff", bool(checked))
+
     def retranslateUi(self):
         self.setWindowTitle(tr("桌面分身"))
         self._title.setText(tr("桌面分身（实验性）"))
@@ -347,6 +361,10 @@ class DesktopTwinDialog(QDialog):
         ))
         self._game_warning.setText(tr(
             "注意：分身里启动游戏会关闭主桌面的游戏，两边不能同时玩，请分时复用。"
+        ))
+        self._auto_logoff_check.setText(tr("任务完成后自动注销分身"))
+        self._auto_logoff_check.setToolTip(tr(
+            "全部任务结束、运行进度写入配置后，自动关闭分身桌面。下次使用需重新启动分身。"
         ))
         self._credentials_button.setText(tr("自动登录"))
         self._credentials_button.setToolTip(tr("自动登录"))

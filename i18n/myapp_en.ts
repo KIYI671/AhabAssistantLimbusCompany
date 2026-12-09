@@ -3771,6 +3771,14 @@ First use needs admin rights to enable local child sessions; systems patched wit
         <translation>Note: Starting the game in the twin closes the game on your main desktop; the two cannot play at the same time.</translation>
     </message>
     <message>
+        <source>任务完成后自动注销分身</source>
+        <translation>Log off twin after all tasks complete</translation>
+    </message>
+    <message>
+        <source>全部任务结束、运行进度写入配置后，自动关闭分身桌面。下次使用需重新启动分身。</source>
+        <translation>After all tasks finish and progress is saved to config, close the twin desktop automatically. You will need to start the twin again next time.</translation>
+    </message>
+    <message>
         <source>在独立的 Windows 桌面中运行 AALC 和游戏，任务期间不占用你的鼠标和键盘。</source>
         <translation>Run AALC and the game in a separate Windows desktop, without occupying your mouse or keyboard.</translation>
     </message>

@@ -444,6 +444,12 @@ def script_task() -> None | int:
         except Exception:
             log.exception("脚本结束后的操作失败")
 
+        # 桌面分身：任务全部完成、收尾动作执行完后，按开关自动注销分身会话。
+        # 内部会先强制写盘（镜牢统计等属性直改的状态），确保进度不丢。
+        from utils.desktop_twin_auto_logoff import auto_logoff_after_completion
+
+        auto_logoff_after_completion()
+
     if cfg.simulator:
         if cfg.simulator_type == 0:
             from module.automation.input_handlers.simulator.mumu_control import (
