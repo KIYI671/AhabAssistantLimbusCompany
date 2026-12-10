@@ -102,8 +102,8 @@ class SchemacraftFrame:
         red, green, blue = self.color[top:bottom, left:right].astype(np.int16).transpose(2, 0, 1)
         return np.mean((blue > 125) & (blue - red > 50) & (blue - green > 45))
 
-    def bottom_right_button_ready(self):
-        return self.blue_fraction((2110, 1240, 2450, 1360)) > 0.35
+    def bottom_right_button_ready(self, box=(2110, 1240, 2450, 1360)):
+        return self.blue_fraction(box) > 0.35
 
     def bright_fraction(self, name):
         left, top, right, bottom = (coord // 2 for coord in self.box(name))
@@ -199,6 +199,8 @@ class SchemacraftRun(QThread):
         self.missed_reward_picks = set()
         self.pending_reward: RewardChoice | None = None
         self.reward_team_full = False
+        self.keep_existing_ego = False
+        self.ego_sliver_tab: tuple[int, int] | None = None
         self.schema = None
         self.route = FloorMap()
         self.regular_wins = 0
@@ -335,6 +337,8 @@ class SchemacraftRun(QThread):
                             "确认放弃精英奖励",
                             "切换到碎片奖励",
                             "队伍已满，改领人格碎片",
+                            "保留已有 E.G.O.",
+                            "改领 E.G.O. 碎片",
                             "招募新的人格",
                             "选取人格碎片",
                             "选取 E.G.O.",
@@ -361,8 +365,12 @@ class SchemacraftRun(QThread):
                         self.status.emit(label)
                         log.info(f"图式构筑：{label}")
                         last_click = monotonic()
-                        # 确认奖励和取消超员提示可能回到同一组选择。
-                        if action != last_action and position not in (REWARD_CONFIRM, TEAM_LIMIT_CANCEL):
+                        # 战后弹窗和奖励选项间的往返不代表流程已推进。
+                        if (
+                            action != last_action
+                            and position not in (REWARD_CONFIRM, TEAM_LIMIT_CANCEL)
+                            and label not in ("保留已有 E.G.O.", "改领 E.G.O. 碎片")
+                        ):
                             last_progress = last_click
                         last_action = action
             now = monotonic()
@@ -476,7 +484,12 @@ class SchemacraftRun(QThread):
             # 点击地图格之间的空白，关闭战败后的遭遇面板。
             return "战斗失利，返回地图结算本局", (1115, 556)
         if frame.find("replace_ego_assets"):
-            return "保留已有 E.G.O.", (1110, 1098)
+            # 不同版本的取消按钮高度不同，只识别弹窗左侧的按钮。
+            for text, position in frame.text_positions((960, 1000, 1210, 1140)):
+                if search(r"\bcancel\b|取\s*消", text, flags=IGNORECASE):
+                    self.keep_existing_ego = True
+                    return "保留已有 E.G.O.", position
+            return None
         if frame.find("team_limit_exceeded_assets"):
             self.reward_team_full = True
             self.skip_pending_reward()
@@ -510,7 +523,26 @@ class SchemacraftRun(QThread):
                 self.skip_pending_reward()
                 x, _ = full[0]
                 return "队伍已满，改领人格碎片", (x + 82, 384)
-            if frame.bottom_right_button_ready():
+            if self.keep_existing_ego:
+                # 取消弹窗后替换选项仍然选中，将同一张卡改为碎片后再确认。
+                if self.ego_sliver_tab is None:
+                    for text, (x, y) in frame.text_positions((1470, 340, 2350, 413)):
+                        if (
+                            search(r"sliver|碎片", text, flags=IGNORECASE)
+                            and frame.blue_fraction((x - 145, 405, x + 45, 427)) > 0.15
+                            and frame.selected_tab((x - 194, y - 13, x - 98, y + 13))
+                        ):
+                            self.ego_sliver_tab = (x, y)
+                            break
+                if self.ego_sliver_tab is None:
+                    return None
+                x, y = self.ego_sliver_tab
+                if not frame.selected_tab((x - 48, y - 13, x + 48, y + 13)):
+                    return "改领 E.G.O. 碎片", self.ego_sliver_tab
+                self.keep_existing_ego = False
+                self.ego_sliver_tab = None
+            # 战后奖励按钮右侧显示选取计数，只检测左侧确认区域的蓝底。
+            if frame.bottom_right_button_ready((2165, 1250, 2338, 1374)):
                 return "领取战后奖励", REWARD_CONFIRM
             return self.choose_reward(frame)
         if frame.find("ego_passives_assets", threshold=0.91):
@@ -778,6 +810,8 @@ class SchemacraftRun(QThread):
         self.missed_reward_picks.clear()
         self.pending_reward = None
         self.reward_team_full = False
+        self.keep_existing_ego = False
+        self.ego_sliver_tab = None
 
     def skip_pending_reward(self):
         if self.pending_reward is not None:
