@@ -632,6 +632,9 @@ class FarmingInterfaceLeft(QWidget):
             if tools_interface is not None and tools_interface.schemacraft_running():
                 log.warning("图式构筑正在运行，请先停止后再启动主任务")
                 return
+            if tools_interface is not None and tools_interface.curriculum_running():
+                log.warning("切磋啄春特训正在运行，请先停止后再启动主任务")
+                return
             # 启动前检查设置，防呆
             if self.check_setting() is False:
                 return
