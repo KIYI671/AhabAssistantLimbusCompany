@@ -1,4 +1,4 @@
-from time import sleep
+from time import monotonic, sleep
 
 from module.automation import TextMatchResult, auto
 from module.config import cfg, theme_list
@@ -6,6 +6,38 @@ from module.decorator.decorator import begin_and_finish_time_log
 from module.logger import log
 from tasks.base.back_init_menu import back_init_menu
 from utils.path_manager import path_manager
+
+
+def _drag_select_pack(pack, *, timeout: float = 6.0, interval: float = 0.5) -> bool:
+    # 拖拽一次，连续三次截图均未识别到卡包及选包页标志且识别到后续页面，才返回 True。
+    auto.mouse_drag_down(pack[0], pack[1])
+    deadline = monotonic() + timeout
+    confirmed_frames = 0
+    while monotonic() < deadline:
+        screenshot = auto.take_screenshot(interval=interval)
+        if monotonic() >= deadline:
+            break
+        if screenshot is None:
+            confirmed_frames = 0
+        else:
+            packs = auto.find_element(
+                "mirror/theme_pack/theme_pack_features.png", find_type="image_with_multiple_targets"
+            )
+            selected = (
+                not packs
+                and not auto.find_element("mirror/theme_pack/feature_theme_pack_assets.png")
+                and (
+                    auto.find_element("mirror/road_in_mir/legend_assets.png")
+                    or auto.find_element("mirror/road_in_mir/event_effect_button.png", threshold=0.75)
+                    or auto.find_element("mirror/road_in_mir/select_encounter_reward_card_assets.png")
+                )
+            )
+            confirmed_frames = confirmed_frames + 1 if selected else 0
+            if confirmed_frames >= 3:
+                return True
+        sleep(min(interval, max(0, deadline - monotonic())))
+    log.info("未能确认卡包选择成功，重试")
+    return False
 
 
 def get_theme_pack_difficulty():
@@ -71,9 +103,9 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
                     find_type="image_with_multiple_targets",
                 ):
                     all_theme_pack.sort(key=lambda pos: (pos[0], pos[1]))
-                    auto.mouse_drag_down(all_theme_pack[0][0], all_theme_pack[0][1])
                     log.debug(f"选择卡包: {all_theme_pack[0]}")
-                    sleep(3)
+                    if not _drag_select_pack(all_theme_pack[0]):
+                        break
                     msg = "此次主题包选择了最左边的（活动）卡包"
                     log.info(msg)
                     return
@@ -115,9 +147,9 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
                 if max_weight >= int(theme_list.preferred_thresholds):
                     max_index = weight_list.index(max_weight)
                     pack = all_theme_pack[max_index]
-                    auto.mouse_drag_down(pack[0], pack[1])
                     log.debug(f"选择卡包: {pack}")
-                    sleep(3)
+                    if not _drag_select_pack(pack):
+                        break
                     msg = f"此次选择卡包关键词：{pack_name[max_index]}"
                     log.info(msg)
                     return
@@ -140,9 +172,9 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
                 max_weight = max(weight_list)
                 max_index = weight_list.index(max_weight)
                 pack = all_theme_pack[max_index]
-                auto.mouse_drag_down(pack[0], pack[1])
                 log.debug(f"选择卡包: {pack}")
-                sleep(3)
+                if not _drag_select_pack(pack):
+                    break
                 log.debug("无匹配最低阈值的主题包，选择最高权重主题包")
                 msg = f"无匹配最低阈值的主题包，选择最高权重主题包\n此次选择卡包关键词：{pack_name[max_index]}"
                 log.info(msg)

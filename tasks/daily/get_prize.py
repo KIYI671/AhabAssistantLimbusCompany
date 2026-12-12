@@ -62,7 +62,7 @@ def get_pass_prize(*, claim_missions=True, claim_rewards=True):
             return False
         if auto.take_screenshot() is None:
             continue
-        if auto.find_element("pass/daily_assets.png"):
+        if auto.find_element("pass/daily_assets.png") or auto.find_element("pass/daily2_assets.png"):
             break
         if auto.click_element("pass/pass_missions_assets.png"):
             continue
@@ -73,11 +73,15 @@ def get_pass_prize(*, claim_missions=True, claim_rewards=True):
             auto.mouse_click(*season_position)
             continue
         auto.mouse_to_blank()
-    for name, target, tab_roi in (
-        ("Daily", "pass/daily_assets.png", PASS_DAILY_DOT_ROI),
-        ("Weekly", "pass/weekly_assets.png", PASS_WEEKLY_DOT_ROI),
-        ("Seasonal", "pass/seasonal_assets.png", PASS_SEASONAL_DOT_ROI),
-    ) if claim_missions else ():
+    for name, target, alternate, tab_roi in (
+        (
+            ("Daily", "pass/daily_assets.png", "pass/daily2_assets.png", PASS_DAILY_DOT_ROI),
+            ("Weekly", "pass/weekly_assets.png", "pass/weekly2_assets.png", PASS_WEEKLY_DOT_ROI),
+            ("Seasonal", "pass/seasonal_assets.png", "pass/seasonal2_assets.png", PASS_SEASONAL_DOT_ROI),
+        )
+        if claim_missions
+        else ()
+    ):
         log.info(f"正在领取 {name} 任务奖励")
         start_time = time()
         while True:
@@ -91,9 +95,9 @@ def get_pass_prize(*, claim_missions=True, claim_rewards=True):
             if not tab_dots:
                 break
             if name == "Seasonal":
-                if not auto.click_element("pass/weekly_assets.png"):
+                if not (auto.click_element("pass/weekly_assets.png") or auto.click_element("pass/weekly2_assets.png")):
                     continue
-            if not auto.click_element(target):
+            if not (auto.click_element(target) or auto.click_element(alternate)):
                 continue
             if not _claim_pass_missions(start_time):
                 return False

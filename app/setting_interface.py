@@ -731,7 +731,7 @@ class SettingInterface(QWidget):
         self.simulator_setting_group.adjustSize()
 
     def __onZoomCardValueChanged(self):
-        bar = BaseInfoBar.success(
+        BaseInfoBar.success(
             title=QT_TRANSLATE_NOOP("BaseInfoBar", "更改将在重新启动后生效"),
             content="",
             orient=Qt.Horizontal,
@@ -762,8 +762,6 @@ class SettingInterface(QWidget):
         dialog.exec()
 
     def retranslateUi(self):
-        self.setting_nav.retranslateUi()
-
         self.game_setting_group.retranslateUi()
         self.game_setting_card.retranslateUi()
         self.auto_hard_mirror_card.retranslateUi()

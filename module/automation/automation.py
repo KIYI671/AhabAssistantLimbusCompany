@@ -342,16 +342,18 @@ class Automation(metaclass=SingletonMeta):
 
         return True
 
-    def take_screenshot(self, gray: bool = True) -> Image | None:
+    def take_screenshot(self, gray: bool = True, *, interval: float | None = None) -> Image | None:
         """
         截取当前屏幕并返回图像对象。
         Args:
             gray (bool): 是否将图像转换为灰度图，默认为True。
+            interval: 本次调用的截图间隔下限（秒）；None 沿用全局配置或 0.85 秒兜底，不修改全局配置。
+                实际间隔还受锁等待和截图耗时影响，不保证固定截图周期。
         Returns:
-            Image: 截取当前屏幕的图像对象
+            Image | None: 成功时返回截图，底层截图未取得有效图像时返回 None。
         """
         start_time = time.time()
-        screenshot_interval_time = cfg.screenshot_interval if cfg.screenshot_interval else 0.85
+        screenshot_interval_time = interval if interval is not None else (cfg.screenshot_interval or 0.85)
         while True:
             try:
                 if time.time() - self.last_screenshot_time < screenshot_interval_time:
@@ -370,8 +372,8 @@ class Automation(metaclass=SingletonMeta):
                     return result
                 else:
                     return None
-            except Exception as e:
-                log.error(f"截图失败:{e}")
+            except Exception:
+                log.exception("截图失败")
             time.sleep(1)
             if time.time() - start_time > 60:
                 log.error("截图超时，尝试重启游戏")
@@ -447,7 +449,7 @@ class Automation(metaclass=SingletonMeta):
             # 根据查找类型执行不同的查找策略
             if find_type in ["image", "text"]:
                 center = None
-                if find_type in ["image"]:
+                if find_type == "image":
                     # 使用图像查找方法查找元素
                     center = self.find_image_element(
                         target,
@@ -461,9 +463,9 @@ class Automation(metaclass=SingletonMeta):
                     center = self.find_text_element(target, my_crop, additional_stack=additional_stack)
                 if center:
                     return center
-            elif find_type in ["feature"]:
+            elif find_type == "feature":
                 return self.find_feature_element(target, my_crop, additional_stack=additional_stack)
-            elif find_type in ["image_with_multiple_targets"]:
+            elif find_type == "image_with_multiple_targets":
                 # 使用多目标图像查找方法查找元素
                 return self.find_image_with_multiple_targets(
                     target, threshold, my_crop=my_crop, min_dist=min_dist, additional_stack=additional_stack

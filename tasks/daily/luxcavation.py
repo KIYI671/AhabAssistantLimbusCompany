@@ -171,6 +171,8 @@ def thread_luxcavation(combat_count: int = 1):
                     continue
                 continuous_combat_set = True
             auto.mouse_click(thread_enter[0], thread_enter[1] + 80 * scale)
+            # 关卡列表弹出后光标正停在最下面一行上，悬停变深色会让模板匹配漏掉它；之后的拖动会把光标移回原处。
+            auto.mouse_to_blank()
             sleep(0.5)
             if pos := auto.find_element("luxcavation/thread_consume.png", take_screenshot=True):
                 if scroll_bar := auto.find_element("luxcavation/thread_scroll_bar.png"):
