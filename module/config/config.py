@@ -220,7 +220,7 @@ class Config(metaclass=SingletonMeta):
                 if self.backup_path.exists():
                     backup_files = [f for f in self.backup_path.iterdir() if f.is_file() and f.suffix == ".yaml"]
                     if backup_files:
-                        backup_files.sort(key=lambda f: f.stat().st_birthtime, reverse=True)
+                        backup_files.sort(key=lambda f: getattr(f.stat(), "st_birthtime", f.stat().st_ctime), reverse=True)
                         log.info("配置文件不存在，存在备份配置，尝试从备份文件恢复配置")
                         self._load_config(backup_files[0])
                         return
@@ -235,7 +235,7 @@ class Config(metaclass=SingletonMeta):
                     else:
                         backup_files = []
                     if backup_files:
-                        backup_files.sort(key=lambda f: f.stat().st_birthtime, reverse=True)
+                        backup_files.sort(key=lambda f: getattr(f.stat(), "st_birthtime", f.stat().st_ctime), reverse=True)
                         with open(backup_files[0], "r", encoding="utf-8") as backup_file:
                             loaded_config = self.yaml.load(backup_file) or {}
                         if loaded_config:
@@ -268,7 +268,7 @@ class Config(metaclass=SingletonMeta):
             if self.backup_path.exists():
                 backup_files = [f for f in self.backup_path.iterdir() if f.is_file() and f.suffix == ".yaml"]
                 if backup_files:
-                    backup_files.sort(key=lambda f: f.stat().st_birthtime, reverse=True)
+                    backup_files.sort(key=lambda f: getattr(f.stat(), "st_birthtime", f.stat().st_ctime), reverse=True)
                     log.info("配置文件不存在，尝试从备份文件恢复配置")
                     self._load_config(backup_files[0])
                     return
@@ -281,7 +281,7 @@ class Config(metaclass=SingletonMeta):
                     if not backup_files:
                         log.error("备份目录下没有可用的备份文件，无法恢复配置")
                         raise
-                    backup_files.sort(key=lambda f: f.stat().st_birthtime, reverse=True)
+                    backup_files.sort(key=lambda f: getattr(f.stat(), "st_birthtime", f.stat().st_ctime), reverse=True)
                     for i, backup_file in enumerate(backup_files):
                         try:
                             self._load_config(backup_file)
@@ -309,7 +309,7 @@ class Config(metaclass=SingletonMeta):
                     if not backup_files:
                         log.error("备份目录下没有可用的备份文件，无法恢复配置")
                         raise
-                    backup_files.sort(key=lambda f: f.stat().st_birthtime, reverse=True)
+                    backup_files.sort(key=lambda f: getattr(f.stat(), "st_birthtime", f.stat().st_ctime), reverse=True)
                     for i, backup_file in enumerate(backup_files):
                         try:
                             self._load_config(backup_file)
@@ -599,16 +599,16 @@ class Config(metaclass=SingletonMeta):
         now_time = localtime(time())
         files = [f for f in self.backup_path.iterdir() if f.is_file() and f.suffix == ".yaml"]
         if files:
-            files.sort(key=lambda f: f.stat().st_birthtime)
+            files.sort(key=lambda f: getattr(f.stat(), "st_birthtime", f.stat().st_ctime))
             # 确保上次保存的文件日期不同于今天，避免重复备份
-            latest_time = localtime(files[-1].stat().st_birthtime)
+            latest_time = localtime(getattr(files[-1].stat(), "st_birthtime", files[-1].stat().st_ctime))
             if latest_time.tm_mday != now_time.tm_mday:
                 backup_file = self.backup_path / f"config_{strftime('%Y%m%d_%H%M%S', now_time)}.yaml"
                 with open(backup_file, "w", encoding="utf-8") as f:
                     self.yaml.dump(self.config.model_dump(), f)
             # 删除旧备份文件，保留最近的10个
             files = [f for f in self.backup_path.iterdir() if f.is_file() and f.suffix == ".yaml"]
-            files.sort(key=lambda f: f.stat().st_birthtime)
+            files.sort(key=lambda f: getattr(f.stat(), "st_birthtime", f.stat().st_ctime))
             while len(files) > 10:
                 try:
                     files[0].unlink()
