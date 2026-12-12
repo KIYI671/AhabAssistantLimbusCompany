@@ -21,6 +21,7 @@ from .bluestacks_control import (
     is_local_adb_host,
 )
 from .pyminitouch import MNTDevice
+from .raw_screencap import RawScreencapError, parse_raw_screencap, read_until_close
 
 T = TypeVar("T")
 ADB_CONNECT_TIMEOUT = 10.0
@@ -122,6 +123,7 @@ class SimulatorControl(AbstractInput):
         self.is_pause = False
         self.restore_time = None
         self.simulator_device = None
+        self._raw_screencap_disabled = False
         # self.simulator_control = None
         self.simulator_max_x = None
         self.simulator_max_y = None
@@ -503,16 +505,33 @@ class SimulatorControl(AbstractInput):
         def _screenshot():
             if self.simulator_device is None:
                 self.get_simulator()
-            data = self.simulator_device.shell(["screencap", "-p"], stream=False, encoding=None)
-            if len(data) < 500:
-                raise RuntimeError(f"意外截图: {data}")
-            image = np.frombuffer(data, np.uint8)
-            image = cv2.imdecode(image, cv2.IMREAD_COLOR)
-            if image is None:
-                raise RuntimeError("截图解码失败")
-            return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+            if not self._raw_screencap_disabled:
+                try:
+                    return self._screenshot_raw()
+                except RawScreencapError as e:
+                    self._raw_screencap_disabled = True
+                    log.warning(f"原始截图解析失败，改用 screencap -p: {e}")
+            return self._screenshot_png()
 
         return self._call_with_reconnect("截图", _screenshot)
+
+    def _screenshot_raw(self):
+        conn = self.simulator_device.shell(["screencap"], stream=True)
+        try:
+            data = read_until_close(conn)
+        finally:
+            conn.close()
+        return parse_raw_screencap(data)
+
+    def _screenshot_png(self):
+        data = self.simulator_device.shell(["screencap", "-p"], stream=False, encoding=None)
+        if len(data) < 500:
+            raise RuntimeError(f"意外截图: {data}")
+        image = np.frombuffer(data, np.uint8)
+        image = cv2.imdecode(image, cv2.IMREAD_COLOR)
+        if image is None:
+            raise RuntimeError("截图解码失败")
+        return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
     def set_pause(self) -> None:
         """
