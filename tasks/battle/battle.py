@@ -32,21 +32,18 @@ BATTLE_STARTED_ASSETS: tuple[tuple[str, float], ...] = (
 def _wait_battle_started(timeout: float = 25.0, interval: float = 0.5) -> bool:
     """在 timeout 秒内轮询战斗开始判据，命中任一返回 True，超时返回 False。
 
-    原先是在 sleep 之后单次采样 battle/pause_assets.png 判断战斗是否已开始，但该图标
-    在战斗播片中是暗态，实测匹配度只有 0.57 左右，低于识别阈值，于是把“已经在打”
-    误判成“还没开始”，再补打一次 p+enter——而 p 在暂停菜单里是“继续”，会造成暂停/
-    继续抖动，使首回合防御标记（first_turn、defense_for_solo_used_this_turn）与真实
-    回合脱钩。改为窗口内轮询，暂停标志变暗时由技能拖拽条（gear_left）兜底。
-    不使用全屏模板 in_mirror_assets：2560×1440 逐轮全帧匹配开销大且与技能栏判据重叠。
+    原先是在 sleep 之后单次采样 battle/pause_assets.png：该图标在战斗播片中是暗态，
+    我们抓到的帧里匹配度只有 0.57，低于这里用的 0.8 / 0.75，于是“已经在打”会被判成
+    “还没开始”，多走一次兜底分支。改为窗口内轮询，暂停标志变暗时由技能拖拽条
+    （gear_left）兜底。
+    不使用全屏模板 in_mirror_assets：2560×1440 逐轮全帧匹配开销大，且与技能栏判据重叠。
     两个判据的阈值不同：pause_assets 沿用原来的 0.8；gear_left 用 0.9，与本文件其他
     两处使用它的地方一致——拖拽条在本回合尚未开打时也可能仍在屏上，0.8 偏松会立刻
     判成“已开战”而跳过补打。
     调用方此前的 1~2 秒等待用于等本回合提交完成，避免刚提交时拖拽条仍在屏上被误判。
 
-    截图每轮只取一帧，两个判据复用同一帧（find_element 不传 take_screenshot），而不是
-    每个判据各截一次：这种写法在战斗热路径上把每轮多次全屏截图降为 1 次。语义与原先
-    “每个判据 take_screenshot=True”一致：本轮先显式截图，再用该帧做识别，判据读到的仍是
-    最新帧而不是上一次的缓存帧；截图取不到（返回 None）的轮次直接跳过判据，等下一轮。
+    截图每轮只取一帧，两个判据复用同一帧（find_element 不传 take_screenshot），
+    把这段热路径上每轮多次全屏截图降为 1 次；取帧失败的轮次跳过判据、等下一轮。
     """
     deadline = time.time() + timeout
     while True:
