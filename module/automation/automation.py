@@ -410,51 +410,6 @@ class Automation(metaclass=SingletonMeta):
             return left, top, right, bottom
         return (left + right) // 2, (top + bottom) // 2
 
-    #: 教程弹窗返回键模板：复用 schemacraft 里已有的两张（默认/暗色各一，语言无关），不新增图片资源
-    TUTORIAL_BACK_TEMPLATES: tuple[str, ...] = (
-        "schemacraft/tutorial_back_mobile_assets.png",
-        "schemacraft/tutorial_back_assets.png",
-    )
-    #: 与 schemacraft 中关闭图式构筑教程时使用的阈值保持一致（一致吗）
-    TUTORIAL_BACK_THRESHOLD: float = 0.96
-    #: 两次教程检测之间的最小间隔（秒）。教程会停在屏上等人点，不需要实时性；
-    #: 用时间节流后，截图间隔再小也不会放大这项检查的开销。
-    TUTORIAL_CHECK_INTERVAL: float = 2.0
-    #: 点击成功后的额外静默时间（秒），避免同一弹窗被反复点击、误点退回多级页面
-    TUTORIAL_CLICK_SETTLE: float = 3.0
-    _tutorial_check_at: float = 0.0
-
-    def close_tutorial_popup(self) -> bool:
-        """命中教程弹窗的返回键就点掉它，命中返回 True。
-        只在"教程可能出现的少量入口"调用（进镜牢、选队、日常刷本等），
-        不挂在每次截图之后。点击位置使用匹配到的实际坐标（随分辨率缩放），不使用写死坐标。"""
-        now = time.monotonic()
-        if now < self._tutorial_check_at:
-            return False
-        screenshot = getattr(self, "screenshot", None)
-        if screenshot is None:
-            return False
-        self._tutorial_check_at = now + self.TUTORIAL_CHECK_INTERVAL
-        # find_element 依赖灰度截图；万一调用方最后一次截图是彩色的，先临时转灰度
-        original = screenshot
-        if getattr(screenshot, "mode", "") not in ("L", "1"):
-            try:
-                self.screenshot = screenshot.convert("L")
-            except Exception:
-                self.screenshot = original
-        try:
-            for target in self.TUTORIAL_BACK_TEMPLATES:
-                position = self.find_element(target, threshold=self.TUTORIAL_BACK_THRESHOLD)
-                if not position:
-                    continue
-                log.info(f"看到教程弹窗了，尝试关掉了！( •̀ ω •́ )✧")
-                self.mouse_action_with_pos(position, offset=False, action="click")
-                self._tutorial_check_at = time.monotonic() + self.TUTORIAL_CLICK_SETTLE
-                return True
-            return False
-        finally:
-            self.screenshot = original
-
     def find_element(
         self,
         target,
