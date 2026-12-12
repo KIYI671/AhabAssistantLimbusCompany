@@ -91,6 +91,7 @@ def back_init_menu(*, allow_restart: bool = True):
 
         # 等待加载情况
         if auto.find_element("base/waiting_assets.png") or auto.find_element("base/waiting_2_assets.png"):
+            recovery_started_at = monotonic()
             continue
 
         # 左上角有后退键
@@ -111,6 +112,7 @@ def back_init_menu(*, allow_restart: bool = True):
         # 在刚进入游戏界面时
         if auto.find_element("base/clear_all_caches_assets.png", model="clam"):
             if auto.click_element("base/update_confirm_assets.png"):
+                recovery_started_at = monotonic()
                 continue
             click_title_screen_safely()
             loop_count = LOOP_COUNT

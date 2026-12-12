@@ -150,12 +150,10 @@ class Mirror:
             auto.mouse_to_blank()
             if retry() is False:
                 return False
-            if auto.close_tutorial_popup():
-                continue
             if auto.find_element("home/first_prompt_assets.png", model="clam", threshold=0.9):
-                if back_button := auto.click_element("home/back_assets.png", model="normal"):
+                if back_button := auto.click_element("home/back_assets.png", model="normal", click=False):
                     auto.mouse_click(back_button[0], back_button[1])
-                elif back_button := auto.click_element("home/back2_assets.png", model="normal"):
+                elif back_button := auto.click_element("home/back2_assets.png", model="normal", click=False):
                     auto.mouse_click(back_button[0], back_button[1])
                 continue
             if auto.find_element("mirror/claim_reward/clear_assets.png"):
@@ -522,13 +520,10 @@ class Mirror:
                 auto.click_element("mirror/infinity_mirror_close_assets.png")
                 continue
 
-            if auto.close_tutorial_popup():
-                continue
-
             if auto.find_element("home/first_prompt_assets.png", model="clam", threshold=0.9):
-                if back_button := auto.click_element("home/back_assets.png", model="normal"):
+                if back_button := auto.click_element("home/back_assets.png", model="normal", click=False):
                     auto.mouse_click(back_button[0], back_button[1])
-                elif back_button := auto.click_element("home/back2_assets.png", model="normal"):
+                elif back_button := auto.click_element("home/back2_assets.png", model="normal", click=False):
                     auto.mouse_click(back_button[0], back_button[1])
                 continue
 
