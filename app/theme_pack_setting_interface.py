@@ -216,7 +216,7 @@ THEME_PACK_IMAGE_MAP = {
     "outcast": "The Outcast.png",
     "crushed": "To be Crushed.png",
     "automated": "Automated Factory.png",
-    "spring": "Spring Cultivation.png",
+    "spring": "Spring Cultivation BokGak.png",
     "unloving": "The Unloving.png",
     "flowers": "Falling Flowers.png",
     "abyss": "Crawling Abyss.png",
