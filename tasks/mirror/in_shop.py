@@ -1,4 +1,4 @@
-from time import sleep
+from time import monotonic, sleep
 
 from PIL import Image
 
@@ -83,7 +83,10 @@ class Shop:
                 sleep(0.5)
                 if auto.click_element("mirror/shop/power_up_confirm_assets.png", take_screenshot=True) is False:
                     return True
-                sleep(3)
+                # 确认框点完会自己关，关掉就能继续；最多还是等 3 s（与原来的固定等待同上限）
+                deadline = monotonic() + 3
+                while monotonic() < deadline and auto.find_element("mirror/shop/power_up_confirm_assets.png"):
+                    sleep(0.2)
                 if retry() is False:
                     raise self.RestartGame()
             if auto.find_element("mirror/shop/power_up_confirm_assets.png"):
