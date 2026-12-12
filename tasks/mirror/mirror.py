@@ -409,6 +409,8 @@ class Mirror:
                 if auto.click_element("battle/chaim_to_battle_assets.png") or auto.click_element(
                     "battle/normal_to_battle_assets.png"
                 ):
+                    # 点过 to_battle 后先在这里等进战斗，等不到再回主循环全量扫描
+                    _wait_battle_start(self)
                     retry()
                     continue
 
@@ -1677,3 +1679,35 @@ class Mirror:
     @begin_and_finish_time_log(task_name="镜牢商店")
     def in_shop(self):
         self.shop.in_shop(self.floor)
+
+
+# 进战转场：点过 to_battle 后在这里等战斗开始，最多等这么久；有加载画面就重新计时
+BATTLE_START_IDLE_TIMEOUT = 5.0
+BATTLE_START_TOTAL_TIMEOUT = 20.0
+
+
+def _wait_battle_start(mirror) -> bool:
+    """点过 to_battle 后等战斗开始。
+
+    看到战斗界面就进战斗并返回 True；看到加载画面说明还在转场，重新计时；
+    连续 BATTLE_START_IDLE_TIMEOUT 秒没有进展或总时长到点就返回 False，回主循环走原来的全量扫描。
+    """
+    started = time.time()
+    last_progress = started
+    while True:
+        if auto.find_element("battle/more_information_assets.png") or auto.find_element(
+            "battle/in_mirror_assets.png"
+        ):
+            mirror._fight()
+            return True
+        if auto.find_element("battle/win_rate_card.png") and auto.find_element("battle/gear_right.png"):
+            mirror._fight()
+            return True
+        if auto.click_element("battle/battle_finish_confirm_assets.png"):
+            return True
+        if auto.find_element("base/waiting_assets.png"):
+            last_progress = time.time()
+        now = time.time()
+        if now - last_progress >= BATTLE_START_IDLE_TIMEOUT or now - started >= BATTLE_START_TOTAL_TIMEOUT:
+            return False
+        sleep(0.5)
