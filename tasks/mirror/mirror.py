@@ -229,6 +229,7 @@ class Mirror:
 
         if auto.click_element("home/drive_assets.png") or auto.find_element("home/window_assets.png"):
             sleep(0.5)
+            make_enkephalin_module()
 
         main_loop_count = self.LOOP_COUNT
         back_menu_count = 0
