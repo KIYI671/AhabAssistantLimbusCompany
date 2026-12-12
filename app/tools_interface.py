@@ -68,12 +68,23 @@ class ToolsInterface(ScrollArea):
             QT_TRANSLATE_NOOP("BasePushSettingCard", "辅助截图小工具"),
             parent=self.tools_group,
         )
+        self.curriculum_card = BasePushSettingCard(
+            QT_TRANSLATE_NOOP("BasePushSettingCard", "运行"),
+            FIF.CAFE,
+            QT_TRANSLATE_NOOP("BasePushSettingCard", "切磋啄春特训"),
+            QT_TRANSLATE_NOOP(
+                "BasePushSettingCard",
+                "自动特训小工具",
+            ),
+            parent=self.tools_group,
+        )
 
     def __initLayout(self):
         self.tools_group.addSettingCard(self.auto_battle_card)
         self.tools_group.addSettingCard(self.auto_production_card)
         self.tools_group.addSettingCard(self.schemacraft_card)
         self.tools_group.addSettingCard(self.get_screenshot_card)
+        self.tools_group.addSettingCard(self.curriculum_card)
 
         self.expand_layout.addWidget(self.tools_group)
 
@@ -98,6 +109,7 @@ class ToolsInterface(ScrollArea):
         self.auto_production_card.clicked.connect(lambda: self._tool_start("production", self.auto_production_card))
         self.schemacraft_card.clicked.connect(lambda: self._tool_start("schemacraft", self.schemacraft_card))
         self.get_screenshot_card.clicked.connect(lambda: self._tool_start("screenshot", self.get_screenshot_card))
+        self.curriculum_card.clicked.connect(lambda: self._tool_start("curriculum", self.curriculum_card))
 
     def _tool_start(self, tool_name: str, card: BasePushSettingCard):
         if tool_name in self.tools:
@@ -106,7 +118,7 @@ class ToolsInterface(ScrollArea):
                 tool.w.activateWindow()
                 tool.w.raise_()
             return
-        if self.schemacraft_running():
+        if self.schemacraft_running() or self.curriculum_running():
             return
         tool = tools.start(tool_name)
         self.tools[tool_name] = tool
@@ -120,6 +132,10 @@ class ToolsInterface(ScrollArea):
             tool.w.can_start = lambda: not self.window()._has_running_script() and not (
                 self.tools.keys() - {"schemacraft"}
             )
+        if tool_name == "curriculum":
+            tool.w.can_start = lambda: not self.window()._has_running_script() and not (
+                self.tools.keys() - {"curriculum"}
+            )
         self._update_running_button(card)
         tool.w.destroyed.connect(lambda _: self.tools.pop(tool_name, None))
         tool.w.destroyed.connect(lambda _: self._restore_button_style(card))
@@ -130,6 +146,10 @@ class ToolsInterface(ScrollArea):
 
     def schemacraft_running(self) -> bool:
         tool = self.tools.get("schemacraft")
+        return tool is not None and tool.w is not None and tool.w.is_running()
+
+    def curriculum_running(self) -> bool:
+        tool = self.tools.get("curriculum")
         return tool is not None and tool.w is not None and tool.w.is_running()
 
     def _update_running_button(self, card: BasePushSettingCard):
@@ -160,3 +180,4 @@ class ToolsInterface(ScrollArea):
         self.auto_production_card.retranslateUi()
         self.schemacraft_card.retranslateUi()
         self.get_screenshot_card.retranslateUi()
+        self.curriculum_card.retranslateUi()
