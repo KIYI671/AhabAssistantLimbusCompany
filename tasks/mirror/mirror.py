@@ -150,11 +150,10 @@ class Mirror:
             auto.mouse_to_blank()
             if retry() is False:
                 return False
-            if auto.find_element("home/first_prompt_assets.png", model="clam", threshold=0.9):
-                if back_button := auto.click_element("home/back_assets.png", model="normal"):
-                    auto.mouse_click(back_button[0], back_button[1])
-                elif back_button := auto.click_element("home/back2_assets.png", model="normal"):
-                    auto.mouse_click(back_button[0], back_button[1])
+            if auto.find_element("home/first_prompt_assets.png", model="clam", threshold=0.9) and (
+                auto.click_element("home/back_assets.png", model="normal", offset=False)
+                or auto.click_element("home/back2_assets.png", model="normal", offset=False)
+            ):
                 continue
             if auto.find_element("mirror/claim_reward/clear_assets.png"):
                 self.bequest_from_the_previous_game = True
@@ -520,11 +519,10 @@ class Mirror:
                 auto.click_element("mirror/infinity_mirror_close_assets.png")
                 continue
 
-            if auto.find_element("home/first_prompt_assets.png", model="clam", threshold=0.9):
-                if back_button := auto.click_element("home/back_assets.png", model="normal"):
-                    auto.mouse_click(back_button[0], back_button[1])
-                elif back_button := auto.click_element("home/back2_assets.png", model="normal"):
-                    auto.mouse_click(back_button[0], back_button[1])
+            if auto.find_element("home/first_prompt_assets.png", model="clam", threshold=0.9) and (
+                auto.click_element("home/back_assets.png", model="normal", offset=False)
+                or auto.click_element("home/back2_assets.png", model="normal", offset=False)
+            ):
                 continue
 
             # 防卡死
