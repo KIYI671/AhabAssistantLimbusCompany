@@ -605,6 +605,8 @@ class Mirror:
                 ):
                     continue
             else:
+                # 周加成守门：领奖页此刻仍显示完成度标记，点「领取奖励」后确认弹窗会遮住标记，先预读
+                clear_state = self._mirror_clear_state() if cfg.weekly_bonus_guard else None
                 if self.hard_reward_eligible and cfg.save_rewards:
                     auto.click_element("mirror/claim_reward/claim_rewards_assets.png")
                     sleep(1)
@@ -618,6 +620,7 @@ class Mirror:
                     continue
                 elif auto.click_element("mirror/claim_reward/claim_rewards_assets.png"):
                     sleep(1)
+                    self._guard_weekly_bonus(clear_state)
                     if cfg.no_weekly_bonuses:
                         bonuses = auto.find_element(
                             "mirror/claim_reward/weekly_bonuses.png",
@@ -1597,6 +1600,61 @@ class Mirror:
                 log.error(e)
                 continue
 
+    def _mirror_clear_state(self) -> bool | None:
+        """读取结算页的镜牢完成度标记（只读，不点击）
+
+        Returns:
+            True: 识别到「完成度 100%」标记，本次为 5/5 全通
+            False: 仅识别到「已通关」标记，已通关但非 100%
+            None: 两个标记都没读到，完成度无法判定（如结算动画未渲染完）
+        """
+        if auto.find_element("mirror/claim_reward/complete_mirror_100%_assets.png", take_screenshot=True):
+            return True
+        if auto.find_element("mirror/claim_reward/clear_assets.png"):
+            return False
+        return None
+
+    def _strip_weekly_bonuses(self) -> int:
+        """点掉结算页当前已选中的每周加成图标，返回点掉的个数"""
+        max_clicks = 3  # 每周加成最多 3 次，作为上限防止识别异常时死循环
+        stripped = 0
+        while stripped < max_clicks:
+            bonuses = auto.find_element(
+                "mirror/claim_reward/weekly_bonuses.png",
+                find_type="image_with_multiple_targets",
+                take_screenshot=True,
+            )
+            if not bonuses:
+                break
+            position = bonuses[-1]
+            auto.mouse_click(position[0], position[1])
+            stripped += 1
+        return stripped
+
+    def _guard_weekly_bonus(self, clear_state: bool | None = None) -> None:
+        """未 5/5 全通时点掉结算页已选中的每周加成，不浪费每周 3 次加成额度
+
+        Args:
+            clear_state: 调用方在领奖页（点「领取奖励」之前）预读的完成度三态，
+                因为确认弹窗可能遮住 100% / clear 标记；传 None 时在本方法里现读
+
+        只有拿到「已通关但非 100%」的正向证据才动手：全通或无法判定都不改动。
+        点掉加成不可逆，所以完成度读不到时宁可不守也不能误点玩家挣到的加成。
+        weekly_bonus_guard 关闭时直接返回，与旧版行为一致。
+        """
+        if not cfg.weekly_bonus_guard:
+            return
+        if clear_state is None:
+            clear_state = self._mirror_clear_state()
+        if clear_state is None:
+            log.info("未能判定镜牢完成度，本次不改动周加成")
+            return
+        if clear_state:
+            return
+        stripped = self._strip_weekly_bonuses()
+        if stripped:
+            log.info(f"本次镜牢未 5/5 全通，已取消 {stripped} 个每周加成")
+
     def get_reward_in_road(self):
         main_loop_count = 20
         auto.model = "clam"
@@ -1613,6 +1671,8 @@ class Mirror:
                 model="clam",
             ):
                 continue
+            # 周加成守门：领奖页此刻仍显示完成度标记，点「领取奖励」后确认弹窗会遮住标记，先预读
+            clear_state = self._mirror_clear_state() if cfg.weekly_bonus_guard else None
             if self.hard_reward_eligible and cfg.save_rewards:
                 auto.click_element("mirror/claim_reward/claim_rewards_assets.png")
                 sleep(1)
@@ -1626,6 +1686,7 @@ class Mirror:
                 continue
             elif auto.click_element("mirror/claim_reward/claim_rewards_assets.png"):
                 sleep(1)
+                self._guard_weekly_bonus(clear_state)
                 if cfg.no_weekly_bonuses:
                     bonuses = auto.find_element(
                         "mirror/claim_reward/weekly_bonuses.png",
