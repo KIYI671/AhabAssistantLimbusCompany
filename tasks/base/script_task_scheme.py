@@ -167,8 +167,19 @@ def init_game():
 
             SimulatorControl.connection_device.start_game()
     else:
+        from utils.desktop_twin_env import in_desktop_twin
+
+        twin = in_desktop_twin()
         game_process.start_game()
+        # 分身里 Steam 要在子会话重新初始化，给足时间；但不能无限占锁，
+        # 总超时 5 分钟后中止任务释放锁。
+        twin_deadline = time() + 300 if twin else None
         while not screen.init_handle():
+            if twin and time() >= twin_deadline:
+                raise withOutGameWinError(
+                    "桌面分身：5 分钟内未检测到游戏窗口，任务已中止并释放游戏控制锁。"
+                    "请确认 Steam 已在分身中完成初始化、游戏已正常进入后重试。"
+                )
             sleep(10)
         if cfg.set_windows:
             screen.set_win()
@@ -432,6 +443,12 @@ def script_task() -> None | int:
             should_exit_aalc = execute_after_completion(actions, power_action)
         except Exception:
             log.exception("脚本结束后的操作失败")
+
+        # 桌面分身：任务全部完成、收尾动作执行完后，按开关自动注销分身会话。
+        # 内部会先强制写盘（镜牢统计等属性直改的状态），确保进度不丢。
+        from utils.desktop_twin_auto_logoff import auto_logoff_after_completion
+
+        auto_logoff_after_completion()
 
     if cfg.simulator:
         if cfg.simulator_type == 0:

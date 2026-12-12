@@ -38,6 +38,11 @@ def suspend_completion_actions(suspended: bool) -> None:
         _completion_actions_suspended.clear()
 
 
+def completion_actions_suspended() -> bool:
+    """查询当前是否处于排队抑制状态（供自动注销等收尾逻辑判断）。"""
+    return _completion_actions_suspended.is_set()
+
+
 def _set_thread_execution_state(state: int) -> None:
     result = ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint32(state))
     if result == 0:
@@ -183,13 +188,16 @@ def _action_exit_game() -> None:
                 if ret == 0:
                     log.info("已执行：退出游戏")
                     return
-        # 兜底：按进程名结束
+        # 兜底：按进程名结束，但只结束当前用户、当前会话、路径相符的进程。
+        # 不能用 taskkill /IM：那会连主桌面/其它会话的同名游戏一起杀掉。
+        from module.game_and_screen.game import terminate_named_process
+
         game_process_name = cfg.get_value("game_process_name", "")
-        ret = _run_command(["taskkill", "/F", "/IM", game_process_name])
-        if ret == 0:
-            log.info("已执行：退出游戏（进程名兜底）")
+        game_path = cfg.get_value("game_path", "") or None
+        if terminate_named_process(game_process_name, executable=game_path):
+            log.info("已执行：退出游戏（本会话进程名兜底）")
         else:
-            log.warning("退出游戏失败：未找到可关闭进程或权限不足")
+            log.warning("退出游戏失败：未找到本会话内可关闭的同名进程")
     except Exception:
         log.exception("退出游戏失败")
 
@@ -263,6 +271,18 @@ def execute_after_completion(actions: Iterable[str], power_action: str) -> bool:
 
     normalized_actions = normalize_after_actions(actions)
     normalized_power = normalize_power_action(power_action)
+
+    # 桌面分身里只允许「退出游戏」这类本会话动作：关机/睡眠/休眠/锁屏
+    # 作用于整台电脑，会把主桌面一起关掉。移植自三月七 utils/runs.py
+    # 的 session_after_finish。
+    from utils.desktop_twin_env import in_desktop_twin
+
+    if in_desktop_twin():
+        if normalized_power != POWER_ACTION_NONE:
+            log.info("桌面分身：跳过作用于整台电脑的电源收尾动作")
+        normalized_power = POWER_ACTION_NONE
+        normalized_actions = [a for a in normalized_actions if a == ACTION_EXIT_GAME]
+        log.info("桌面分身：收尾动作只保留退出游戏")
     should_exit_aalc = ACTION_EXIT_AALC in normalized_actions
 
     for action in normalized_actions:

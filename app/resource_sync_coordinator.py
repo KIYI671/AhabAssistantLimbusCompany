@@ -73,6 +73,14 @@ class ResourceSyncCoordinator(QObject):
 
     def start_startup_check(self) -> None:
         """触发启动阶段的资源同步门禁检查。"""
+        from utils.desktop_twin_env import in_desktop_twin
+
+        if in_desktop_twin():
+            # 分身是临时实例：不做软件更新和资源同步检查，
+            # 否则公告/更新弹窗会污染双桌面体验。直接进入正常启动链路。
+            log.info("桌面分身：跳过启动阶段的更新与资源同步检查")
+            self._continue_startup_sequence_once()
+            return
         # 对外暴露的启动入口
         self._start_resource_sync_gate_check(trigger="startup")
 

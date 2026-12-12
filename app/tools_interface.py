@@ -4,6 +4,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, QThread
 from PySide6.QtWidgets import QApplication, QWidget
 from qfluentwidgets import (
     ExpandLayout,
+    InfoBar,
     InfoBarPosition,
     ScrollArea,
 )
@@ -68,12 +69,27 @@ class ToolsInterface(ScrollArea):
             QT_TRANSLATE_NOOP("BasePushSettingCard", "辅助截图小工具"),
             parent=self.tools_group,
         )
+        self.desktop_twin_card = BasePushSettingCard(
+            QT_TRANSLATE_NOOP("BasePushSettingCard", "打开"),
+            FIF.APPLICATION,
+            QT_TRANSLATE_NOOP("BasePushSettingCard", "桌面分身"),
+            QT_TRANSLATE_NOOP(
+                "BasePushSettingCard",
+                "在独立的 Windows 桌面中运行 AALC 和游戏，任务期间不占用你的鼠标键盘（实验性）",
+            ),
+            parent=self.tools_group,
+        )
 
     def __initLayout(self):
         self.tools_group.addSettingCard(self.auto_battle_card)
         self.tools_group.addSettingCard(self.auto_production_card)
         self.tools_group.addSettingCard(self.schemacraft_card)
         self.tools_group.addSettingCard(self.get_screenshot_card)
+        # 桌面分身依赖 Windows 本地子会话与 RDP ActiveX，非 Windows 不显示入口
+        import sys
+
+        if sys.platform == "win32":
+            self.tools_group.addSettingCard(self.desktop_twin_card)
 
         self.expand_layout.addWidget(self.tools_group)
 
@@ -98,6 +114,15 @@ class ToolsInterface(ScrollArea):
         self.auto_production_card.clicked.connect(lambda: self._tool_start("production", self.auto_production_card))
         self.schemacraft_card.clicked.connect(lambda: self._tool_start("schemacraft", self.schemacraft_card))
         self.get_screenshot_card.clicked.connect(lambda: self._tool_start("screenshot", self.get_screenshot_card))
+        self.desktop_twin_card.clicked.connect(self._open_desktop_twin)
+
+    def _open_desktop_twin(self):
+        if getattr(self, "_twin_dialog", None) is None:
+            from app.tools.desktop_twin_dialog import DesktopTwinDialog
+            self._twin_dialog = DesktopTwinDialog(self.window())
+        self._twin_dialog.show()
+        self._twin_dialog.raise_()
+        self._twin_dialog.activateWindow()
 
     def _tool_start(self, tool_name: str, card: BasePushSettingCard):
         if tool_name in self.tools:
@@ -125,6 +150,7 @@ class ToolsInterface(ScrollArea):
         tool.w.destroyed.connect(lambda _: self._restore_button_style(card))
         if tool_name == "screenshot":
             tool.w.on_saved_timestr.connect(self._onScreenshotToolButtonPressed)
+            tool.w.lock_busy.connect(self._on_screenshot_lock_busy)
         if isinstance(tool.w, QThread):
             tool.w.start()
 
@@ -139,6 +165,17 @@ class ToolsInterface(ScrollArea):
     def _restore_button_style(self, card: BasePushSettingCard):
         card.button.setText(QT_TRANSLATE_NOOP("BasePushSettingCard", "运行"))
         card.update_button(is_running=False)
+
+    def _on_screenshot_lock_busy(self):
+        InfoBar.warning(
+            title=self.tr("无法截图"),
+            content=self.tr("已有任务正在操作游戏，请等待其结束后再试"),
+            orient=Qt.Horizontal,
+            isClosable=True,
+            duration=4000,
+            position=InfoBarPosition.BOTTOM_RIGHT,
+            parent=self,
+        )
 
     def _onScreenshotToolButtonPressed(self, time_str: str):
         title = QT_TRANSLATE_NOOP("BaseInfoBar", "截图完成")
@@ -160,3 +197,4 @@ class ToolsInterface(ScrollArea):
         self.auto_production_card.retranslateUi()
         self.schemacraft_card.retranslateUi()
         self.get_screenshot_card.retranslateUi()
+        self.desktop_twin_card.retranslateUi()

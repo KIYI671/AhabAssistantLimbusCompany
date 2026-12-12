@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QStackedWidget,
     QSystemTrayIcon,
     QVBoxLayout,
@@ -47,15 +48,11 @@ from app.resource_sync_coordinator import ResourceSyncCoordinator
 from app.setting_interface import SettingInterface
 from app.team_setting_card import TeamSettingCard
 from app.tools_interface import ToolsInterface
-from module.after_completion_types import (
-    LEGACY_AFTER_COMPLETION_TO_CONFIG,
-    POWER_ACTION_NONE,
-    normalize_after_completion_config,
-)
 from module.config import cfg
 from module.font_manager import font_manager
 from module.logger import log
-from module.system_actions import autodaily_exit_to_after_completion_config, suspend_completion_actions
+from module.start_command import StartRequest, parse_start_command
+from module.system_actions import suspend_completion_actions
 
 # WinRT toast / Win32 焦点切换存在异步回跳，这里保留一次延迟补偿。
 _FOREGROUND_RETRY_DELAY_MS = 600
@@ -92,9 +89,9 @@ class MainWindow(FramelessWindow):
     def __init__(self, argv: list[str]):
         super().__init__()
 
-        self._pending_start_commands: list[list[str]] = []
+        self._pending_start_commands: list[StartRequest] = []
         self._scheduled_start_pending = False
-        self._scheduled_start_command: list[str] | None = None
+        self._scheduled_start_request: StartRequest | None = None
 
         # 应用全局字体配置
         apply_font_config()
@@ -329,122 +326,57 @@ class MainWindow(FramelessWindow):
             self.restore_window()
         self.close()
 
+    def _schedule_start_request(self, request: StartRequest) -> None:
+        log.info("开始通过命令行参数启动程序")
+        self._scheduled_start_pending = True
+        self._scheduled_start_request = request
+        QTimer.singleShot(3000, self._emit_scheduled_start)
+
     def command_start(self, argv: list[str]):
         """通过命令行参数控制程序启动行为"""
-        # 初始化控制符
         log.debug(f"接收到命令行参数: {argv}")
-        if self._is_start_command(argv) and (self._has_running_script() or self._scheduled_start_pending):
-            self._pending_start_commands.append(list(argv))
+        if "--desktop-twin-quit" in argv:
+            # 控制窗口注销前通过实例管道发来的退出请求：让分身 AALC
+            # 正常退出，避免正在跑的任务被强制注销打断。
+            from utils.desktop_twin_env import in_desktop_twin
+
+            if in_desktop_twin():
+                log.info("桌面分身：收到退出请求，正常退出")
+                QTimer.singleShot(0, self.close)
+            return
+        request = parse_start_command(argv)
+        if not request.start:
+            return
+        if self._has_running_script() or self._scheduled_start_pending:
+            self._pending_start_commands.append(request)
             self._set_completion_actions_suspended(True)
             log.info(
                 "当前已有任务正在执行或等待启动，新的自动任务已排队（队列长度：%s）",
                 len(self._pending_start_commands),
             )
             return
-
-        skip_arg_times = 0
-        start_flag = False
-        exit_flag = False
-        exit_type = 0
-        parsed_actions = None
-        parsed_power_action = None
-        last_cmd = ""
-        # 读取输入参数
-        for index, arg in enumerate(argv):
-            if index == 0:
-                # 跳过第一个参数（程序路径）
-                continue
-            if skip_arg_times > 0:
-                # 读取参数后可以跳过的次数
-                # 运行一个控制语句读取多个参数
-                skip_arg_times -= 1
-                continue
-            if arg == "start":
-                start_flag = True
-                last_cmd = "start"
-                continue
-            if arg == "--exit" and last_cmd == "start":
-                exit_flag = True
-                skip_arg_times = 1
-                exit_type = 5
-                try:
-                    if isinstance(argv[index + 1], str) and argv[index + 1].startswith("autodaily"):
-                        exit_task = cfg.get_value(argv[index + 1] + "_task_exit")
-                        actions, power_action = autodaily_exit_to_after_completion_config(exit_task)
-                        parsed_actions = actions
-                        parsed_power_action = power_action
-                        exit_type = 0
-                        autodaily_task = cfg.get_value(argv[index + 1] + "_task")
-                        if autodaily_task[0]:
-                            self.farming_interface.interface_left.daily_task.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.daily_task.box.set_check_false()
-                        if autodaily_task[1]:
-                            self.farming_interface.interface_left.get_reward.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.get_reward.box.set_check_false()
-                        if autodaily_task[2]:
-                            self.farming_interface.interface_left.buy_enkephalin.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.buy_enkephalin.box.set_check_false()
-                        if autodaily_task[3]:
-                            self.farming_interface.interface_left.mirror.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.mirror.box.set_check_false()
-                    else:
-                        exit_type = int(argv[index + 1])
-                        if exit_type < 0 or exit_type > 8:
-                            exit_type = 0
-                            log.error(f'命令行参数 --exit 后输入值"{argv[index + 1]}"越界')
-                except (IndexError, ValueError):
-                    # 由于输入值为可选, 所以在强制int失败或缺少时将跳过参数数值重置为0
-                    skip_arg_times = 0
-                    log.info("命令行参数 --exit 后缺少退出类型，默认为5, 即退出AALC")
-                except Exception as e:
-                    exit_type = 0
-                    skip_arg_times = 0
-                    log.error(f"命令行参数 --exit 未知错误: {e}")
-                continue
-
-        # 最终执行操作
-        if exit_flag:
-            if parsed_actions is not None and parsed_power_action is not None:
-                actions, power_action = parsed_actions, parsed_power_action
-            else:
-                # 兼容旧命令行数字参数
-                actions, power_action = normalize_after_completion_config(
-                    *LEGACY_AFTER_COMPLETION_TO_CONFIG.get(exit_type, ((), POWER_ACTION_NONE))
-                )
-            self.farming_interface.interface_left.after_completion_selector.set_from_external(actions, power_action)
-
-        if start_flag:
-            log.info("开始通过命令行参数启动程序")
-            self._scheduled_start_pending = True
-            self._scheduled_start_command = list(argv)
-            QTimer.singleShot(3000, self._emit_scheduled_start)
-
-    @staticmethod
-    def _is_start_command(argv: list[str]) -> bool:
-        return "start" in argv[1:]
+        self._schedule_start_request(request)
 
     def _emit_scheduled_start(self) -> None:
         if self._has_running_script():
-            if self._scheduled_start_command is not None:
-                self._pending_start_commands.insert(0, self._scheduled_start_command)
+            if self._scheduled_start_request is not None:
+                self._pending_start_commands.insert(0, self._scheduled_start_request)
                 self._set_completion_actions_suspended(True)
                 log.info(
                     "自动任务等待启动期间检测到其他任务，已转入队列（队列长度：%s）",
                     len(self._pending_start_commands),
                 )
             self._scheduled_start_pending = False
-            self._scheduled_start_command = None
+            self._scheduled_start_request = None
             return
 
+        request = self._scheduled_start_request
         self._scheduled_start_pending = False
-        self._scheduled_start_command = None
+        self._scheduled_start_request = None
         self._set_completion_actions_suspended(bool(self._pending_start_commands))
-        mediator.finished_signal.emit()
+        self.farming_interface.interface_left.start_tasks_from_command(request)
         if not self._has_running_script():
+            log.warning("自动任务未能启动，已跳过本次命令行启动请求")
             self._schedule_next_queued_start()
 
     def _set_completion_actions_suspended(self, suspended: bool) -> None:
@@ -468,9 +400,9 @@ class MainWindow(FramelessWindow):
             QTimer.singleShot(250, self._start_next_queued_command)
             return
 
-        argv = self._pending_start_commands.pop(0)
+        request = self._pending_start_commands.pop(0)
         log.info("当前任务已结束，开始执行排队的自动任务（剩余：%s）", len(self._pending_start_commands))
-        self.command_start(argv)
+        self._schedule_start_request(request)
         if self._pending_start_commands:
             self._set_completion_actions_suspended(True)
 
@@ -513,7 +445,7 @@ class MainWindow(FramelessWindow):
                 self.window(),
             )
             if message_box.exec():
-                self.farming_interface.interface_left.my_script.terminate()
+                self.farming_interface.interface_left.stop_script()
             else:
                 e.ignore()
                 return
@@ -616,6 +548,27 @@ class MainWindow(FramelessWindow):
         finally:
             acknowledged_event.set()
 
+    def show_twin_game_launch_confirm(self, payload):
+        """桌面分身：任务线程请求确认是否拉起游戏，结果写回 payload 后唤醒等待线程。"""
+        result, event = payload
+        try:
+            box = QMessageBox(self)
+            box.setWindowTitle(self.tr("拉起游戏前确认"))
+            box.setText(self.tr(
+                "分身里启动游戏会关闭主桌面的游戏（不影响主桌面的 Steam），主桌面端的游戏会退出。\n"
+                "请确认主桌面进度已保存。是否拉起游戏？"
+            ))
+            yes = box.addButton(self.tr("拉起游戏"), QMessageBox.ButtonRole.AcceptRole)
+            box.addButton(self.tr("先不拉起"), QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(yes)
+            box.exec()
+            result["launch"] = box.clickedButton() is yes
+        except Exception as exc:
+            log.error(f"显示分身游戏确认框失败: {exc}")
+            result["launch"] = False
+        finally:
+            event.set()
+
     def show_tasks_warning(self):
         MessageBoxWarning(
             self.tr("任务设置出错"),
@@ -635,6 +588,7 @@ class MainWindow(FramelessWindow):
         mediator.download_finished.connect(self.progress_ring.hide)
         mediator.warning.connect(self.show_warning)
         mediator.hdr_warning.connect(self.show_hdr_warning)
+        mediator.twin_game_launch_confirm.connect(self.show_twin_game_launch_confirm)
         # 由任务线程发起请求、由主窗口执行前台切换，避免执行层直接耦合 UI。
         mediator.request_focus.connect(self._force_foreground)
         mediator.script_finished.connect(self._schedule_next_queued_start)
@@ -733,6 +687,13 @@ class MainWindow(FramelessWindow):
                 messages_box.show()
                 messages_box.setDefault(0)
 
+        from utils.desktop_twin_env import in_desktop_twin
+
+        if in_desktop_twin():
+            # 分身里不弹公告：公告读取/写盘都基于共享 config.yaml，
+            # 临时实例不该改主桌面的公告已读状态。
+            log.info("桌面分身：跳过公告板")
+            return
         try:
             # 创建一个公告线程实例
             self.announcement_thread = AnnouncementThread()

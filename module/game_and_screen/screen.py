@@ -313,22 +313,30 @@ class Screen(metaclass=SingletonMeta):
 
     def init_handle(self) -> bool:
         try:
+            from utils.desktop_twin_env import in_desktop_twin
+
+            twin = in_desktop_twin()
             self.handle.init_handle(self.title)
             if self.handle.hwnd == 0:
                 log.info(f"未能获取到游戏窗口: {self.title},尝试启动游戏")
                 self.game.start_game()
-                sleep(30)
-                self.handle.init_handle(self.title)
+                # Steam 单实例在子会话里要重新初始化，比主桌面慢得多；
+                # 30 秒太短，会把"正在启动"误判成"启动失败"中断任务。
+                for _ in range(9 if twin else 3):  # 分身 90 秒 / 主桌面 30 秒
+                    sleep(10)
+                    self.handle.init_handle(self.title)
+                    if self.handle.hwnd != 0:
+                        break
 
             if self.handle.hwnd == 0:
+                # 只记录，不再重复 start_game：重复拉起会让 Steam 反复初始化，
+                # 反而更慢；外层 init_game 的 while 会继续轮询等待。
                 log.error(f"未能获取到游戏窗口: {self.title}")
-                self.game.start_game()
                 return False
             else:
                 return True
         except Exception as e:
             log.error(f"未能获取到游戏窗口: {e}")
-            self.game.start_game()
             return False
 
     def set_win(self) -> None:
@@ -469,10 +477,13 @@ class Screen(metaclass=SingletonMeta):
 
     def check_win_size(self, set_win_size: int) -> None:
         """检查窗口大小是否合适，若不合适则切换全屏再切换回窗口模式"""
+        from utils.desktop_twin_env import in_desktop_twin
+
+        # 前台模式通常用工作区（扣掉任务栏）比对；但分身桌面没有任务栏，
+        # 用工作区会把可用的 1080p 误判成「分辨率过低」而中止任务。
+        use_work_area = not cfg.background_click and not in_desktop_twin()
         try:
-            screen_width, screen_height = self.handle.monitor_size(
-                not cfg.background_click  # 前台模式使用工作区大小
-            )
+            screen_width, screen_height = self.handle.monitor_size(use_work_area)
             if cfg.win_input_type != "window_move":
                 if screen_width < set_win_size * 16 / 9 or screen_height < set_win_size:
                     log.error("屏幕分辨率过低，请重新设定分辨率，或考虑使用后台增强模式")

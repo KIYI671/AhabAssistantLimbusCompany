@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from re import IGNORECASE, findall, search
 from threading import Event
-from time import monotonic, time_ns
+from time import monotonic, sleep, time_ns
 
 import cv2
 import numpy as np
@@ -10,6 +10,7 @@ import win32gui
 from PIL import Image
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
+from qfluentwidgets import InfoBar, InfoBarPosition
 
 from module.automation import auto
 from module.automation.input_handlers.input import BackgroundInput, Input
@@ -18,6 +19,11 @@ from module.config import cfg
 from module.game_and_screen import screen
 from module.logger import log
 from module.ocr import ocr
+from module.system.game_control_lock import (
+    GameControlLock,
+    acquire_game_control_lock,
+    game_lock_path_for_config,
+)
 from tasks.base.retry import get_task_stall_timeout, retry
 from tasks.tools.schemacraft_map import FloorMap, read_map
 from tasks.tools.ui_style import apply_tool_window_theme
@@ -42,6 +48,39 @@ CLEAR_MAP_HOVER = (1920, 70)  # 顶栏空白，避开地图节点和右侧功能
 def image_edges(image):
     gray = image.astype(np.float32)
     return gray - cv2.GaussianBlur(gray, (7, 7), 0)
+
+
+def ensure_game_window_16_9():
+    """把游戏窗口客户区纠正为 16:9 并移入屏幕。
+
+    桌面分身的 RDP 会话里游戏窗口经常带着标题栏、或客户区被显示器边缘裁掉，
+    AALC 截图按客户区裁剪后就不是 16:9，图式构筑的模板会因此全部失配。
+    """
+    screen.handle.bring_window_into_view(not cfg.background_click)
+    width, height = screen.handle.width(True), screen.handle.height(True)
+    if width <= 0 or height <= 0:
+        return
+    if abs(width * 9 - height * 16) <= 16:
+        return
+
+    monitor_width, monitor_height = screen.handle.monitor_size(False)
+    target_height = min(height, monitor_height)
+    target_width = round(target_height * 16 / 9)
+    if target_width > monitor_width:
+        target_width = monitor_width
+        target_height = round(target_width * 9 / 16)
+    log.info(
+        f"图式构筑：窗口客户区 {width}x{height} 非 16:9，"
+        f"调整为 {target_width}x{target_height}"
+    )
+    screen.adjust_win_size((target_width, target_height))
+    sleep(0.8)
+    screen.handle.bring_window_into_view(not cfg.background_click)
+    sleep(0.3)
+    log.info(
+        f"图式构筑：调整后客户区 "
+        f"{screen.handle.width(True)}x{screen.handle.height(True)}"
+    )
 
 
 class SchemacraftFrame:
@@ -255,6 +294,7 @@ class SchemacraftRun(QThread):
             auto.init_input()
             mouse = BackgroundInput()
             capture = ScreenShot.take_screenshot_gdi
+            ensure_game_window_16_9()
         if mouse.is_pause:
             raise RuntimeError("请先恢复 AALC 的输入")
         path_manager.initialize_paths(reset_eliminations=False)
@@ -290,9 +330,12 @@ class SchemacraftRun(QThread):
             if (image := capture(gray=False)) is not None:
                 width, height = image.size
                 if hwnd is not None and (width, height) != (screen.handle.width(True), screen.handle.height(True)):
-                    raise RuntimeError("请让游戏窗口完整显示在同一块屏幕上")
+                    raise RuntimeError(
+                        f"请让游戏窗口完整显示在同一块屏幕上（截图 {width}x{height}，"
+                        f"窗口客户区 {screen.handle.width(True)}x{screen.handle.height(True)}）"
+                    )
                 if abs(width * 9 - height * 16) > 16:
-                    raise RuntimeError("请将游戏画面设为 16:9")
+                    raise RuntimeError(f"请将游戏画面设为 16:9（当前截图 {width}x{height}）")
                 was_in_battle = self.waiting_for_battle
                 frame = SchemacraftFrame(image, templates)
                 action = self.next_action(frame)
@@ -839,6 +882,7 @@ class SchemacraftTool(QWidget):
         self.worker = None
         self.can_start = None
         self.closing = False
+        self._game_lock_path = None
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle("图式构筑")
         self.status = QLabel("击败第一层首领后结算并自动重开。Steam 模式需保持游戏在前台。")
@@ -862,15 +906,41 @@ class SchemacraftTool(QWidget):
         if self.can_start is not None and not self.can_start():
             self.status.setText("请先停止主任务并关闭其他小工具。")
             return
-        self.worker = SchemacraftRun(self)
-        self.worker.status.connect(self.status.setText)
-        self.worker.finished.connect(self.on_finished)
-        self.button.setText("停止")
-        self.worker.start()
+        lock_path = self._game_lock_path or game_lock_path_for_config(cfg)
+        lease = acquire_game_control_lock(lock_path)
+        if lease is None:
+            log.warning("无法启动图式构筑：已有任务正在操作游戏")
+            self.status.setText("已有任务正在操作游戏，请等待其结束后再试。")
+            InfoBar.warning(
+                title="无法启动",
+                content="已有任务正在操作游戏，请等待其结束后再试",
+                orient=Qt.Horizontal,
+                isClosable=True,
+                duration=4000,
+                position=InfoBarPosition.TOP_RIGHT,
+                parent=self,
+            )
+            return
+        try:
+            worker = SchemacraftRun(self)
+            self.worker = worker
+            worker.status.connect(self.status.setText)
+            worker.finished.connect(lambda w=worker, lk=lease: self.on_finished(w, lk))
+            self.button.setText("停止")
+            worker.start()
+        except Exception:
+            lease.release()
+            self.worker = None
+            raise
 
-    def on_finished(self):
-        self.worker.deleteLater()
-        self.worker = None
+    def on_finished(self, worker=None, lease: GameControlLock | None = None):
+        if lease is not None:
+            lease.release()
+        if worker is not None and self.worker is not worker:
+            return
+        if self.worker is not None:
+            self.worker.deleteLater()
+            self.worker = None
         if self.closing:
             self.close()
             return
