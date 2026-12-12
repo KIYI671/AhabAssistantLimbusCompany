@@ -1,6 +1,6 @@
 import datetime
 
-from PySide6.QtCore import QT_TRANSLATE_NOOP, QPoint, Qt, QUrl, Signal
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QPoint, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -10,9 +10,12 @@ from PySide6.QtWidgets import (
 )
 from qfluentwidgets import (
     ExpandLayout,
+    IndicatorPosition,
     InfoBarPosition,
     ScrollArea,
+    SettingCard,
     SmoothMode,
+    SwitchButton,
     Theme,
     isDarkTheme,
     qconfig,
@@ -35,6 +38,7 @@ from app.base_combination import (
     SwitchSettingCard,
 )
 from app.card.messagebox_custom import BaseInfoBar
+from app.common.bindings import bind_switch
 from app.common.ui_config import get_setting_interface_qss
 from app.language_manager import SUPPORTED_LANG_NAME, LanguageManager
 from app.theme_pack_setting_interface import ThemePackSettingDialog
@@ -482,16 +486,24 @@ class SettingInterface(QWidget):
             config_name="experimental_keep_screen_awake",
             parent=self.experimental_group,
         )
-        self.hdr_warning_card = SwitchSettingCard(
-            FIF.BRIGHTNESS,
-            QT_TRANSLATE_NOOP("SwitchSettingCard", "HDR 检测警告"),
-            QT_TRANSLATE_NOOP(
+        self.hdr_warning_card = SettingCard(FIF.BRIGHTNESS, "", parent=self.experimental_group)
+        self.hdr_warning_switch = SwitchButton(self.hdr_warning_card, IndicatorPosition.RIGHT)
+        self.hdr_warning_card.hBoxLayout.addWidget(self.hdr_warning_switch, 0, Qt.AlignmentFlag.AlignRight)
+        self.hdr_warning_card.hBoxLayout.addSpacing(16)
+        self._retranslate_hdr_warning_card()
+        bind_switch(self.hdr_warning_switch, cfg, "experimental_hdr_warning")
+
+    def _retranslate_hdr_warning_card(self) -> None:
+        # 沿用 .ts 里 SwitchSettingCard 上下文的现有词条；必须写成字面量调用，pyside6-lupdate 才能抽到
+        self.hdr_warning_card.setTitle(QCoreApplication.translate("SwitchSettingCard", "HDR 检测警告"))
+        self.hdr_warning_card.setContent(
+            QCoreApplication.translate(
                 "SwitchSettingCard",
                 "任务启动时检测游戏所在显示器的 HDR 状态；开启 HDR 时提示可能发生图像识别问题",
-            ),
-            config_name="experimental_hdr_warning",
-            parent=self.experimental_group,
+            )
         )
+        self.hdr_warning_switch.setOnText(QCoreApplication.translate("SwitchSettingCard", "开"))
+        self.hdr_warning_switch.setOffText(QCoreApplication.translate("SwitchSettingCard", "关"))
 
     def _on_hard_mirror_chance_confirm(self, _: int) -> None:
         """手动调整困难模式次数后，同步刷新自动切换时间戳。
@@ -808,7 +820,7 @@ class SettingInterface(QWidget):
         self.discord_group_card.retranslateUi()
         self.feedback_card.retranslateUi()
         self.experimental_group.retranslateUi()
-        self.hdr_warning_card.retranslateUi()
+        self._retranslate_hdr_warning_card()
         self.keep_screen_awake_card.retranslateUi()
 
     def __onThemeCardChanged(self):
