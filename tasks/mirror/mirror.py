@@ -247,11 +247,6 @@ class Mirror:
 
             retry()
 
-            # 进战转场 fast-poll：刚点过 to_battle 的 T 秒窗口内只扫战斗判定必需资产，其余分支跳过；
-            # 窗口外 / 已关闭 ⇒ 立即 False，走下面原样的全量级联。
-            if _battle_fast_poll_step(self):
-                continue
-
             if cfg.floor_3_exit and self.floor >= 4:
                 if auto.click_element("mirror/road_in_mir/towindow&forfeit_confirm_assets.png"):
                     break
@@ -402,8 +397,8 @@ class Mirror:
                 if auto.click_element("battle/chaim_to_battle_assets.png") or auto.click_element(
                     "battle/normal_to_battle_assets.png"
                 ):
-                    # 进战转场 fast-poll：从这里起 T 秒内只扫战斗判定必需资产
-                    _battle_fast_poll_arm()
+                    # 点过 to_battle 后先在这里等进战斗，等不到再回主循环全量扫描
+                    _wait_battle_start(self)
                     retry()
                     continue
 
@@ -1643,80 +1638,33 @@ class Mirror:
         self.shop.in_shop(self.floor)
 
 
-# ---------------------------------------------------------------- 进战转场 fast-poll
-# 点过「To Battle!」（battle/chaim_to_battle_assets.png 困难 / battle/normal_to_battle_assets.png 普通）
-# 之后，游戏还要 5–9 s 才渲染出战斗 UI；这段时间主循环每轮仍从循环顶部逐个 find_element 走完全部
-# 级联（约 20 次模板匹配，且 battle.identify_keyword_turn 为假时每轮还要多跑一次 turn OCR）。
-# 真机实测（22–36 场/批）：该段轮询中位 9.7 s、max 17.7 s，占每场耗时约 10%。
-#
-# 做法：点完 to_battle 开一个 T 秒窗口，窗口内只扫战斗判定必需的资产（见 _battle_fast_poll_step），
-# 其余分支跳过；到期或命中战斗即恢复全量级联。retry() 在循环顶部每轮无条件先跑，本快通道既不重复
-# 扫也不绕过它（重试 / 重连 / 计数器行为不变）。
-#
-# 关闭：`battle_fast_poll_window_s: 0` ⇒ 快通道第一行即返回 False，零 find / 零点击，行为与改动前
-# 逐字节等价（窗口外新增代码一行都不执行）。
-BATTLE_FAST_POLL_DEFAULT_WINDOW_S = 12.0  # 覆盖实测进战检出 max 17.7 s 的 2/3，留转场抖动余量
-
-_BATTLE_FAST_POLL_UNTIL = 0.0  # 窗口截止时刻（time.time() 口径）；0 = 不在窗口内
+# 进战转场：点过 to_battle 后在这里等战斗开始，最多等这么久；有加载画面就重新计时
+BATTLE_START_IDLE_TIMEOUT = 5.0
+BATTLE_START_TOTAL_TIMEOUT = 20.0
 
 
-def _battle_fast_poll_window(cfg_obj=None) -> float:
-    """窗口秒数（`cfg.battle_fast_poll_window_s`）。读不到 / 非法 / <=0 ⇒ 0.0（= 关）。"""
-    if cfg_obj is None:
-        cfg_obj = cfg
-    try:
-        value = float(getattr(cfg_obj, "battle_fast_poll_window_s", BATTLE_FAST_POLL_DEFAULT_WINDOW_S) or 0.0)
-    except (TypeError, ValueError):
-        return 0.0
-    return value if value > 0 else 0.0
+def _wait_battle_start(mirror) -> bool:
+    """点过 to_battle 后等战斗开始。
 
-
-def _battle_fast_poll_arm(cfg_obj=None, now=None) -> float:
-    """刚点过 to_battle：开窗口，返回截止时刻（0.0 = 窗口关着 ⇒ 什么都没开）。"""
-    global _BATTLE_FAST_POLL_UNTIL
-    window = _battle_fast_poll_window(cfg_obj)
-    if window <= 0:
-        _BATTLE_FAST_POLL_UNTIL = 0.0
-        return 0.0
-    _BATTLE_FAST_POLL_UNTIL = (time.time() if now is None else float(now)) + window
-    return _BATTLE_FAST_POLL_UNTIL
-
-
-def _battle_fast_poll_off() -> None:
-    """关窗口（幂等）。命中战斗、点掉结算确认、窗口到期都走这里。"""
-    global _BATTLE_FAST_POLL_UNTIL
-    _BATTLE_FAST_POLL_UNTIL = 0.0
-
-
-def _battle_fast_poll_step(mirror, auto_obj=None, cfg_obj=None, now=None) -> bool:
-    """进战转场快通道走一步。返回 True ⇒ 本迭代已在快通道处理完，调用方 continue。
-
-    窗口外（含开关关、已到期）⇒ 立刻返回 False，不碰 auto、不碰 mirror（= 改动前行为）。
+    看到战斗界面就进战斗并返回 True；看到加载画面说明还在转场，重新计时；
+    连续 BATTLE_START_IDLE_TIMEOUT 秒没有进展或总时长到点就返回 False，回主循环走原来的全量扫描。
     """
-    global _BATTLE_FAST_POLL_UNTIL
-    if _BATTLE_FAST_POLL_UNTIL <= 0.0 or _battle_fast_poll_window(cfg_obj) <= 0:
-        _battle_fast_poll_off()
-        return False
-    current = time.time() if now is None else float(now)
-    if current >= _BATTLE_FAST_POLL_UNTIL:
-        log.debug("进战 fast-poll 窗口到期：恢复全量级联扫描")
-        _battle_fast_poll_off()
-        return False
-    aut = auto if auto_obj is None else auto_obj
-    # 战斗 UI 已渲染（与主循环同一判据）
-    if aut.find_element("battle/more_information_assets.png") or aut.find_element(
-        "battle/in_mirror_assets.png"
-    ):
-        _battle_fast_poll_off()
-        mirror._fight()
-        return True
-    # 选队 / 选技能页（与主循环同一判据，两个都要命中）
-    if aut.find_element("battle/win_rate_card.png") and aut.find_element("battle/gear_right.png"):
-        _BATTLE_FAST_POLL_UNTIL = 0.0
-        mirror._fight()
-        return True
-    # 秒结算 / 中断战：主循环只在领奖循环里点这张卡，窗口内必须自己点掉
-    if aut.click_element("battle/battle_finish_confirm_assets.png"):
-        _battle_fast_poll_off()
-        return True
-    return True
+    started = time.time()
+    last_progress = started
+    while True:
+        if auto.find_element("battle/more_information_assets.png") or auto.find_element(
+            "battle/in_mirror_assets.png"
+        ):
+            mirror._fight()
+            return True
+        if auto.find_element("battle/win_rate_card.png") and auto.find_element("battle/gear_right.png"):
+            mirror._fight()
+            return True
+        if auto.click_element("battle/battle_finish_confirm_assets.png"):
+            return True
+        if auto.find_element("base/waiting_assets.png"):
+            last_progress = time.time()
+        now = time.time()
+        if now - last_progress >= BATTLE_START_IDLE_TIMEOUT or now - started >= BATTLE_START_TOTAL_TIMEOUT:
+            return False
+        sleep(0.5)
