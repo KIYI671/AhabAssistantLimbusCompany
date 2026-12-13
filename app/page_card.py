@@ -458,13 +458,7 @@ class PageMirror(PageCard):
         self.retranslateUi()
 
     def __init_card(self):
-        self.team = MirrorTeamCombination(
-            1,
-            "the_team_1",
-            QT_TRANSLATE_NOOP("MirrorTeamCombination", "编队1"),
-            None,
-            "team1_setting",
-        )
+        self.team = MirrorTeamCombination(1, "the_team_1", None, "team1_setting")
 
         self.mirror_count = MirrorSpinBox(QT_TRANSLATE_NOOP("MirrorSpinBox", "坐牢次数"), "set_mirror_count")
 
@@ -677,11 +671,10 @@ class PageMirror(PageCard):
                 if cfg.config.teams.get(f"{i}", None) is not None:
                     self.vbox_general.insertWidget(
                         self.vbox_general.count() - 1,
-                        MirrorTeamCombination(i, f"the_team_{i}", f"编队{i}", None, f"team{i}_setting"),
+                        MirrorTeamCombination(i, f"the_team_{i}", None, f"team{i}_setting"),
                     )
         finally:
             self.page_general.setUpdatesEnabled(True)
-        QT_TRANSLATE_NOOP("MirrorTeamCombination", "编队")
         self.refresh()
 
     def new_team(self):
@@ -689,13 +682,7 @@ class PageMirror(PageCard):
         if number < 20:
             self.page_general.setUpdatesEnabled(False)
             try:
-                newTeamComb = MirrorTeamCombination(
-                    number,
-                    f"the_team_{number}",
-                    f"编队{number}",
-                    None,
-                    f"team{number}_setting",
-                )
+                newTeamComb = MirrorTeamCombination(number, f"the_team_{number}", None, f"team{number}_setting")
 
                 newTeamComb.retranslateUi()
                 self.vbox_general.insertWidget(self.vbox_general.count() - 1, newTeamComb)
