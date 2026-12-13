@@ -301,7 +301,6 @@ class MirrorTeamCombination(QFrame):
         self,
         team_number: int,
         check_box_name,
-        check_box_title,
         check_box_icon: Union[str, QIcon, FluentIconBase, None],
         button_name,
         parent=None,
@@ -309,15 +308,12 @@ class MirrorTeamCombination(QFrame):
         super().__init__(parent)
         self.setObjectName(f"team_{team_number}")
 
-        self.box_text = check_box_title
-
         self.hBoxLayout = QHBoxLayout(self)
         self.hBoxLayout.setContentsMargins(0, Spacing.XS, 0, Spacing.XS)
         self.hBoxLayout.setSpacing(Spacing.S)
-        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self, center=False)
-        self.button = ToSettingButton(button_name, parent=self)
-
         self.team_number = team_number
+        self.box = BaseCheckBox(check_box_name, check_box_icon, self._title(team_number), parent=self, center=False)
+        self.button = ToSettingButton(button_name, parent=self)
 
         self.remark_name = LineEdit()
         self.remark_name.setPlaceholderText("备注名")
@@ -453,17 +449,11 @@ class MirrorTeamCombination(QFrame):
         self.remark_name.setPlaceholderText(self.tr("备注名"))
         self.order.setToolTip(self.tr("出战顺序"))
         self.button.retranslateUi()
-        if self.team_number == 1:
-            self.box.check_box.setText(self.tr(self.box_text))
-        elif self.team_number <= 9:
-            text = self.box_text[:-1]
-            box_text = f"{self.tr(text)}{self.team_number}"
-            self.box.check_box.setText(box_text)
-        else:
-            text = self.box_text[:-2]
-            box_text = f"{self.tr(text)}{self.team_number}"
-            self.box.check_box.setText(box_text)
+        self.box.check_box.setText(self._title(self.team_number))
         self._reserve_two_digit_width()
+
+    def _title(self, team_number: int) -> str:
+        return self.tr("编队{0}").format(team_number)
 
     def _reserve_two_digit_width(self):
         # 编队号最多两位；一位数的行也按两位数留宽，各行勾选框一样宽，右边的输入框才对得齐。
@@ -474,7 +464,7 @@ class MirrorTeamCombination(QFrame):
             # 和 QCheckBox.sizeHint 量文字的方式一样，否则差 1px 的取整
             return metrics.size(Qt.TextFlag.TextShowMnemonic, text).width()
 
-        shortfall = max(0, text_width(self.tr("编队1") + "0") - text_width(self.box.check_box.text()))
+        shortfall = max(0, text_width(self._title(10)) - text_width(self.box.check_box.text()))
         self.box.setMinimumWidth(self.box.sizeHint().width() + shortfall)
 
     def retranslateTempUi(self, message_box: MessageBoxEdit):

@@ -36,7 +36,7 @@ def test_mirror_progress_bar_spans_the_settings_switcher(qapp) -> None:
 def test_mirror_team_rows_line_up(qapp) -> None:
     from app.base_combination import MirrorTeamCombination
 
-    rows = [MirrorTeamCombination(n, f"the_team_{n}", f"编队{n}", None, f"team{n}_setting") for n in (1, 10)]
+    rows = [MirrorTeamCombination(n, f"the_team_{n}", None, f"team{n}_setting") for n in (1, 10)]
     for row in rows:
         row.resize(400, 50)
         row.show()
