@@ -14,7 +14,7 @@ from qfluentwidgets import CheckBox, qconfig
 from app.tools.ui_style import apply_tool_window_theme, get_status_label_style
 from module.automation import auto
 from module.config import cfg
-from module.game_and_screen import screen
+from module.controller import get_active_backend
 from module.logger import log
 from tasks.tools.enkephalin_assembly import ProductionRunner
 
@@ -141,8 +141,7 @@ class ProductionModule(QWidget):
                 self.worker.terminate()
                 self.worker.wait(1000)
             self.kill_game_box.setDisabled(False)
-            if cfg.set_reduce_miscontact and not cfg.simulator:
-                screen.reset_win()
+            get_active_backend().reset_window(activate=True)
             auto.clear_img_cache()
 
     def toggle_production(self):
@@ -192,8 +191,7 @@ class ProductionModule(QWidget):
         # 资源清理
         if self.worker is not None and self.worker.isRunning():
             try:
-                if cfg.set_reduce_miscontact and not cfg.simulator:
-                    screen.reset_win()
+                get_active_backend().reset_window(activate=True)
                 auto.clear_img_cache()
             except Exception as e:
                 log.error(f"关闭自动换饼窗口时清理失败: {e}")

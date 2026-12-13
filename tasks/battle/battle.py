@@ -10,6 +10,7 @@ import numpy as np
 
 from module.automation import auto
 from module.config import cfg
+from module.controller import get_active_backend
 from module.decorator.decorator import begin_and_finish_time_log
 from module.logger import log
 from module.ocr import ocr
@@ -726,7 +727,7 @@ class Battle:
 
             for skill in skill_list:
                 auto.mouse_click(skill[0], skill[1])
-                if cfg.simulator:
+                if get_active_backend().capabilities.is_emulator:
                     sleep(cfg.mouse_action_interval)
                 else:
                     sleep(cfg.mouse_action_interval // 1.5)
@@ -767,7 +768,11 @@ class Battle:
             )
             for x, y in slots:
                 auto.mouse_click(x, y)
-                sleep(cfg.mouse_action_interval if cfg.simulator else cfg.mouse_action_interval / 1.5)
+                sleep(
+                    cfg.mouse_action_interval
+                    if get_active_backend().capabilities.is_emulator
+                    else cfg.mouse_action_interval / 1.5
+                )
             skills = [(x, y - 150 * scale) for x, y in slots]
             for attempt in range(retry_times):
                 round_started = time.perf_counter()

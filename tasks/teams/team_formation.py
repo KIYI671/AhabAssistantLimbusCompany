@@ -3,6 +3,7 @@ from time import sleep
 
 from module.automation import auto
 from module.config import cfg
+from module.controller import get_active_backend
 from module.decorator.decorator import begin_and_finish_time_log
 from module.logger import log
 
@@ -78,9 +79,10 @@ def team_formation(sinner_team):
 
 
 def _ordered_team_page_swipe_distance(page_index=None):
-    if not cfg.simulator:
+    swipe_profile = get_active_backend().capabilities.swipe_profile
+    if swipe_profile == "window":
         return WINDOWS_ORDERED_TEAM_PAGE_SWIPE_DISTANCE
-    if getattr(cfg, "simulator_type", 10) == 0:
+    if swipe_profile == "nemu":
         if page_index == ORDERED_TEAM_LAST_PAGE_INDEX:
             return ORDERED_TEAM_LAST_PAGE_SWIPE_DISTANCE
         return ORDERED_TEAM_PAGE_SWIPE_DISTANCE

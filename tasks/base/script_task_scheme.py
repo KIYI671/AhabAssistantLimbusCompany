@@ -1,18 +1,14 @@
-import platform
 import random
 from datetime import datetime
 from threading import Event
-from time import sleep, time
+from time import time
 
-import win32api
-import win32con
 from playsound3 import playsound
 
 from module.automation import auto
 from module.config import TeamSetting, cfg
+from module.controller import get_active_backend
 from module.decorator.decorator import begin_and_finish_time_log
-from module.game_and_screen import game_process, screen
-from module.game_and_screen.hdr import get_monitor_hdr_info
 from module.logger import log
 from module.system_actions import (
     execute_after_completion,
@@ -107,78 +103,20 @@ def to_get_reward():
 
 def init_game():
     log.debug("初始化游戏")
-    if cfg.simulator:
-        if cfg.simulator_type == 0:
-            mumu_instance_number = 0
-            if cfg.simulator_port == 0 and cfg.mumu_instance_number == -1:
-                log.info("未设置模拟器端口或实例编号，使用默认mumu模拟器")
-            elif cfg.simulator_port != 0:
-                if cfg.simulator_port == 16384 or (cfg.simulator_port - 16384) % 32 == 0:
-                    mumu_instance_number = 0 if cfg.simulator_port == 16384 else (cfg.simulator_port - 16384) // 32
-                    log.debug(f"使用mumu模拟器实例号为 {mumu_instance_number}")
-                else:
-                    log.info("设置的模拟器端口非常用默认端口，使用默认mumu模拟器")
-            elif cfg.mumu_instance_number != -1:
-                mumu_instance_number = cfg.mumu_instance_number
-            log.debug(
-                f"init_game: 模拟器类型=Mumu, 实例编号={mumu_instance_number}, "
-                f"simulator_port={cfg.simulator_port}, mumu_instance_number={cfg.mumu_instance_number}"
-            )
-            from module.automation.input_handlers.simulator.mumu_control import (
-                MumuControl,
-            )
-
-            MumuControl(instance_number=mumu_instance_number)
-        else:
-            from module.automation.input_handlers.simulator.simulator_control import (
-                SimulatorControl,
-            )
-
-            # 启动时先清理旧连接
-            SimulatorControl.clean_connect()
-            SimulatorControl()
+    backend = get_active_backend()
+    log.debug(f"使用游戏控制后端: {backend.capabilities.display_name}")
+    backend.connect()
     auto.init_input()
-    if cfg.simulator:
-        if cfg.simulator_type == 0:
-            from module.automation.input_handlers.simulator.mumu_control import (
-                MumuControl,
-            )
-
-            MumuControl.connection_device.start_game()
-        else:
-            from module.automation.input_handlers.simulator.simulator_control import (
-                SimulatorControl,
-            )
-
-            SimulatorControl.connection_device.start_game()
-    else:
-        game_process.start_game()
-        while not screen.init_handle():
-            sleep(10)
-        if cfg.set_windows:
-            screen.set_win()
+    backend.start_game()
+    backend.prepare_window()
 
 
 def _warn_if_game_monitor_hdr_enabled(hooks: TaskHooks | None = None) -> None:
-    if cfg.simulator or not bool(cfg.get_value("experimental_hdr_warning", True)):
+    backend = get_active_backend()
+    if not backend.capabilities.supports_hdr_check or not bool(cfg.get_value("experimental_hdr_warning", True)):
         return
 
-    hwnd = screen.handle.hwnd
-    if not hwnd:
-        log.warning("游戏窗口句柄无效，跳过 HDR 检测")
-        return
-
-    try:
-        hmonitor = win32api.MonitorFromWindow(
-            hwnd,
-            win32con.MONITOR_DEFAULTTONEAREST,
-        )
-        info = get_monitor_hdr_info(int(hmonitor))
-    except Exception as exc:
-        log.warning(f"检测游戏显示器 HDR 状态失败: {exc}")
-        return
-
-    if info is None or not info.hdr_enabled:
+    if not backend.is_hdr_enabled():
         return
 
     log.warning("检测到游戏所在显示器已开启 HDR，可能导致图像识别问题")
@@ -192,34 +130,6 @@ def _warn_if_game_monitor_hdr_enabled(hooks: TaskHooks | None = None) -> None:
 def Resonate_with_Ahab():
     random_number = random.randint(1, 4)
     playsound(f"assets/audio/This_is_all_your_fault_{random_number}.mp3", block=False)
-
-
-def _get_game_rendering_scale() -> int | None:
-    """读取非模拟器模式下 Limbus 的渲染比例设置。"""
-    try:
-        import json
-        import winreg
-
-        root = winreg.HKEY_CURRENT_USER
-        sub_key = r"Software\ProjectMoon\LimbusCompany"
-        value_name = "LocalSave.LocalGameOptionData_h467498167"
-        with winreg.OpenKey(root, sub_key, 0, winreg.KEY_READ) as key:
-            raw_data, reg_type = winreg.QueryValueEx(key, value_name)
-
-        if reg_type != winreg.REG_BINARY:
-            log.debug(f"游戏设置注册表值类型为 {reg_type}，预期为 REG_BINARY")
-            return None
-
-        json_str = raw_data.rstrip(b"\x00").decode("utf-8")
-        game_config = json.loads(json_str)
-        return game_config.get("_renderingScale")
-    except FileNotFoundError:
-        log.debug(r"游戏设置注册表路径不存在: HKEY_CURRENT_USER\Software\ProjectMoon\LimbusCompany")
-    except PermissionError:
-        log.debug("读取游戏设置注册表时权限不足")
-    except Exception as e:
-        log.debug(f"读取游戏渲染比例失败: {e}")
-    return None
 
 
 def _batch_combat(process_fn, times, max_times):
@@ -353,11 +263,11 @@ def script_task(hooks: TaskHooks | None = None) -> None | int:
 
     if cfg.skip_enkephalin:
         log.info("设置了跳过合成脑啡肽，将不会自动合成\nSet to skip make enkephalin, it will not to do")
-    if not cfg.simulator:
-        if _get_game_rendering_scale() == 2:
-            log.warning("当前游戏渲染比例为低, 可能会导致识别错误, 建议设置为中或更高")
-        if cfg.set_win_size == 720:
-            log.warning("当前游戏分辨率为1280*720, 可能会导致识别错误或卡死, 建议设置为更高分辨率")
+    backend = get_active_backend()
+    if backend.capabilities.supports_render_scale_check and backend.get_rendering_scale() == 2:
+        log.warning("当前游戏渲染比例为低, 可能会导致识别错误, 建议设置为中或更高")
+    if backend.capabilities.supports_window_resize and cfg.set_win_size == 720:
+        log.warning("当前游戏分辨率为1280*720, 可能会导致识别错误或卡死, 建议设置为更高分辨率")
 
     path_manager.initialize_paths()
     auto.clear_img_cache()
@@ -392,9 +302,8 @@ def script_task(hooks: TaskHooks | None = None) -> None | int:
     for task in task_list:
         task()
 
-    if cfg.set_reduce_miscontact and not cfg.simulator:
-        # 任务已结束，这里只恢复游戏窗口样式，避免把前台重新切回游戏。
-        screen.reset_win(activate=False)
+    # 任务已结束，这里只恢复游戏窗口样式，避免把前台重新切回游戏。
+    backend.reset_window(activate=False)
 
     log.info("脚本任务已经完成")
     dt_start = datetime.fromtimestamp(start_time)
@@ -410,23 +319,16 @@ def script_task(hooks: TaskHooks | None = None) -> None | int:
         Resonate_with_Ahab()
 
     should_exit_aalc = False
-    if platform.system() == "Windows":
-        # 收尾动作可能主动关闭游戏或模拟器。先停止截图监控，避免设备消失
-        # 被误判为断链并触发自动恢复，重新拉起刚关闭的模拟器。
-        retry_monitor.stop()
-        actions, power_action = get_after_completion_config()
-        try:
-            should_exit_aalc = execute_after_completion(actions, power_action)
-        except Exception:
-            log.exception("脚本结束后的操作失败")
+    # 收尾动作可能主动关闭游戏或模拟器。先停止截图监控，避免设备消失
+    # 被误判为断链并触发自动恢复，重新拉起刚关闭的模拟器。
+    retry_monitor.stop()
+    actions, power_action = get_after_completion_config()
+    try:
+        should_exit_aalc = execute_after_completion(actions, power_action)
+    except Exception:
+        log.exception("脚本结束后的操作失败")
 
-    if cfg.simulator:
-        if cfg.simulator_type == 0:
-            from module.automation.input_handlers.simulator.mumu_control import (
-                MumuControl,
-            )
-
-            MumuControl.clean_connect()
+    backend.cleanup()
 
     if should_exit_aalc:
         return 0
