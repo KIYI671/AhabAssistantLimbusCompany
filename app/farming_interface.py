@@ -986,6 +986,9 @@ class FarmingInterfaceRight(QWidget):
         self._connect_log_stream()
         self._bootstrap_log_history()
 
+        LanguageManager().register_component(self)
+        self.retranslateUi()
+
     def __init_widget(self):
         self.main_layout = QVBoxLayout(self)
         self.main_layout.setContentsMargins(0, 0, 0, 0)
@@ -1026,6 +1029,9 @@ class FarmingInterfaceRight(QWidget):
 
     def _handle_log_cleared(self):
         self.scroll_log_edit.clear()
+
+    def retranslateUi(self):
+        self.scroll_log_edit.setPlaceholderText(self.tr("任务开始后，日志显示在这里"))
 
 
 if __name__ == "__main__":
