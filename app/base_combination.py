@@ -1598,14 +1598,7 @@ class TextProgressBar(ProgressBar):
         if self.isTextVisible():
             painter.setFont(self.font())
 
-            # 使用格式化文本
-            text = (
-                self.format()
-                .replace("%p", str(self.percentage()))
-                .replace("%v", str(self.value()))
-                .replace("%m", str(self.maximum()))
-                .replace("%raw", str(self.specialValue))
-            )
+            text = self.text()
 
             # 文字横跨填充色和底色：分两次画，各自只画在自己那一段，填充段用强调色上的前景色
             painter.save()
@@ -1616,6 +1609,15 @@ class TextProgressBar(ProgressBar):
             painter.setClipRect(w, 0, self.width() - w, self.height())
             painter.setPen(palette.text_primary)
             painter.drawText(self.rect(), Qt.AlignCenter, text)
+
+    def text(self) -> str:
+        return (
+            self.format()
+            .replace("%p", str(self.percentage()))
+            .replace("%v", str(self.value()))
+            .replace("%m", str(self.maximum()))
+            .replace("%raw", str(self.specialValue))
+        )
 
     def percentage(self):
         """计算百分比"""
