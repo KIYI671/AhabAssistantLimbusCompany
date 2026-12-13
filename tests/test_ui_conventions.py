@@ -18,7 +18,6 @@ LEGACY_HARDCODED_COLOR_FILES = frozenset(
         "app/common/ui_config.py",
         "app/team_setting_card.py",
         "app/theme_pack_setting_interface.py",
-        "app/tools/ui_style.py",
         "app/widget/dev_watermark.py",
     }
 )

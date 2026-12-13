@@ -4,27 +4,29 @@ from typing import Literal, NotRequired, TypedDict
 
 import requests
 from PySide6.QtCore import Qt, QThread, Signal, Slot
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
-    QListWidget,
     QListWidgetItem,
-    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
 from qfluentwidgets import (
     CheckBox,
+    FluentTitleBar,
+    ListWidget,
     PopUpAniStackedWidget,
     PrimaryPushButton,
-    SmoothScrollDelegate,
+    TextBrowser,
+    getFont,
     isDarkTheme,
+    setCustomStyleSheet,
 )
-from qframelesswindow import FramelessDialog, StandardTitleBar
+from qframelesswindow import FramelessDialog
 
 from app import AnnouncementStatus
-from app.common.theme import Spacing, accent_tint, render_qss
+from app.common.theme import FLAT_TEXT_BROWSER_QSS, FontSize, Spacing, render_qss, render_qss_pair
 from module.config import cfg
 from module.logger import log
 
@@ -35,35 +37,16 @@ _SIDEBAR_QSS = """
     }
 """
 
-# QListWidget 的 viewport 默认用 palette 的 base 色铺底，必须显式设为 transparent
-_LIST_QSS = """
-    QListWidget {
-        background-color: transparent;
-        border: none;
-        outline: 0px;
-        font-size: 14px;
+# qfluentwidgets ListWidget 默认行高 35px，列表与行自带的左右内边距也会和 viewportMargins 叠加；
+# 压回紧凑高度并去掉多余内边距，给 180px 侧栏里的长标题留足空间
+_TITLE_LIST_QSS = """
+    ListWidget {
+        padding: 0px;
     }
-    QListWidget::item {
-        color: $text_primary;
-        padding: $spacing_xs $spacing_s;
-        border-radius: $radius_small;
-    }
-    QListWidget::item:hover {
-        background-color: $fill_hover;
-    }
-    QListWidget::item:selected {
-        background-color: $fill_selected;
-        color: $text_primary;
-    }
-"""
-
-_CONTENT_QSS = """
-    QTextBrowser {
-        color: $text_primary;
-        background-color: $window;
-        border: none;
-        selection-background-color: $selection;
-        selection-color: $text_primary;
+    ListWidget::item {
+        height: 24px;
+        padding-left: $spacing_s;
+        padding-right: $spacing_xs;
     }
 """
 
@@ -73,15 +56,6 @@ _FOOTER_QSS = """
         border-top: 1px solid $divider;
     }
 """
-
-_TITLE_BAR_QSS = """
-    QLabel#titleLabel {
-        font-size: 13px;
-        padding: 0 $spacing_xs;
-        color: $text_primary;
-    }
-"""
-
 
 class AnnouncementItem(TypedDict):
     title: str
@@ -176,13 +150,13 @@ class Announcement(QWidget):
         self.content_type = content_type
 
         self.setLayout(QVBoxLayout())
-        self.content = QTextBrowser(self)
+        self.content = TextBrowser(self)
+        self.content.layer.hide()
+        setCustomStyleSheet(self.content, *render_qss_pair(FLAT_TEXT_BROWSER_QSS))
         self.content.setOpenExternalLinks(True)
         self.content.setAutoFillBackground(True)
         # 留白放在文档里而不是 QSS padding：QTextBrowser 的 padding 在 viewport 外面，不随内容滚动，文字会从留白下面穿过去被裁掉
         self.content.document().setDocumentMargin(Spacing.L)
-        # 用 Fluent 风格的悬浮滚动条代替原生滚动条，跟随深浅色主题
-        self.scroll_delegate = SmoothScrollDelegate(self.content)
 
         # 根据 content_type 渲染内容
         if show_title:
@@ -228,16 +202,13 @@ class AnnouncementBoard(FramelessDialog):
         super().__init__(parent=parent)
 
         # 设置标题栏
-        self.setTitleBar(StandardTitleBar(self))
+        self.setTitleBar(FluentTitleBar(self))
+        self.titleBar.setFixedHeight(32)
         self.titleBar.raise_()
         # 隐藏标题栏按钮
         self.titleBar.minBtn.hide()
         self.titleBar.maxBtn.hide()
         self.titleBar.closeBtn.hide()
-        # qframelesswindow 建的标题 QLabel 没有 objectName，自身 QSS 还写死了 'Segoe UI'（汉字会回退到日文字形）。
-        # 给它起名并清掉自身 QSS，交给下面 _apply_styles 里的标题栏 QSS 统一控制。
-        self.titleBar.titleLabel.setObjectName("titleLabel")
-        self.titleBar.titleLabel.setStyleSheet("")
 
         # 设置模态
         self.setWindowModality(Qt.WindowModal)
@@ -249,7 +220,6 @@ class AnnouncementBoard(FramelessDialog):
         self.setLayout(self.main_layout)
         self.resize(800, 580)
         self.setMinimumSize(700, 500)
-        self.setFont(QFont("Microsoft YaHei", 13))
         self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
         self.setWindowTitle(self.tr("公告"))
 
@@ -266,16 +236,16 @@ class AnnouncementBoard(FramelessDialog):
         # ...
 
         # 标题列表
-        self.title_list = QListWidget()
+        self.title_list = ListWidget()
+        setCustomStyleSheet(self.title_list, *render_qss_pair(_TITLE_LIST_QSS))
         self.title_list.setContentsMargins(0, 10, 0, 0)  # 增加顶部间距代替头部
         # 先创建再设置滚动条策略，否则创建时会把横向滚动条重新打开，长标题不再显示省略号
-        self.title_list_scroll_delegate = SmoothScrollDelegate(self.title_list)
         # 侧边栏宽度固定：长标题用省略号截断（悬停显示完整标题），不出现横向滚动
         self.title_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         # 右边留出悬浮滚动条的位置，避免压住文字
         self.title_list.setViewportMargins(4, 4, 12, 4)
         self.title_list.currentRowChanged.connect(self.on_title_clicked)
-        self.title_list.addItem(QListWidgetItem(self.tr("ALL~ 全部公告")))
+        self._add_title(self.tr("ALL~ 全部公告"))
 
         self.sidebar_layout.addWidget(self.title_list)
 
@@ -437,14 +407,20 @@ class AnnouncementBoard(FramelessDialog):
                 # 复选框在滚动到底部后启用
                 self.dontShowCheckbox.setEnabled(is_at_bottom)
 
+    def _add_title(self, title: str) -> QListWidgetItem:
+        item = QListWidgetItem(title)
+        # ListWidget 的 delegate 只认每行自己的字体，没设就画 13px，列表的 setFont() 不起作用
+        item.setFont(getFont(FontSize.BODY))
+        item.setToolTip(title)
+        self.title_list.addItem(item)
+        return item
+
     def add(self, dialog: Announcement):
         """添加一个公告条目"""
         # 将标题添加到左侧标题栏
         title = dialog.title
         dialog.setParent(self)
-        item = QListWidgetItem(title)
-        item.setToolTip(title)
-        self.title_list.addItem(item)
+        self._add_title(title)
 
         # 将内容添加到右侧内容栏
         self.content_stack.addWidget(dialog)
@@ -503,19 +479,12 @@ class AnnouncementBoard(FramelessDialog):
     def _apply_styles(self):
         """应用主题样式到各个组件"""
         self.sidebar.setStyleSheet(render_qss(_SIDEBAR_QSS))
-        self.title_list.setStyleSheet(render_qss(_LIST_QSS))
         self.footer.setStyleSheet(render_qss(_FOOTER_QSS))
-        self._apply_content_style(render_qss(_CONTENT_QSS, selection=accent_tint()))
-        self.titleBar.setStyleSheet(render_qss(_TITLE_BAR_QSS))
+        self._apply_markdown_css()
         self.setStyleSheet(render_qss("AnnouncementBoard { background-color: $window; }"))
 
-    def _apply_content_style(self, qss: str):
-        """应用内容区域样式并加载 Markdown CSS"""
-        # 应用 QSS 样式
-        for title, widget in self.title_content_map.items():
-            if hasattr(widget, "content"):
-                widget.content.setStyleSheet(qss)
-
+    def _apply_markdown_css(self):
+        """按当前主题给内容区域加载 Markdown CSS"""
         # 加载 GitHub Markdown 样式
         css_path = (
             "./assets/styles/github-markdown-dark.css" if isDarkTheme() else "./assets/styles/github-markdown-light.css"

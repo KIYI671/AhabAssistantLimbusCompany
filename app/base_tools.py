@@ -1,7 +1,7 @@
 from typing import Callable, Union
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -20,28 +20,20 @@ from qfluentwidgets import (
     LineEdit,
     PushButton,
     RoundMenu,
+    SimpleCardWidget,
     SpinBox,
     SplitToolButton,
     ToggleToolButton,
     ToolButton,
     ToolTipFilter,
     ToolTipPosition,
-    qconfig,
 )
 from qfluentwidgets import FluentIcon as FIF
 from qfluentwidgets.components.settings.setting_card import SettingIconWidget
 
 from app import *
-from app.common.theme import Spacing, render_qss
+from app.common.theme import Spacing
 from module.config import cfg
-
-_SETTING_LAYOUT_QSS = """
-    BaseSettingLayout {
-        border: 1px solid $border;
-        border-radius: $radius_control;
-        padding: $spacing_s;
-    }
-"""
 
 
 class BaseLayout(QFrame):
@@ -55,9 +47,10 @@ class BaseLayout(QFrame):
         self.hBoxLayout.setAlignment(Qt.AlignCenter)
 
 
-class BaseSettingLayout(QFrame):
+class BaseSettingLayout(SimpleCardWidget):
     def __init__(self, box_type=0, parent=None):
         super().__init__(parent=parent)
+        self.setContentsMargins(Spacing.S, Spacing.S, Spacing.S, Spacing.S)
         if box_type == 0:
             pass
         elif box_type == 1:
@@ -66,13 +59,6 @@ class BaseSettingLayout(QFrame):
         else:
             self.BoxLayout = QVBoxLayout(self)
             self.BoxLayout.setContentsMargins(0, 0, 0, 0)
-
-        # 监听主题变化
-        self._apply_theme_style()
-        qconfig.themeChanged.connect(self._apply_theme_style)
-
-    def _apply_theme_style(self):
-        self.setStyleSheet(render_qss(_SETTING_LAYOUT_QSS))
 
     def add(self, tool):
         if isinstance(tool, QWidget):
@@ -331,9 +317,6 @@ class BaseLabel(BaseLayout):
         self.config_name = config_name
         self.label = BodyLabel(config_name)
         self.text = config_name
-        self.label.setFont(QFont("Microsoft YaHei UI", 12))
-        if cfg.zoom_scale != 0:
-            self.label.setStyleSheet("font-size: 16px;")
         self.hBoxLayout.addWidget(self.label, Qt.AlignLeft)
         self.hBoxLayout.setContentsMargins(Spacing.XS, 0, 0, 0)
         self.setFixedHeight(25)
