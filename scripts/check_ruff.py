@@ -9,7 +9,6 @@ ROOT = Path(__file__).resolve().parent.parent
 # 仅放行既有历史文件，只减不增；通过后续重构修完 lint 后请从此处移除。
 LEGACY_RUFF_ALLOWLIST = frozenset(
     {
-        "app/__init__.py",
         "app/base_combination.py",
         "app/base_tools.py",
         "app/farming_interface.py",
@@ -29,11 +28,8 @@ LEGACY_RUFF_ALLOWLIST = frozenset(
         "module/config/__init__.py",
         "module/config/config.py",
         "module/ocr/__init__.py",
-        "module/resource_sync/__init__.py",
         "module/resource_sync/manifest.py",
-        "module/resource_sync/service.py",
         "module/resource_sync/state.py",
-        "module/update/check_update.py",
         "scripts/build.py",
         "scripts/build_image_resource_manifest.py",
         "scripts/export-requirements-from-uv-lock.py",
@@ -44,8 +40,6 @@ LEGACY_RUFF_ALLOWLIST = frozenset(
         "tasks/battle/battle.py",
         "tasks/mirror/mirror.py",
         "tasks/teams/team_formation.py",
-        "tasks/tools/__init__.py",
-        "tasks/tools/ui_style.py",
         "updater.py",
         "utils/archive_7z.py",
     }

@@ -20,6 +20,7 @@ LEGACY_HARDCODED_COLOR_FILES = frozenset(
         "app/page_card.py",
         "app/team_setting_card.py",
         "app/theme_pack_setting_interface.py",
+        "app/tools/ui_style.py",
         "app/widget/dev_watermark.py",
     }
 )
@@ -32,8 +33,8 @@ LEGACY_QT_TRANSLATE_NOOP_MISUSE_FILES = frozenset(
         "app/setting_interface.py",
         "app/team_setting_card.py",
         "app/tools_interface.py",
-        "module/update/check_update.py",
-        "tasks/base/script_task_scheme.py",
+        "app/workers/script_task.py",
+        "app/workers/update.py",
     }
 )
 
