@@ -727,10 +727,11 @@ class SimulatorControl(AbstractInput):
             _swipe,
         )
 
-    def close_current_app(self):
+    def close_current_app(self) -> bool:
         if self.simulator_device is None:
             self.get_simulator()
         self._call_with_reconnect("关闭游戏", lambda: self.simulator_device.app_stop(self.game_package_name))
+        return True
 
     def check_game_alive(self) -> bool:
         """检查游戏是否存活

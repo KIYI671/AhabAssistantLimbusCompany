@@ -101,8 +101,7 @@ class _EmulatorBackend(GameBackend, ABC):
         if device is None:
             log.warning("模拟器连接当前不可用，跳过关闭游戏；后续初始化将重建连接")
             return False
-        device.close_current_app()
-        return True
+        return bool(device.close_current_app())
 
     def is_game_running(self) -> bool:
         device = self._device()

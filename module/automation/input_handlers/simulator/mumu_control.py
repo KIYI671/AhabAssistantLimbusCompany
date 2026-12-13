@@ -325,11 +325,15 @@ class MumuControl(AbstractInput):
         except:
             pass
 
-    def start_game(self):
+    def adb_device(self):
         if self.device is None:
             self.device = adb.device(self.get_mumu_adb_port())
+        return self.device
+
+    def start_game(self):
+        device = self.adb_device()
         try:
-            self.device.app_start(self.game_package_name)
+            device.app_start(self.game_package_name)
         except Exception as e:
             log.error(f"启动游戏失败，失败原因为{str(e)}")
             log.error(
@@ -1338,7 +1342,7 @@ class MumuControl(AbstractInput):
     def get_current_package(self):
         for _ in range(3):
             try:
-                current_package = self.device.app_current().package
+                current_package = self.adb_device().app_current().package
                 log.debug(f"当前应用包名: {current_package}")
                 return current_package
             except AdbError as e:
@@ -1346,8 +1350,12 @@ class MumuControl(AbstractInput):
                 continue
         return ""
 
-    def close_current_app(self):
-        log.info("Close Current App")
-        if self.get_current_package() is None:
-            return
-        self.device.app_stop(self.get_current_package())
+    def close_current_app(self) -> bool:
+        # 停止游戏包而不是前台应用：游戏在后台时前台可能是桌面启动器
+        try:
+            self.adb_device().app_stop(self.game_package_name)
+        except Exception as e:
+            log.warning(f"关闭模拟器内的游戏失败: {type(e).__name__}: {e}")
+            return False
+        log.info("已关闭模拟器内的游戏")
+        return True
