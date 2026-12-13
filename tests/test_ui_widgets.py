@@ -78,6 +78,30 @@ def test_mirror_team_rows_line_up(qapp) -> None:
     assert vertical_extent(rows[0], rows[0].button.button) == vertical_extent(rows[0], rows[0].remark_name)
 
 
+def _tab_stops(root):
+    stops, widget = [], root
+    for _ in range(1000):
+        widget = widget.nextInFocusChain()
+        if widget is root:
+            break
+        if root.isAncestorOf(widget) and widget.isVisible() and widget.focusPolicy() & Qt.FocusPolicy.TabFocus:
+            stops.append(widget)
+    return stops
+
+
+def test_tab_skips_the_arrow_buttons_of_a_number_box(qapp) -> None:
+    from app.page_card import PageMirror
+
+    page = PageMirror()
+    page.show()
+    qapp.processEvents()
+
+    spin_box = page.mirror_count.box.spin_box
+    stops = _tab_stops(page.mirror_count)
+    assert spin_box in stops
+    assert not [stop for stop in stops if stop.parent() is spin_box and stop is not spin_box.lineEdit()]
+
+
 def test_arrow_keys_in_the_settings_nav_scroll_to_the_chosen_group(settings_page) -> None:
     nav = settings_page.setting_nav
     QTest.keyClick(nav.nav_list, Qt.Key.Key_Down)
