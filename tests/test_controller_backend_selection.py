@@ -63,7 +63,9 @@ class FakePlayCoverBackend(GameBackend):
         return True
 
     def start_game(self): ...
-    def stop_game(self): ...
+    def stop_game(self):
+        return False
+
     def is_game_running(self):
         return False
 
