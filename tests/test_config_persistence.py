@@ -30,3 +30,53 @@ def test_restart_reads_back_saved_settings(make_config) -> None:
     restarted = make_config()
 
     assert restarted.get_value("game_path") == "D:/Games/LimbusCompany.exe"
+
+
+def test_stale_process_save_keeps_settings_changed_by_another_process(make_config) -> None:
+    # 两个实例各有一份内存配置，等同主桌面与桌面分身两个进程共用一个 config.yaml
+    main_desktop = make_config()
+    twin = make_config()
+
+    main_desktop.set_value("game_path", "D:/Games/LimbusCompany.exe")
+    main_desktop.flush()
+    twin.set_value("zoom_scale", 150)
+    twin.flush()
+
+    on_disk = make_config()
+    assert on_disk.get_value("game_path") == "D:/Games/LimbusCompany.exe"
+    assert on_disk.get_value("zoom_scale") == 150
+    # 分身写盘时顺带采纳了主桌面的新值，之后再写也不会把它改回去
+    assert twin.get_value("game_path") == "D:/Games/LimbusCompany.exe"
+
+
+def test_startup_save_keeps_setting_another_process_saved_while_loading(make_config, monkeypatch) -> None:
+    from module.config.config import Config
+
+    main_desktop = make_config()
+    backup_then_main_desktop_saves = Config.backup_config
+
+    # 分身启动时在读盘之后、首次写盘之前，主桌面保存了一项设置
+    def main_desktop_saves_meanwhile(self) -> None:
+        monkeypatch.setattr(Config, "backup_config", backup_then_main_desktop_saves)
+        backup_then_main_desktop_saves(self)
+        main_desktop.set_value("game_path", "D:/Games/LimbusCompany.exe")
+        main_desktop.flush()
+
+    monkeypatch.setattr(Config, "backup_config", main_desktop_saves_meanwhile)
+    twin = make_config()
+
+    assert twin.get_value("game_path") == "D:/Games/LimbusCompany.exe"
+    assert make_config().get_value("game_path") == "D:/Games/LimbusCompany.exe"
+
+
+def test_reload_from_disk_keeps_unsaved_local_changes(make_config) -> None:
+    main_desktop = make_config()
+    twin = make_config()
+    twin.unsaved_set_value("zoom_scale", 125)
+
+    main_desktop.set_value("game_path", "E:/Limbus/LimbusCompany.exe")
+    main_desktop.flush()
+    twin.reload_from_disk()
+
+    assert twin.get_value("game_path") == "E:/Limbus/LimbusCompany.exe"
+    assert twin.get_value("zoom_scale") == 125
