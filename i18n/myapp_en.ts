@@ -1725,6 +1725,14 @@ The code will overwrite your current team settings.</translation>
     </message>
 </context>
 <context>
+    <name>FarmingInterfaceRight</name>
+    <message>
+        <location filename="../app/farming_interface.py" line="1028"/>
+        <source>任务开始后，日志显示在这里</source>
+        <translation>Logs appear here once a task starts</translation>
+    </message>
+</context>
+<context>
     <name>HotketInputCard</name>
     <message>
         <location filename="../app/base_combination.py" line="1418"/>
