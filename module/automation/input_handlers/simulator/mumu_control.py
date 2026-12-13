@@ -1353,9 +1353,12 @@ class MumuControl(AbstractInput):
                 continue
         return ""
 
-    def close_current_app(self):
-        log.info("Close Current App")
+    def close_current_app(self) -> bool:
+        # 停止游戏包而不是前台应用：游戏在后台时前台可能是桌面启动器
         try:
             self.adb_device().app_stop(self.game_package_name)
         except Exception as e:
-            log.warning(f"关闭游戏失败: {e}")
+            log.warning(f"关闭模拟器内的游戏失败: {type(e).__name__}: {e}")
+            return False
+        log.info("已关闭模拟器内的游戏")
+        return True

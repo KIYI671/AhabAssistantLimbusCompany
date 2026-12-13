@@ -58,6 +58,7 @@ class GameInBackgroundDevice:
 
     def close_current_app(self):
         self.calls.append("close_current_app")
+        return True
 
     def close_simulator(self):
         self.calls.append("close_simulator")
