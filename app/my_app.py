@@ -209,6 +209,36 @@ class MainWindow(FramelessWindow):
 
         self.show()
 
+        # 最后调整 将右下角作为可见标识 确保完整窗口在屏幕内
+        # 选择右下角是考虑更新弹窗出现会导致无法移动窗口且确认按钮在下方 见 #1072
+        geometry = self.geometry()
+        screen = QApplication.screenAt(geometry.center())
+        if screen is None:
+            screen = QApplication.primaryScreen()
+        if screen is not None:
+            available = screen.availableGeometry()
+            new_x = geometry.x()
+            new_y = geometry.y()
+
+            # 右下角超出屏幕右/下边界时，整体左移/上移
+            right = geometry.x() + geometry.width()
+            bottom = geometry.y() + geometry.height()
+            if right > available.right() + 1:
+                new_x -= right - (available.right() + 1)
+            if bottom > available.bottom() + 1:
+                new_y -= bottom - (available.bottom() + 1)
+
+            # 左上角不能越界 防止无法移动窗口
+            if new_x < available.left():
+                new_x = available.left()
+            if new_y < available.top():
+                new_y = available.top()
+
+            if new_x != geometry.x() or new_y != geometry.y():
+                self.move(new_x, new_y)
+        else:
+            log.warning("获取屏幕信息失败，无法确保窗口在屏幕内")
+
         # 初始化进度环
         self.set_ring()
         # 启动阶段先走软件更新检查，再决定是否继续执行资源同步。
