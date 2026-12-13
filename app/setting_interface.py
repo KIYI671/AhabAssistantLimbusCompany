@@ -41,6 +41,7 @@ from app.theme_pack_setting_interface import ThemePackSettingDialog
 from app.widget.setting_nav import SettingNav
 from app.workers.update import check_update
 from module.config import cfg, theme_list
+from module.controller import registry
 from module.system.scheduler import ScheduleHelper
 from utils.adb_endpoint import normalize_adb_host
 
@@ -727,7 +728,8 @@ class SettingInterface(QWidget):
         self.win_input_type_card.retranslateUi()
 
     def __onSimulatorTypeChanged(self):
-        self.bluestacks_instance_setting_card.setVisible(cfg.get_value("simulator_type") == 1)
+        emulator = registry.find(simulator=True, simulator_type=cfg.get_value("simulator_type"))
+        self.bluestacks_instance_setting_card.setVisible(emulator.capabilities.supports_instance_name)
         self.simulator_setting_group.adjustSize()
 
     def __onZoomCardValueChanged(self):
