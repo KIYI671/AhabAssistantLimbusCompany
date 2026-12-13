@@ -65,8 +65,8 @@ _QWIDGETSIZE_MAX = (1 << 24) - 1
 
 
 class PageCard(QFrame):
-    # 右边距给悬浮滚动条留位置；底下的常规/高级切换用同一组左右边距才能和设置行对齐
-    CONTENT_MARGINS = (Spacing.S, Spacing.S, Spacing.L, Spacing.S)
+    # 右边距给悬浮滚动条留位置，左边跟着一样宽，内容才在页里居中；底下的常规/高级切换用同一组左右边距才能和设置行对齐
+    CONTENT_MARGINS = (Spacing.L, Spacing.S, Spacing.L, Spacing.S)
 
     def __init__(self, parent=None):
         super().__init__(parent=parent)
@@ -110,6 +110,12 @@ class PageCard(QFrame):
         # 滚动区默认的最小宽和内容无关，外层按 Tab 宽分配时会把设置行挤出右边
         content = max(page.minimumSizeHint().width() for page in (self.page_general, self.page_advanced))
         return super().minimumSizeHint().expandedTo(QSize(content, 0))
+
+    def sizeHint(self):
+        # 外层按 stretch 分宽度时，sizeHint 也算下限：只让放不下的内容撑宽页，页宽才不随内容变
+        hint = super().sizeHint()
+        hint.setWidth(self.minimumSizeHint().width())
+        return hint
 
     def event(self, event):
         # Fluent 勾选框的 QSS 带 29px 最小宽，布局会照这个把文字挤掉；外层按文字宽度算最小宽，放不下时整页放宽。
