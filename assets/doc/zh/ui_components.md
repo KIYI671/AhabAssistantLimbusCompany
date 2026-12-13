@@ -24,10 +24,10 @@
 
 ## 主题配色表（`app/common/theme.py`）
 
-- **按用途取色（semantic token）**：手写 `QPainter` 绘制与动态样式统一通过 `theme_palette()` 获取颜色，不要在控件里散落 `isDarkTheme()` 加 hard coded 黑白或 alpha 值。`ThemePalette` 共 14 个字段，按用途分组：
+- **按用途取色（semantic token）**：手写 `QPainter` 绘制与动态样式统一通过 `theme_palette()` 获取颜色，不要在控件里散落 `isDarkTheme()` 加 hard coded 黑白或 alpha 值。`ThemePalette` 共 13 个字段，按用途分组：
   - 文字：`text_primary`（正文、标题、选中项）、`text_secondary`（次要文字、未选中的导航项）、`text_muted`（提示、占位文字）。
   - 图标：`icon_secondary`（次要图标）。
-  - 底色：`window`（窗口与页面背景）、`surface`（输入框、卡片等控件底色）、`surface_subtle`（侧边栏、底部按钮区、浮层）。
+  - 底色：`window`（窗口与页面背景）、`surface_subtle`（侧边栏、底部按钮区、浮层）。
   - 填充：`fill_subtle`（静止状态的浅底）、`fill_hover`（悬停）、`fill_selected`（选中、按下）。
   - 线条：`divider`（区域分隔线、卡片描边）、`border`（控件边框）、`border_strong`（需要明显可见的边框）。
   - 状态色：`attention`（警告、错误文字）。
@@ -120,7 +120,7 @@
   ```python
   QSS = """
       #panel {
-          background: $surface;
+          background: $surface_subtle;
           border: 1px solid $divider;
           border-radius: $radius_overlay;
           padding: $spacing_m $spacing_l;

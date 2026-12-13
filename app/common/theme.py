@@ -43,7 +43,6 @@ class ThemePalette:
     text_muted: QColor
     icon_secondary: QColor
     window: QColor
-    surface: QColor
     surface_subtle: QColor
     fill_subtle: QColor
     fill_hover: QColor
@@ -61,7 +60,6 @@ def _light_palette() -> ThemePalette:
         text_muted=QColor(0, 0, 0, 140),
         icon_secondary=QColor("#787878"),
         window=QColor("#ffffff"),
-        surface=QColor("#ffffff"),
         surface_subtle=QColor("#f5f5f5"),
         fill_subtle=QColor(0, 0, 0, 8),
         fill_hover=QColor(0, 0, 0, 15),
@@ -80,7 +78,6 @@ def _dark_palette() -> ThemePalette:
         text_muted=QColor(255, 255, 255, 140),
         icon_secondary=QColor("#a0a0a0"),
         window=QColor("#1c1c1c"),
-        surface=QColor("#1e1e1e"),
         surface_subtle=QColor("#2d2d2d"),
         fill_subtle=QColor(255, 255, 255, 13),
         fill_hover=QColor(255, 255, 255, 20),
