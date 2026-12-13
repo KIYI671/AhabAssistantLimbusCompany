@@ -39,6 +39,28 @@ def test_mirror_task_progress_shows_a_progress_bar() -> None:
     assert [(bar.value(), bar.maximum()) for bar in bars] == [(1, 3)]
 
 
+def test_unlimited_mirror_runs_show_the_count_over_infinity() -> None:
+    from app import mediator
+    from app.page_card import PageMirror
+
+    page = PageMirror()
+    mediator.mirror_signal.emit(1, 3)
+    mediator.mirror_signal.emit(5, 9999)
+
+    assert page.bar.text().endswith("：5 / ∞")
+
+
+def test_mirror_progress_bar_hides_when_no_runs_are_planned() -> None:
+    from app import mediator
+    from app.page_card import PageMirror
+
+    page = PageMirror()
+    mediator.mirror_signal.emit(1, 3)
+    mediator.mirror_signal.emit(0, 0)
+
+    assert not page.bar.isVisibleTo(page)
+
+
 def test_mirror_progress_bar_spans_the_settings_switcher(qapp) -> None:
     from app import mediator
     from app.base_combination import TextProgressBar
