@@ -6,6 +6,7 @@ from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QGridLayout,
     QHBoxLayout,
     QSizePolicy,
     QStackedWidget,
@@ -402,12 +403,7 @@ class FarmingInterface(QWidget):
         self.hbox_layout.setContentsMargins(0, 0, 0, 0)
         self.hbox_layout.setSpacing(Spacing.L)
         self.hbox_layout_left = QVBoxLayout()
-        self.hbox_layout_center = QHBoxLayout()
         self.hbox_layout_right = QVBoxLayout()
-        # 左右两栏各占一个顶部 Tab 宽，中间占两个；中间的设置页居中，宽度见 _fit_center_width
-        self.hbox_layout.addLayout(self.hbox_layout_left, stretch=1)
-        self.hbox_layout.addLayout(self.hbox_layout_center, stretch=2)
-        self.hbox_layout.addLayout(self.hbox_layout_right, stretch=1)
 
         """
         self.setWidget(self.scroll_widget)
@@ -420,12 +416,11 @@ class FarmingInterface(QWidget):
         self.interface_right = FarmingInterfaceRight()
         self.listener = None
         self.hbox_layout_left.addWidget(self.interface_left)
-        self.hbox_layout_center.addStretch()
-        self.hbox_layout_center.addWidget(self.interface_center)
-        self.hbox_layout_center.addStretch()
-        self.interface_center.setting_page.currentChanged.connect(self._fit_center_width)
-        self._fit_center_width()
         self.hbox_layout_right.addWidget(self.interface_right)
+        # 左右两栏各占一个顶部 Tab 宽，中间占两个
+        self.hbox_layout.addLayout(self.hbox_layout_left, stretch=1)
+        self.hbox_layout.addWidget(self.interface_center, stretch=2)
+        self.hbox_layout.addLayout(self.hbox_layout_right, stretch=1)
         # self.setStyleSheet("border: 1px solid black;")
         # 启动快捷键监听
 
@@ -437,23 +432,6 @@ class FarmingInterface(QWidget):
         if self.listener:
             self.listener.stop()
             self.listener = None
-
-    def _fit_center_width(self):
-        center = self.interface_center
-        current = center.setting_page.currentWidget()
-        # QStackedWidget 的最小宽取所有页里最大的。只算和当前页同一种宽度的页：窗口窄到放不下时，
-        # 非镜牢页一起按其中最宽的内容放宽，切页时宽度不变；镜牢页的内容也不会把其他页撑宽
-        for i in range(center.setting_page.count()):
-            widget = center.setting_page.widget(i)
-            same_kind = (widget is center.mirror) == (current is center.mirror)
-            policy = widget.sizePolicy()
-            policy.setHorizontalPolicy(QSizePolicy.Policy.Preferred if same_kind else QSizePolicy.Policy.Ignored)
-            widget.setSizePolicy(policy)
-        page = _MIRROR_PAGE_EIGHTHS if current is center.mirror else _PAGE_EIGHTHS
-        side = (_CENTER_EIGHTHS - page) // 2
-        self.hbox_layout_center.setStretch(0, side)
-        self.hbox_layout_center.setStretch(1, page)
-        self.hbox_layout_center.setStretch(2, side)
 
     def _listener_start(self):
         self._listener_stop()
@@ -921,11 +899,9 @@ class FarmingInterfaceLeft(QWidget):
         self.sync_pause_resume_button()
 
 
-# 中间栏宽两个顶部 Tab，按 1/8 个 Tab 分配；设置页平时占 1.25 个 Tab 宽，镜牢页一行放的控件多，铺满中间栏。
-# 两边各留 (中间栏 - 页) / 2，两者之差是奇数时会被取整成两边都不留
-_CENTER_EIGHTHS = 16
-_PAGE_EIGHTHS = 10
-_MIRROR_PAGE_EIGHTHS = 16
+# 中间栏宽两个顶部 Tab，按 1/8 个 Tab 分成三列，中间一列 1.25 个 Tab 宽。常规/高级切换和设置页放在中间一列，
+# 镜牢页一行放的控件多，横跨三列
+_COLUMN_EIGHTHS = (3, 10, 3)
 
 
 class FarmingInterfaceCenter(QWidget):
@@ -944,8 +920,14 @@ class FarmingInterfaceCenter(QWidget):
 
     def __init_widget(self):
         # self.setting_box = CardWidget()
-        self.vbox = QVBoxLayout(self)
-        self.vbox.setContentsMargins(0, 0, 0, 0)
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(0)
+        # 和镜牢页列表下面几个控件之间的间距一致
+        self.grid.setVerticalSpacing(Spacing.M)
+        for column, eighths in enumerate(_COLUMN_EIGHTHS):
+            self.grid.setColumnStretch(column, eighths)
+        self.grid.setRowStretch(0, 1)
 
         self.setting_page = PopUpAniStackedWidget(self)
         self.pivot_stack = QStackedWidget(self)
@@ -970,11 +952,28 @@ class FarmingInterfaceCenter(QWidget):
         left, _, right, _ = PageCard.CONTENT_MARGINS
         pivot_row.setContentsMargins(left, 0, right, 0)
         pivot_row.addWidget(self.pivot_stack)
-        # 和镜牢页列表下面几个控件之间的间距一致
-        self.vbox.setSpacing(Spacing.M)
-        self.vbox.addWidget(self.setting_page, 1)
-        self.vbox.addLayout(pivot_row)
+        self.grid.addLayout(pivot_row, 1, 1)
+        self.setting_page.currentChanged.connect(self._fit_page_columns)
+        self._fit_page_columns()
         # self.setting_box.setLayout(self.vbox)
+
+    def _fit_page_columns(self):
+        current = self.setting_page.currentWidget()
+        pages = [self.setting_page.widget(i) for i in range(self.setting_page.count())]
+        # QStackedWidget 的最小宽取所有页里最大的；镜牢页不显示时不算它，否则会把中间一列撑宽
+        policy = self.mirror.sizePolicy()
+        policy.setHorizontalPolicy(
+            QSizePolicy.Policy.Preferred if current is self.mirror else QSizePolicy.Policy.Ignored
+        )
+        self.mirror.setSizePolicy(policy)
+        # 窗口窄到放不下时，中间一列按最宽的非镜牢页放宽；切到镜牢页也保持这个宽度，常规/高级切换才不变宽窄
+        widest = max(page.minimumSizeHint().width() for page in pages if page is not self.mirror)
+        self.grid.setColumnMinimumWidth(1, widest)
+        self.grid.removeWidget(self.setting_page)
+        if current is self.mirror:
+            self.grid.addWidget(self.setting_page, 0, 0, 1, len(_COLUMN_EIGHTHS))
+        else:
+            self.grid.addWidget(self.setting_page, 0, 1)
 
     def __init_setting(self):
         self.setting_page.setCurrentIndex(cfg.get_value("default_page"))
@@ -999,6 +998,7 @@ class FarmingInterfaceCenter(QWidget):
         self.get_reward.retranslateUi()
         self.buy_enkephalin.retranslateUi()
         self.mirror.retranslateUi()
+        self._fit_page_columns()
 
 
 class FarmingInterfaceRight(QWidget):

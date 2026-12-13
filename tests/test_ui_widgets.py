@@ -61,7 +61,7 @@ def test_mirror_progress_bar_hides_when_no_runs_are_planned() -> None:
     assert not page.bar.isVisibleTo(page)
 
 
-def test_mirror_progress_bar_spans_the_settings_switcher(qapp) -> None:
+def test_mirror_progress_bar_spans_the_list_frame(qapp) -> None:
     from app import mediator
     from app.base_combination import TextProgressBar
     from app.farming_interface import FarmingInterface
@@ -78,7 +78,7 @@ def test_mirror_progress_bar_spans_the_settings_switcher(qapp) -> None:
         return widget.mapTo(center, QPoint(0, 0)).x(), widget.width()
 
     bars = [bar for bar in center.mirror.findChildren(TextProgressBar) if bar.isVisible()]
-    assert [span(bar) for bar in bars] == [span(center.mirror.pivot)]
+    assert [span(bar) for bar in bars] == [span(center.mirror.list_frame)]
 
 
 def _farming_pages(qapp, width):
@@ -99,8 +99,9 @@ def _farming_pages(qapp, width):
         page = center.setting_page.widget(i)
         center.setting_page.setCurrentWidget(page)
         QTest.qWait(50)
-        rows = span(page.page_general, page.vbox_general.contentsRect())
-        yield page is center.mirror, span(page), rows, span(center.pivot_stack.currentWidget()), track
+        is_mirror = page is center.mirror
+        rows = span(page.list_frame) if is_mirror else span(page.page_general, page.vbox_general.contentsRect())
+        yield is_mirror, span(page), rows, span(center.pivot_stack.currentWidget()), track
     farming.close()
 
 
@@ -115,9 +116,14 @@ def test_settings_pages_other_than_mirror_share_one_centred_width(qapp, width) -
         assert abs((right - left) - (track_right - track_left) * 10 / 16) <= 1
 
 
-def test_gaps_on_both_sides_of_the_middle_column_match(qapp) -> None:
-    for is_mirror, _, rows, switcher, track in _farming_pages(qapp, 1032):
-        assert abs((switcher[0] - track[0]) - (track[1] - switcher[1])) <= 1
+@pytest.mark.parametrize("width", [1032, 760])
+def test_settings_switcher_keeps_one_width_and_lines_up_with_the_rows(qapp, width) -> None:
+    pages = list(_farming_pages(qapp, width))
+
+    assert len({switcher for _, _, _, switcher, _ in pages}) == 1
+    for is_mirror, _, rows, switcher, track in pages:
+        for content in (rows, switcher):
+            assert abs((content[0] - track[0]) - (track[1] - content[1])) <= 1
         if not is_mirror:
             assert rows == switcher
 
