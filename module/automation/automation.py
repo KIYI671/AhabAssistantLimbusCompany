@@ -18,6 +18,7 @@ from utils.path_manager import path_manager
 from utils.singletonmeta import SingletonMeta
 
 from ..config import cfg
+from ..controller import get_active_backend
 from ..logger import log
 from ..ocr import ocr
 from .input_handlers.input import AbstractInput
@@ -63,35 +64,7 @@ class Automation(metaclass=SingletonMeta):
         """初始化输入处理器，将输入操作如点击、拖动等绑定至实例变量"""
         if self.input_handler:
             self.input_handler = None
-        if cfg.simulator:
-            if cfg.simulator_type == 0:
-                from .input_handlers.simulator.mumu_control import MumuControl
-
-                log.debug("使用MuMu模拟器输入模块")
-                if MumuControl.connection_device is not None:
-                    self.input_handler = MumuControl.connection_device
-            else:
-                from .input_handlers.simulator.simulator_control import SimulatorControl
-
-                log.debug("使用基于PyMiniTouch的通用模拟器输入模块")
-                self.input_handler = SimulatorControl.connection_device
-        else:
-            input_type = cfg.win_input_type
-            if input_type == "background":
-                from .input_handlers.input import BackgroundInput
-
-                log.debug("使用后台点击模块")
-                self.input_handler = BackgroundInput()
-            elif input_type == "foreground":
-                from .input_handlers.input import Input
-
-                log.debug("使用前台点击模块")
-                self.input_handler = Input()
-            elif input_type == "window_move":
-                from .input_handlers.input import WindowMoveInput
-
-                log.debug("使用基于窗口移动的后台点击模块")
-                self.input_handler = WindowMoveInput()
+        self.input_handler = get_active_backend().create_input_handler()
         if self.input_handler is None:
             from .input_handlers.input import BackgroundInput
 
@@ -374,17 +347,10 @@ class Automation(metaclass=SingletonMeta):
             time.sleep(1)
             if time.time() - start_time > 60:
                 log.error("截图超时，尝试重启游戏")
-                import os
-
-                import win32process
-
-                from module.game_and_screen import screen
-
                 try:
-                    _, pid = win32process.GetWindowThreadProcessId(screen.handle.hwnd)
-                    os.system(f"taskkill /F /PID {pid}")
-                except:
-                    pass
+                    get_active_backend().stop_game()
+                except Exception as e:
+                    log.debug(f"截图超时后结束游戏失败: {e}")
                 from tasks.base.script_task_scheme import init_game
 
                 init_game()
