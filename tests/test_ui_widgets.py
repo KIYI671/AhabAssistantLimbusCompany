@@ -98,6 +98,24 @@ def test_gaps_on_both_sides_of_the_middle_column_match(qapp) -> None:
             assert rows == switcher
 
 
+def test_tool_button_keeps_its_width_while_the_tool_runs(qapp) -> None:
+    from app.tools_interface import ToolsInterface
+
+    tools = ToolsInterface()
+    tools.resize(900, 600)
+    tools.show()
+    qapp.processEvents()
+    button = tools.get_screenshot_card.button
+    idle_text, idle_width = button.text(), button.width()
+
+    tools.get_screenshot_card.update_button(is_running=True)
+    qapp.processEvents()
+
+    assert button.text() != idle_text
+    assert button.width() == idle_width
+    tools.close()
+
+
 def test_mirror_team_rows_line_up(qapp) -> None:
     from app.base_combination import MirrorTeamCombination
 
