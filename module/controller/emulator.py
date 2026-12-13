@@ -158,6 +158,7 @@ class MumuBackend(_EmulatorBackend):
         log.debug(
             f"init_game: 模拟器类型=Mumu, 实例编号={instance}, simulator_port={port}, mumu_instance_number={number}"
         )
+        MumuControl.clean_connect()
         MumuControl(instance_number=instance)
 
     def cleanup(self) -> None:
