@@ -1,20 +1,10 @@
-import os
-import platform
 import time
 from time import sleep
 
-import psutil
-
-try:
-    import win32process
-except ImportError:  # 非 Windows 平台没有 pywin32
-    win32process = None
-
 from module.automation import auto
 from module.config import cfg
-from module.game_and_screen import screen
+from module.controller import get_active_backend
 from module.logger import log
-from utils.utils import check_game_running
 
 _last_title_screen_tap_time = 0.0
 _last_simulator_alive_check_time = 0.0
@@ -25,7 +15,8 @@ MIN_TASK_STALL_TIMEOUT = 30
 def ensure_simulator_game_started() -> bool:
     """模拟器模式下确认游戏仍在前台，不在时尝试拉起游戏。"""
     global _last_simulator_alive_check_time
-    if not cfg.simulator:
+    backend = get_active_backend()
+    if not backend.capabilities.is_emulator:
         return False
 
     now = time.time()
@@ -33,27 +24,14 @@ def ensure_simulator_game_started() -> bool:
         return False
     _last_simulator_alive_check_time = now
 
-    if cfg.simulator_type == 0:
-        from module.automation.input_handlers.simulator.mumu_control import (
-            MumuControl,
-        )
-
-        connection_device = MumuControl.connection_device
-    else:
-        from module.automation.input_handlers.simulator.simulator_control import (
-            SimulatorControl,
-        )
-
-        connection_device = SimulatorControl.connection_device
-
-    if connection_device is None:
+    if not backend.is_connected():
         return False
 
-    if connection_device.check_game_alive():
+    if backend.is_game_running():
         return False
 
     log.info("检测到游戏未运行或不在前台，尝试自动启动游戏")
-    connection_device.start_game()
+    backend.start_game()
     sleep(3)
     return True
 
@@ -61,7 +39,7 @@ def ensure_simulator_game_started() -> bool:
 def click_title_screen_safely() -> None:
     """标题页点击入口，避开账号、清缓存和中间弹窗区域。"""
     global _last_title_screen_tap_time
-    if not cfg.simulator:
+    if not get_active_backend().capabilities.is_emulator:
         auto.mouse_click_blank()
         return
 
@@ -78,95 +56,9 @@ def click_title_screen_safely() -> None:
     auto.mouse_click(int(width * x_ratio), int(height * y_ratio))
 
 
-def _game_processes():
-    """遍历名字含 cfg.game_process_name 的进程（与下面的退出等待同一判据）。"""
-    for proc in psutil.process_iter(["name"]):
-        try:
-            proc_name = proc.info["name"] or ""
-            if proc_name and cfg.game_process_name.lower() in proc_name.lower():
-                yield proc
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            continue
-
-
-def _alive_game_processes(procs):
-    """过滤掉已退出/僵尸的进程对象（psutil 的状态查询本身也会抛异常）。"""
-    alive = []
-    for proc in procs:
-        try:
-            if proc.is_running() and proc.status() != psutil.STATUS_ZOMBIE:
-                alive.append(proc)
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            continue
-    return alive
-
-
-def _terminate_game_processes(grace: float = 10.0) -> int:
-    """非 Windows 平台的结束游戏：先 SIGTERM，宽限期内没退出再 SIGKILL。
-
-    返回被处理的进程数（0 = 本来就没在跑，属正常情况）。
-    """
-    procs = list(_game_processes())
-    if not procs:
-        return 0
-    for proc in procs:
-        try:
-            proc.terminate()
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            continue
-    deadline = time.time() + grace
-    while time.time() < deadline and _alive_game_processes(procs):
-        sleep(1)
-    lingering = _alive_game_processes(procs)
-    for proc in lingering:
-        try:
-            proc.kill()
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            continue
-    if lingering:
-        log.warning(f"游戏进程未在 {grace:.0f}s 内退出，已强制结束 {len(lingering)} 个")
-    return len(procs)
-
-
 def kill_game():
     """关闭游戏"""
-    if cfg.simulator:
-        if cfg.simulator_type == 0:
-            from module.automation.input_handlers.simulator.mumu_control import (
-                MumuControl,
-            )
-
-            connection_device = MumuControl.connection_device
-        else:
-            from module.automation.input_handlers.simulator.simulator_control import (
-                SimulatorControl,
-            )
-
-            connection_device = SimulatorControl.connection_device
-        if connection_device is None:
-            log.warning("模拟器连接当前不可用，跳过关闭游戏；后续初始化将重建连接")
-            return
-        connection_device.close_current_app()
-        return
-    if platform.system() == "Windows":
-        from module.game_and_screen import screen
-
-        _, pid = win32process.GetWindowThreadProcessId(screen.handle.hwnd)
-        os.system(f"taskkill /F /PID {pid}")
-    else:
-        # 非 Windows：此前这里直接落到 sleep(10)，进程根本没被结束，
-        # 下面 30 s 的退出等待必然超时（Linux + Proton / 模拟器外置进程均命中）
-        _terminate_game_processes()
-    sleep(10)
-    wait_start = time.time()
-    while True:
-        # 仅当遍历后找不到任何游戏进程时，才认为游戏已退出
-        if not list(_game_processes()):
-            break
-        if time.time() - wait_start > 30:
-            log.warning("等待游戏进程退出超时(30s)，继续后续流程")
-            break
-        sleep(1)
+    get_active_backend().stop_game()
 
 
 def get_task_stall_timeout() -> int:
@@ -205,16 +97,16 @@ def retry():
     为保证稳定性，retry 内循环始终刷新截图，避免复用旧帧导致误判。
     """
     start_time = time.time()
-    is_windows = not cfg.config.simulator
-    if is_windows:
-        saved_hwnd = screen.handle.hwnd
+    backend = get_active_backend()
+    saved_window_id = backend.get_window_id()
     while True:
         if ensure_simulator_game_started():
             start_time = time.time()
             continue
-        if is_windows and screen.handle.hwnd != saved_hwnd:
-            # 句柄发生变化则重置初始时间, 以免误判卡死
-            saved_hwnd = screen.handle.hwnd
+        window_id = backend.get_window_id()
+        if window_id != saved_window_id:
+            # 游戏窗口重建则重置初始时间, 以免误判卡死
+            saved_window_id = window_id
             start_time = time.time()
         if auto.get_restore_time() is not None:
             start_time = max(start_time, auto.get_restore_time())
@@ -245,7 +137,7 @@ def retry():
             continue
         if auto.click_element("base/only_option_assets.png", model="clam"):
             sleep(5)
-            if not check_game_running():
+            if not get_active_backend().is_game_running():
                 log.debug("检测到游戏未运行，调用 init_game() 重新初始化")
                 from tasks.base.script_task_scheme import init_game
 
