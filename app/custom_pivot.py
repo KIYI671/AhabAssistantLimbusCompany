@@ -3,7 +3,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 from qfluentwidgets import Pivot, SegmentedWidget, setCustomStyleSheet, themeColor
 
-from app.common.theme import Radius, Spacing, theme_palette
+from app.common.theme import Radius, theme_palette
 
 
 class FullWidthPivot(Pivot):
@@ -32,7 +32,7 @@ class FullWidthSegmentedWidget(SegmentedWidget):
     """qfluentwidgets 的 SegmentedWidget，选中指示条铺满整个 item（左右让出圆角），和顶部 Tab 一样"""
 
     _INDICATOR_HEIGHT = 3
-    _HEIGHT = Spacing.XXL + Spacing.S
+    _HEIGHT = 40
     # 文字到选中底块顶边和到指示条的距离相同；选择器要带 isSelected，否则比不过 pivot.qss 里的同名规则
     _ITEM_QSS = (
         "SegmentedItem[isSelected=true], SegmentedItem[isSelected=false] "
