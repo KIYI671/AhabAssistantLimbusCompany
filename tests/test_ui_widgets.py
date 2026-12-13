@@ -63,6 +63,21 @@ def _tab_stops(root):
     return stops
 
 
+def test_tab_reaches_the_after_run_card_after_the_task_list(qapp) -> None:
+    from app.farming_interface import FarmingInterface
+
+    farming = FarmingInterface()
+    farming.show()
+    qapp.processEvents()
+    left = farming.interface_left
+
+    stops = _tab_stops(left)
+    task_list_end = stops.index(left.clear_all.button)
+    assert task_list_end < stops.index(left.after_completion_selector.edit_button) < stops.index(
+        left.link_start_button.button
+    )
+
+
 def test_tab_skips_the_arrow_buttons_of_a_number_box(qapp) -> None:
     from app.page_card import PageMirror
 
