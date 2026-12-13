@@ -20,7 +20,6 @@ LEGACY_RUFF_ALLOWLIST = frozenset(
         "app/theme_pack_setting_interface.py",
         "app/windows_toast.py",
         "module/automation/__init__.py",
-        "module/automation/automation.py",
         "module/automation/input_handlers/simulator/mumu_control.py",
         "module/automation/input_handlers/simulator/pyminitouch/__init__.py",
         "module/automation/input_handlers/simulator/pyminitouch/actions.py",

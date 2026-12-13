@@ -7,10 +7,10 @@ import win32gui
 import win32ui
 from PIL import Image
 
-from module.config import cfg
+from module.controller import get_active_backend
 from module.game_and_screen import screen
 from module.logger import log
-from module.my_error.my_error import userStopError, withOutGameWinError
+from module.my_error.my_error import withOutGameWinError
 
 
 class ScreenShot:
@@ -23,45 +23,7 @@ class ScreenShot:
         Returns:
             PIL.Image: 截图图像
         """
-        if cfg.simulator:
-            if cfg.simulator_type == 0:
-                try:
-                    return ScreenShot.mumu_screenshot(gray)
-                except userStopError:
-                    raise
-                except Exception as e:
-                    log.debug(f"MUMU截图报错 {type(e).__name__}: {e}")
-                    return None
-            else:
-                try:
-                    return ScreenShot.adb_screenshot(gray)
-                except userStopError:
-                    raise
-                except Exception as e:
-                    log.debug(f"adb截图报错 {type(e).__name__}: {e}")
-                    return None
-        else:
-            # 将窗口移动到屏幕可见区域，确保获取到完整的内容
-            screen.handle.bring_window_into_view(not cfg.background_click)
-
-        if cfg.background_click:
-            try:
-                return ScreenShot.background_screenshot(gray)
-            except Exception as e:
-                log.debug(f"后台截图报错 {type(e).__name__}: {e}")
-                return None
-        else:
-            try:
-                return ScreenShot.take_screenshot_gdi(gray)
-            except Exception as e:
-                msg = f"GDI截图失败，尝试使用pyautogui截图，错误信息：{e}"
-                log.debug(msg)
-                try:
-                    return ScreenShot.take_screenshot_pyautogui(gray)
-                except Exception as e2:
-                    msg = f"pyautogui截图失败，错误信息：{e2}"
-                    log.debug(msg)
-                    return None
+        return get_active_backend().capture_screenshot(gray)
 
     @staticmethod
     def take_screenshot_gdi(gray: bool = True) -> Image.Image:

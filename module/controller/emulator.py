@@ -89,6 +89,7 @@ class _EmulatorBackend(GameBackend, ABC):
         return self._device() is not None
 
     def create_input_handler(self) -> Any:
+        log.debug(f"使用{self.capabilities.display_name}输入模块")
         return self._device()
 
     def start_game(self) -> None:
