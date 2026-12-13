@@ -62,10 +62,10 @@ class Game(metaclass=SingletonMeta):
             else:
                 return True
 
-        if os.name == "nt" and not cfg.simulator:
-            from module.steam_launch import launch_windows_steam_game
+        if not cfg.simulator:
+            from module.steam_launch import launch_windowed_steam_game
 
-            if launch_windows_steam_game(cfg.set_win_size):
+            if launch_windowed_steam_game(cfg.set_win_size):
                 self.log.info(f"使用 Steam 启动游戏（{cfg.set_win_size}p 窗口模式）")
                 # Steam 可能还在启动游戏，不要立即用 exe 重复启动。
                 sleep(5)
