@@ -4,6 +4,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -120,6 +121,26 @@ def test_tool_button_keeps_its_width_while_the_tool_runs(qapp) -> None:
     assert button.text() != idle_text
     assert button.width() == idle_width
     tools.close()
+
+
+def _edge_pixel(button, hovered):
+    button.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, hovered)
+    image = button.grab().toImage()
+    return image.pixelColor(1, image.height() // 2).name(QColor.NameFormat.HexArgb)
+
+
+@pytest.mark.parametrize("row", ["mirror", "resonate_with_Ahab", "window_setting_button"])
+def test_task_list_buttons_paint_no_background_on_hover(qapp, row) -> None:
+    from app.farming_interface import FarmingInterface
+
+    farming = FarmingInterface()
+    farming.show()
+    qapp.processEvents()
+    widget = getattr(farming.interface_left, row).button
+    button = getattr(widget, "button", widget)
+
+    assert _edge_pixel(button, hovered=True) == _edge_pixel(button, hovered=False)
+    farming.close()
 
 
 def test_mirror_team_rows_line_up(qapp) -> None:

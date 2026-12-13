@@ -59,6 +59,7 @@ from qfluentwidgets import (
     ToolTipPosition,
     TransparentToolButton,
     qconfig,
+    setCustomStyleSheet,
     setFont,
 )
 from qfluentwidgets import FluentIcon as FIF
@@ -102,6 +103,13 @@ from module.system.secret_store import decrypt_string, encrypt_string
 TASK_ROW_HEIGHT = Spacing.XXL
 TASK_ROW_MARGINS = (Spacing.S, 0, Spacing.XS, 0)
 TASK_ROW_BUTTON_SIZE = TASK_ROW_HEIGHT - Spacing.XS
+_NO_HOVER_FILL_QSS = "TransparentToolButton:hover, TransparentToolButton:pressed { background-color: transparent; }"
+
+
+def fit_task_row_button(button: TransparentToolButton) -> None:
+    button.setFixedSize(TASK_ROW_BUTTON_SIZE, TASK_ROW_BUTTON_SIZE)
+    # 整行悬停时已经有浅底，按钮自己再画一块底会叠成一个方框
+    setCustomStyleSheet(button, _NO_HOVER_FILL_QSS, _NO_HOVER_FILL_QSS)
 
 
 class CheckBoxWithButton(HoverRow):
@@ -137,7 +145,7 @@ class CheckBoxWithButton(HoverRow):
         else:
             self.button = ChangePageButton(button_name, parent=self)
             tool_button = self.button.button
-        tool_button.setFixedSize(TASK_ROW_BUTTON_SIZE, TASK_ROW_BUTTON_SIZE)
+        fit_task_row_button(tool_button)
         self.hBoxLayout.addWidget(self.box, stretch=1)
         self.hBoxLayout.addWidget(self.button)
         task_check_box.append(self.box.check_box)
