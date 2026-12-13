@@ -2386,19 +2386,14 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
         <source>高级设置</source>
         <translation>Advanced</translation>
     </message>
-    <message>
-        <location filename="../app/page_card.py" line="565"/>
-        <source>镜 牢 进 度 </source>
-        <translation>MD Progress</translation>
-    </message>
 </context>
 <context>
     <name>PageMirror</name>
     <message>
         <location filename="../app/page_card.py" line="570"/>
         <location filename="../app/page_card.py" line="588"/>
-        <source>镜 牢 进 度 ( 普 通 ) </source>
-        <translation>MD Progress (Normal)</translation>
+        <source>镜牢进度（普通）：</source>
+        <translation>MD Progress (Normal): </translation>
     </message>
     <message>
         <location filename="../app/page_card.py" line="664"/>
@@ -2489,8 +2484,8 @@ Use the default values and continue?</translation>
     <message>
         <location filename="../app/page_card.py" line="567"/>
         <location filename="../app/page_card.py" line="586"/>
-        <source>镜 牢 进 度 ( 困 难 ) </source>
-        <translation>MD Progress (Hard)</translation>
+        <source>镜牢进度（困难）：</source>
+        <translation>MD Progress (Hard): </translation>
     </message>
 </context>
 <context>
