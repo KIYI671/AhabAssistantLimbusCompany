@@ -88,11 +88,10 @@ def autodaily_exit_to_after_completion_config(exit_setting: list[bool] | tuple[b
 
 def _action_exit_game() -> None:
     backend = get_active_backend()
-    if not backend.is_game_running():
-        log.info("跳过退出游戏：游戏未运行")
-        return
-    backend.stop_game()
-    log.info(f"已执行：退出游戏（{backend.capabilities.display_name}）")
+    if backend.stop_game():
+        log.info(f"已执行：退出游戏（{backend.capabilities.display_name}）")
+    else:
+        log.info("跳过退出游戏：游戏未运行或未连接")
 
 
 def _action_exit_emulator() -> None:

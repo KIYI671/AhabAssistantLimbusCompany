@@ -66,9 +66,11 @@ class Win32Backend(GameBackend):
         while not screen.init_handle():
             sleep(10)
 
-    def stop_game(self) -> None:
+    def stop_game(self) -> bool:
         from module.game_and_screen import screen
 
+        if not self.is_game_running():
+            return False
         hwnd = screen.handle.hwnd
         killed = False
         if hwnd:
@@ -86,6 +88,7 @@ class Win32Backend(GameBackend):
                 log.warning(f"等待游戏进程退出超时({_STOP_WAIT_TIMEOUT}s)，继续后续流程")
                 break
             sleep(1)
+        return True
 
     def is_game_running(self) -> bool:
         import psutil

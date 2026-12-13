@@ -85,9 +85,10 @@ class GameBackend(ABC):
         """
 
     @abstractmethod
-    def stop_game(self) -> None:
+    def stop_game(self) -> bool:
         """
         结束游戏进程，供卡死恢复与收尾动作使用。
+        返回是否实际执行了关闭；游戏未运行或连接不可用时返回 False。
         """
 
     @abstractmethod

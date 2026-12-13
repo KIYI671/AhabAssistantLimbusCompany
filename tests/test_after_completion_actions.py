@@ -18,6 +18,7 @@ import json
 from types import SimpleNamespace
 
 import module.system_actions as system_actions
+from module.controller.emulator import MumuBackend
 from module.after_completion_types import (
     ACTION_EXIT_AALC,
     ACTION_EXIT_EMULATOR,
@@ -40,10 +41,36 @@ class FakeBackend:
 
     def stop_game(self):
         self.calls.append("stop_game")
+        return True
 
     def close_emulator(self):
         self.calls.append("close_emulator")
         return True
+
+
+# 模拟器已连接，但前台应用不是游戏
+class GameInBackgroundDevice:
+    def __init__(self):
+        self.calls = []
+
+    def check_game_alive(self):
+        return False
+
+    def close_current_app(self):
+        self.calls.append("close_current_app")
+
+    def close_simulator(self):
+        self.calls.append("close_simulator")
+
+
+class ConnectedMumu(MumuBackend):
+    def __init__(self, device):
+        super().__init__(SimpleNamespace())
+        self.device = device
+        self.calls = device.calls
+
+    def _device(self):
+        return self.device
 
 
 def run(backend, suspended=False):
@@ -59,6 +86,7 @@ print(json.dumps({
     "pc": run(FakeBackend(is_emulator=False, supports_emulator_lifecycle=False)),
     "mumu": run(FakeBackend(is_emulator=True, supports_emulator_lifecycle=True)),
     "adb": run(FakeBackend(is_emulator=True, supports_emulator_lifecycle=False)),
+    "mumu_game_in_background": run(ConnectedMumu(GameInBackgroundDevice())),
     "queued": run(FakeBackend(is_emulator=True, supports_emulator_lifecycle=True), suspended=True),
 }))
 """
@@ -84,5 +112,6 @@ def test_after_completion_exits_game_and_emulator_according_to_backend_capabilit
         "pc": {"calls": ["stop_game"], "exit_aalc": True},
         "mumu": {"calls": ["stop_game", "close_emulator"], "exit_aalc": True},
         "adb": {"calls": ["stop_game"], "exit_aalc": True},
+        "mumu_game_in_background": {"calls": ["close_current_app", "close_simulator"], "exit_aalc": True},
         "queued": {"calls": [], "exit_aalc": False},
     }
