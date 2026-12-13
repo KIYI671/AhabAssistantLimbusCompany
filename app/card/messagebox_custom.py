@@ -352,14 +352,11 @@ class MessageBoxDate(MessageBox):
 
         self.buttonGroup.setMinimumWidth(480)
 
-    def _picked_date(self) -> datetime.date:
-        return self.datePicker.getDate().toPython()
-
     def _show_hint_for_early_date(self) -> None:
-        self.earliest_hint.setVisible(self._picked_date() < _EARLIEST_DATE.date())
+        self.earliest_hint.setVisible(self.datePicker.getDate().toPython() < _EARLIEST_DATE.date())
 
     def getDateTime(self):
-        picked = datetime.datetime.combine(self._picked_date(), self.timePicker.getTime().toPython())
+        picked = datetime.datetime.combine(self.datePicker.getDate().toPython(), self.timePicker.getTime().toPython())
         # 时间戳为 0 时程序会崩溃，最早只能选到仓库创建那天
         return max(picked, _EARLIEST_DATE)
 

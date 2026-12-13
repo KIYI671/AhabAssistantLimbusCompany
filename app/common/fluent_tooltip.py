@@ -5,14 +5,12 @@ from qfluentwidgets import ToolTipFilter
 
 class _FluentToolTipInstaller(QObject):
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.Type.Enter and isinstance(obj, QWidget) and obj.toolTip() and not _has_own_filter(obj):
+        if event.type() != QEvent.Type.Enter or not isinstance(obj, QWidget) or not obj.toolTip():
+            return False
+        # qfluentwidgets 和本项目都把 ToolTipFilter 的 parent 设成它监听的控件
+        if obj.findChild(ToolTipFilter, options=Qt.FindChildOption.FindDirectChildrenOnly) is None:
             obj.installEventFilter(ToolTipFilter(obj))
         return False
-
-
-def _has_own_filter(widget: QWidget) -> bool:
-    # qfluentwidgets 和本项目都把 ToolTipFilter 的 parent 设成它监听的控件
-    return widget.findChild(ToolTipFilter, options=Qt.FindChildOption.FindDirectChildrenOnly) is not None
 
 
 def install_fluent_tooltips(app: QApplication) -> None:
