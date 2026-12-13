@@ -1,10 +1,9 @@
-import os
-
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QVBoxLayout
 from qfluentwidgets import BodyLabel, StrongBodyLabel, isDarkTheme
 
 from app.common.theme import render_qss
+from module.system.window_theme import set_title_bar_dark
 
 
 class _ToolInstructions(BodyLabel):
@@ -40,25 +39,4 @@ def apply_tool_window_theme(widget, widget_selector: str) -> None:
         }
     """
     widget.setStyleSheet(render_qss(qss, selector=widget_selector))
-    if os.name == "nt":
-        _set_windows_title_bar_theme(widget, dark=isDarkTheme())
-
-
-def _set_windows_title_bar_theme(widget, dark: bool) -> None:
-    try:
-        import ctypes
-        from ctypes import wintypes
-
-        hwnd = int(widget.winId())
-        value = ctypes.c_int(1 if dark else 0)
-        for attr in (20, 19):
-            result = ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                wintypes.HWND(hwnd),
-                attr,
-                ctypes.byref(value),
-                ctypes.sizeof(value),
-            )
-            if result == 0:
-                break
-    except Exception:
-        pass
+    set_title_bar_dark(int(widget.winId()), isDarkTheme())
