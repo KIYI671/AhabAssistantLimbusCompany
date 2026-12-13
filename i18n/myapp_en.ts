@@ -2189,14 +2189,9 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
         <translation>Run order</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="416"/>
-        <source>编队1</source>
-        <translation>Team 1</translation>
-    </message>
-    <message>
-        <location filename="../app/page_card.py" line="635"/>
-        <source>编队</source>
-        <translation>Team</translation>
+        <location filename="../app/base_combination.py" line="430"/>
+        <source>编队{0}</source>
+        <translation>Team {0}</translation>
     </message>
 </context>
 <context>
