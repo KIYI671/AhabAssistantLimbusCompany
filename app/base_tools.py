@@ -523,6 +523,11 @@ class BaseComboBox(BaseLayout):
             self.setToolTip(self.tr(self.toolTip()))
 
 
+def keep_arrows_out_of_tab_order(spin_box: QWidget) -> None:
+    for arrow in spin_box.findChildren(QToolButton):
+        arrow.setFocusPolicy(Qt.NoFocus)
+
+
 class BaseSpinBox(BaseLayout):
     def __init__(
         self, config_name, parent=None, double=False, min_value=0, min_step=1, store: ValueStore | None = None
@@ -541,8 +546,7 @@ class BaseSpinBox(BaseLayout):
         self.spin_box.setMinimum(min_value)
         self.spin_box.setSingleStep(min_step)
         self.spin_box.setAlignment(Qt.AlignCenter)
-        for arrow in self.spin_box.findChildren(QToolButton):
-            arrow.setFocusPolicy(Qt.NoFocus)
+        keep_arrows_out_of_tab_order(self.spin_box)
 
         if store is not None:
             FieldObserver(self, store, config_name, self.load)

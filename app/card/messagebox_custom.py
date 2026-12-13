@@ -19,6 +19,7 @@ from qfluentwidgets import (
 from qfluentwidgets.common.icon import FluentIconBase
 from qfluentwidgets.components.widgets.info_bar import InfoBarIcon, InfoBarPosition
 
+from app.base_tools import keep_arrows_out_of_tab_order
 from app.common.theme import Spacing
 from module.config import cfg
 
@@ -376,6 +377,7 @@ class MessageBoxSpinbox(MessageBox):
         self.cancelButton.setText(self.tr("取消"))
 
         self.box = SpinBox(self)
+        keep_arrows_out_of_tab_order(self.box)
         initial_value = cfg.get_value(config_name, 0)
         max_int = int(max_value)
         self.box.setMinimum(int(min_value))
