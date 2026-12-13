@@ -48,7 +48,7 @@ from module.after_completion_types import (
 )
 from module.automation import auto
 from module.config import TeamSetting, cfg
-from module.controller import get_active_backend
+from module.controller import peek_active_backend, release_backend
 from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
 from module.system_actions import (
@@ -641,13 +641,10 @@ class FarmingInterfaceLeft(QWidget):
             self._disable_setting(self.parent())
             self.create_and_start_script()
         else:
-            backend = get_active_backend()
-            # 手动停止时仍需恢复游戏窗口，但这里不再要求抢前台。
-            backend.reset_window(activate=False)
-            try:
-                backend.cleanup()
-            except Exception:
-                log.exception("停止任务时释放游戏连接失败")
+            # 作用于实际在运行的后端；手动停止时仍需恢复游戏窗口，但这里不再要求抢前台。
+            backend = peek_active_backend()
+            if backend is not None:
+                release_backend(backend)
             self.link_start_button.set_text("Link Start!")
             self._enable_setting(self.parent())
             self.reset_pause_resume_button()

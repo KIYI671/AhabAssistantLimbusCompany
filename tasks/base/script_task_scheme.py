@@ -7,7 +7,7 @@ from playsound3 import playsound
 
 from module.automation import auto
 from module.config import TeamSetting, cfg
-from module.controller import get_active_backend
+from module.controller import GameBackend, get_active_backend, release_backend
 from module.decorator.decorator import begin_and_finish_time_log
 from module.logger import log
 from module.system_actions import (
@@ -256,6 +256,16 @@ def Mirror_task(hooks: TaskHooks | None = None):
 
 def script_task(hooks: TaskHooks | None = None) -> None | int:
     active_hooks = hooks or get_task_hooks()
+    backend = get_active_backend()
+    try:
+        return _run_script_tasks(backend, active_hooks)
+    except BaseException:
+        # 正常结束时 _run_script_tasks 已按顺序恢复窗口、执行收尾动作并释放连接，这里只处理中途退出
+        release_backend(backend)
+        raise
+
+
+def _run_script_tasks(backend: GameBackend, active_hooks: TaskHooks) -> None | int:
     start_time = time()
     # 获取（启动）游戏对游戏窗口进行设置
     init_game()
@@ -263,7 +273,6 @@ def script_task(hooks: TaskHooks | None = None) -> None | int:
 
     if cfg.skip_enkephalin:
         log.info("设置了跳过合成脑啡肽，将不会自动合成\nSet to skip make enkephalin, it will not to do")
-    backend = get_active_backend()
     if backend.capabilities.supports_render_scale_check and backend.get_rendering_scale() == 2:
         log.warning("当前游戏渲染比例为低, 可能会导致识别错误, 建议设置为中或更高")
     if backend.capabilities.supports_window_resize and cfg.set_win_size == 720:

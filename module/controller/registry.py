@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Final
 
+from module.logger import log
 from utils.os_flags import OS_NAME, OsName
 
 from .backend import BackendCapabilities, GameBackend
@@ -110,7 +111,7 @@ def get_active_backend(cfg: Any = None) -> GameBackend:
     """
     返回进程内正在使用的后端。
 
-    每次调用都按当前配置重新匹配：用户在两次运行之间切换了模拟器设置时换成新后端，
+    每次调用都按当前配置重新匹配：用户在两次运行之间切换了模拟器设置时换成新后端并释放旧后端的连接，
     匹配结果不变时复用同一个实例（连接状态保存在实例里）。`cfg` 默认为全局配置。
     """
     global _active_backend
@@ -120,9 +121,42 @@ def get_active_backend(cfg: Any = None) -> GameBackend:
         cfg = global_cfg
     spec = registry.find_for(cfg)
     with _active_lock:
-        if _active_backend is None or _active_backend.capabilities != spec.capabilities:
-            _active_backend = spec.factory(cfg)
+        previous = _active_backend
+        if previous is not None and previous.capabilities == spec.capabilities:
+            return previous
+        current = _active_backend = spec.factory(cfg)
+    # 在锁外释放：断开连接可能要等模拟器响应，不能阻塞其他线程取后端
+    if previous is not None:
+        try:
+            previous.cleanup()
+        except Exception:
+            log.exception(f"切换后端时释放{previous.capabilities.display_name}的连接失败")
+    return current
+
+
+def peek_active_backend() -> GameBackend | None:
+    """
+    返回正在使用的后端实例，不按配置重新匹配；还没有创建过后端时返回 None。
+
+    用于停止任务：用户在任务运行期间改了设置时，仍然作用于实际在运行的那个后端。
+    """
+    with _active_lock:
         return _active_backend
+
+
+def release_backend(backend: GameBackend) -> None:
+    """
+    恢复游戏窗口样式（不切回前台）并释放连接，任一步失败只记录日志。用于停止任务和任务异常退出。
+    """
+    name = backend.capabilities.display_name
+    try:
+        backend.reset_window(activate=False)
+    except Exception:
+        log.exception(f"恢复{name}的游戏窗口失败")
+    try:
+        backend.cleanup()
+    except Exception:
+        log.exception(f"释放{name}的连接失败")
 
 
 def reset_active_backend() -> None:

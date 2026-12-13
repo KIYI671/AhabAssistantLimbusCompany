@@ -1,3 +1,4 @@
+import importlib
 import sys
 from types import ModuleType, SimpleNamespace
 
@@ -10,13 +11,14 @@ from module.controller import (
     GameBackend,
     UnsupportedBackendError,
     get_active_backend,
+    peek_active_backend,
     registry,
     reset_active_backend,
     select_backend,
 )
 from module.controller.emulator import ADB_SPEC, BLUESTACKS_SPEC, MUMU_SPEC, MumuBackend, resolve_mumu_instance
 from module.controller.win32 import WIN32_SPEC
-from utils.os_flags import IS_WIN
+from utils.os_flags import IS_WIN, OS_NAME
 
 
 def make_cfg(simulator: bool, simulator_type: int = 0) -> SimpleNamespace:
@@ -165,3 +167,41 @@ def test_mumu_reconnect_closes_the_previous_nemu_connection_first(monkeypatch):
     backend.connect()
 
     assert calls == ["clean_connect", "connect 2", "clean_connect", "connect 2"]
+
+
+def test_switching_backend_releases_the_previous_backend_connection(monkeypatch):
+    events = []
+
+    def recording_spec(backend_id, simulator_type):
+        class RecordingBackend(FakePlayCoverBackend):
+            capabilities = BackendCapabilities(
+                backend_id=backend_id,
+                display_name=backend_id,
+                platforms=frozenset({OS_NAME}),
+                is_emulator=True,
+                swipe_profile="minitouch",
+            )
+
+            def cleanup(self):
+                events.append(f"cleanup {backend_id}")
+
+        return BackendSpec(RecordingBackend.capabilities, RecordingBackend, simulator_type=simulator_type)
+
+    fresh = BackendRegistry()
+    fresh.register(recording_spec("first", 0))
+    fresh.register(recording_spec("second", 1))
+    monkeypatch.setattr(importlib.import_module("module.controller.registry"), "registry", fresh)
+    reset_active_backend()
+    cfg = make_cfg(simulator=True, simulator_type=0)
+    try:
+        first = get_active_backend(cfg)
+        assert get_active_backend(cfg) is first
+        assert events == []
+
+        cfg.simulator_type = 1
+        second = get_active_backend(cfg)
+
+        assert events == ["cleanup first"]
+        assert peek_active_backend() is second
+    finally:
+        reset_active_backend()

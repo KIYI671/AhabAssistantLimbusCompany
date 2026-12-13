@@ -13,8 +13,10 @@ from .registry import (
     BackendSpec,
     UnsupportedBackendError,
     get_active_backend,
+    peek_active_backend,
     register_backend,
     registry,
+    release_backend,
     reset_active_backend,
     select_backend,
 )
@@ -32,8 +34,10 @@ __all__ = [
     "SwipeProfile",
     "UnsupportedBackendError",
     "get_active_backend",
+    "peek_active_backend",
     "register_backend",
     "registry",
+    "release_backend",
     "reset_active_backend",
     "select_backend",
 ]
