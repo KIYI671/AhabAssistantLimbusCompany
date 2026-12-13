@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -548,6 +549,8 @@ class BaseSpinBox(BaseLayout):
         self.spin_box.setMinimum(min_value)
         self.spin_box.setSingleStep(min_step)
         self.spin_box.setAlignment(Qt.AlignCenter)
+        for arrow in self.spin_box.findChildren(QToolButton):
+            arrow.setFocusPolicy(Qt.NoFocus)
 
         if store is not None:
             FieldObserver(self, store, config_name, self.load)
