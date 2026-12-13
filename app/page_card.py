@@ -608,16 +608,10 @@ class PageMirror(PageCard):
         bar.setFixedHeight(bar.fontMetrics().height() + Spacing.XS)
         self.card_layout.insertWidget(self.card_layout.indexOf(self.mirror_count), bar)
 
-        QT_TRANSLATE_NOOP("PageCard", "镜 牢 进 度 ")
-        if cfg.hard_mirror:
-            text = self.tr("镜 牢 进 度 ( 困 难 ) ")
-        else:
-            text = self.tr("镜 牢 进 度 ( 普 通 ) ")
-
         if total >= 9000:
-            bar.setFormat(f"{text}: %v / ∞")
+            bar.setFormat(f"{self._progress_label()}%v / ∞")
         else:
-            bar.setFormat(f"{text}: %v / %m")
+            bar.setFormat(f"{self._progress_label()}%v / %m")
 
         bar.show()
         bar.setRange(0, total)
@@ -625,29 +619,29 @@ class PageMirror(PageCard):
 
         return bar
 
+    def _progress_label(self) -> str:
+        return self.tr("镜牢进度（困难）：") if cfg.hard_mirror else self.tr("镜牢进度（普通）：")
+
     def update_mirror_bar(self, current: int, total: int):
         """更新进度条 若不存在则新建"""
         if self.bar is not None:
-            if cfg.hard_mirror:
-                text = self.tr("镜 牢 进 度 ( 困 难 ) ")
-            else:
-                text = self.tr("镜 牢 进 度 ( 普 通 ) ")
+            text = self._progress_label()
             if total > self.bar.maximum() and total > 0:
                 self.bar.setRange(0, total)
             self.bar.setValue(current)
             if total >= 9000:
                 self.bar.specialValue = current
-                self.bar.setFormat(f"{text}: %raw / ∞")
+                self.bar.setFormat(f"{text}%raw / ∞")
                 self.bar.setValue(total)
                 self.bar.setUseAni(False)
             elif total <= 0:
                 self.bar.hide()
-                self.bar.setFormat(f"{text}: %v / %m")
+                self.bar.setFormat(f"{text}%v / %m")
             else:
                 if self.bar.isHidden():
                     self.bar.show()
                 self.bar.setUseAni(True)
-                self.bar.setFormat(f"{text}: %v / %m")
+                self.bar.setFormat(f"{text}%v / %m")
         else:
             self.bar = self._create_mirror_bar(current, total)
 
