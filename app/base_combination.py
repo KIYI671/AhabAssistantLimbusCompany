@@ -767,11 +767,15 @@ class BaseSettingCardGroup(SettingCardGroup):
 
 
 class BasePushSettingCard(PushSettingCard):
-    def __init__(self, text, icon: str | QIcon | FluentIconBase, title, content=None, parent=None):
+    def __init__(self, text, icon: str | QIcon | FluentIconBase, title, content=None, parent=None, running_text=None):
         super().__init__(text, icon, title, content, parent)
         self.text = text
         self.title = title
         self.content = content
+        self.idle_text = text
+        self.running_text = running_text
+        self.is_running = False
+        self._keep_button_width()
 
     def add_value_box(self, value: str, max_width: int) -> LineEdit:
         """按钮左边放一个只读值框；LineEdit 固定 33px，按钮高度随字体变化，两者要对齐"""
@@ -787,18 +791,36 @@ class BasePushSettingCard(PushSettingCard):
         return box
 
     def update_button(self, is_running: bool):
+        self.is_running = is_running
+        self._show_state(is_running)
+
+    def _show_state(self, is_running: bool):
         # primaryButton 是 qfluentwidgets setting_card.qss 里 PrimaryPushSettingCard 按钮的样式
+        self.text = self.running_text if is_running else self.idle_text
         self.button.setObjectName("primaryButton" if is_running else "")
-        self.text = self.button.text()
         self.button.setText(self.tr(self.text))
         self.button.style().unpolish(self.button)
         self.button.style().polish(self.button)
         self.button.update()
 
+    def _keep_button_width(self):
+        # primaryButton 左右 padding 12px，普通按钮 36px，两种状态的文字也不一样长；
+        # 按较宽的那种定最小宽，切换状态时按钮宽度不变
+        if self.running_text is None:
+            return
+        self.button.setMinimumWidth(0)
+        widths = []
+        for is_running in (True, False):
+            self._show_state(is_running)
+            widths.append(self.button.sizeHint().width())
+        self._show_state(self.is_running)
+        self.button.setMinimumWidth(max(widths))
+
     def retranslateUi(self):
         self.titleLabel.setText(self.tr(self.title))
         self.contentLabel.setText(self.tr(self.content))
         self.button.setText(self.tr(self.text))
+        self._keep_button_width()
 
 
 class BasePrimaryPushSettingCard(PrimaryPushSettingCard):
