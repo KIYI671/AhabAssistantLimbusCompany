@@ -13,7 +13,7 @@ import numpy as np
 import psutil
 from PIL.Image import Image
 
-from utils.image_utils import ImageUtils
+from utils.image_utils import ImageUtils, MatchingTemplate
 from utils.path_manager import path_manager
 from utils.singletonmeta import SingletonMeta
 
@@ -490,20 +490,27 @@ class Automation(metaclass=SingletonMeta):
                     target, threshold=threshold, my_crop=my_crop,
                     additional_stack=additional_stack + 1,
                 )
-            template = ImageUtils.load_image(target)
-            if target.endswith("assets.png"):
-                bbox = ImageUtils.get_bbox(template)
-                template = ImageUtils.crop(template, bbox)
-            if template is None:
+            frame = self.screenshot
+            if frame is None:
+                return []
+            paths = ImageUtils.existing_image_paths(target, frame.size)
+            if not paths:
                 raise ValueError("读取图片失败")
-            screenshot = np.array(self.screenshot)
+            screenshot = np.array(frame)
             crop_offset = (0, 0)
             if my_crop:
                 crop_offset = (int(round(my_crop[0])), int(round(my_crop[1])))
                 screenshot = ImageUtils.crop(screenshot, my_crop)
-            matches = ImageUtils.match_template_with_multiple_targets(
-                screenshot, template, threshold, min_dist=min_dist
-            )
+            matches = []
+            for candidate in self._load_templates_for_path(target, paths[0], True, frame.size):
+                template = candidate.image
+                if any(a < b for a, b in zip(screenshot.shape[:2], template.shape[:2])):
+                    continue
+                matches = ImageUtils.match_template_with_multiple_targets(
+                    screenshot, template, threshold, min_dist=min_dist
+                )
+                if matches:
+                    break
             if crop_offset != (0, 0):
                 matches = [(x + crop_offset[0], y + crop_offset[1]) for x, y in matches]
             if len(matches) == 0:
@@ -746,23 +753,16 @@ class Automation(metaclass=SingletonMeta):
         gc.collect()  # 强制垃圾回收，清理内存
         log.debug("图片缓存已清除", stacklevel=2)
 
-    def _load_template_for_path(self, target: str, target_path: str, cacheable: bool):
-        cache_key = (target, target_path)
+    def _load_templates_for_path(
+        self, target: str, target_path: str, cacheable: bool, resolution: tuple[int, int]
+    ) -> tuple[MatchingTemplate, ...]:
+        cache_key = (target, target_path, resolution)
         if cacheable and cache_key in self.img_cache:
-            cached = self.img_cache[cache_key]
-            return cached["template"], cached["bbox"]
-
-        template = ImageUtils.load_from_specific_path(target, target_path)
-        if template is None:
-            return None, None
-        if target.endswith("assets.png"):
-            bbox = ImageUtils.get_bbox(template)
-            template = ImageUtils.crop(template, bbox)
-        else:
-            bbox = None
+            return self.img_cache[cache_key]
+        templates = ImageUtils.load_matching_templates(target, target_path, resolution)
         if cacheable:
-            self.img_cache[cache_key] = {"template": template, "bbox": bbox}
-        return template, bbox
+            self.img_cache[cache_key] = templates
+        return templates
 
     @staticmethod
     def _is_valid_match(match_val, threshold) -> bool:
@@ -771,6 +771,23 @@ class Automation(metaclass=SingletonMeta):
             and not math.isinf(match_val)
             and match_val >= threshold
         )
+
+    def _match_template_candidates(self, screenshot, candidates, threshold, model, crop_offset):
+        best = None
+        for candidate in candidates:
+            bbox = candidate.bbox
+            if bbox is not None and crop_offset != (0, 0):
+                dx, dy = crop_offset
+                bbox = (bbox[0] - dx, bbox[1] - dy, bbox[2] - dx, bbox[3] - dy)
+            match = ImageUtils.match_template(screenshot, candidate.image, bbox, model)
+            if match is None:
+                continue
+            center, score = match
+            if self._is_valid_match(score, threshold):
+                return center, score, candidate.source
+            if best is None or score > best[1]:
+                best = center, score, candidate.source
+        return best
 
     MATCH_GAP = 0.15
 
@@ -849,29 +866,39 @@ class Automation(metaclass=SingletonMeta):
                     log.debug(f"当前系统内存总占用率: {current_percent}%，释放图片缓存")
                     self.clear_img_cache()
 
-            existing_paths = ImageUtils.existing_image_paths(target)
+            frame = self.screenshot
+            if frame is None:
+                return None
+            existing_paths = ImageUtils.existing_image_paths(target, frame.size)
             if not existing_paths:
                 log.error(f"未找到图片： {target} ")
                 log.debug(f"无法加载图片: {target}", stacklevel=additional_stack + 3)
                 return None
 
-            screenshot = np.array(self.screenshot)
+            screenshot = np.array(frame)
+            crop_offset = (0, 0)
             if my_crop:
+                crop_offset = (round(my_crop[0]), round(my_crop[1]))
                 screenshot = ImageUtils.crop(screenshot, my_crop)
 
             results = []
             for loaded_path in existing_paths:
-                template, bbox = self._load_template_for_path(target, loaded_path, cacheable)
-                if template is None:
+                candidates = self._load_templates_for_path(target, loaded_path, cacheable, frame.size)
+                result = self._match_template_candidates(screenshot, candidates, threshold, model, crop_offset)
+                if result is None:
                     continue
-                center, matchVal = ImageUtils.match_template(screenshot, template, bbox, model)
+                center, matchVal, source = result
                 matched = self._is_valid_match(matchVal, threshold)
+                log_path = loaded_path
+                if source.resolution is not None:
+                    width, height = source.resolution
+                    log_path = f"{loaded_path}/_resolutions/{width}x{height}"
                 if 0.70 < matchVal < 0.90 and int(matchVal * 1000 + 1e-9) % 10 >= 5:
                     match_fmt = ".3f"
                 else:
                     match_fmt = ".2f"
                 log.debug(
-                    f"目标图片：{target.replace('./assets/images/', '')}, 路径: {loaded_path}, 相似度：{matchVal:{match_fmt}}, 目标位置：{center}",
+                    f"目标图片：{target.replace('./assets/images/', '')}, 路径: {log_path}, 相似度：{matchVal:{match_fmt}}, 目标位置：{center}",
                     stacklevel=additional_stack + 3,
                 )
                 results.append(

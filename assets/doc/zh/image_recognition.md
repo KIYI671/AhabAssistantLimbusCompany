@@ -75,6 +75,20 @@ find_element 返回的坐标是当前游戏窗口客户区坐标，而硬编码�
 2. **文件命名**：含黑幕的完整截图使用 `assets` 后缀，如果只需要bbox用 `bbox` 后缀，只有核心图像的截图不使用 `assets` 后缀
 3. **优先使用含黑幕的完整截图**：便于系统自动计算有效区域，适应UI变化
 
+### 按分辨率提供原生图片
+
+原模板不变。需要适配某个分辨率时，在同一主题和语言目录下添加 `_resolutions/宽x高/`，文件名和相对路径与原模板一致。例如：
+
+```text
+assets/images/default/share/mirror/road_in_mir/legend_assets.png
+assets/images/default/share/_resolutions/1280x720/mirror/road_in_mir/legend_assets.png
+assets/images/default/share/_resolutions/1920x1080/mirror/road_in_mir/legend_assets.png
+```
+
+单目标和多目标模板匹配都会按**游戏客户区截图的实际宽高**选择素材。同一主题和语言内，先尝试尺寸完全一致的原生素材；未找到、无法使用或未达到原阈值时，再按截图高度缩放基准素材。其他分辨率的补丁不会参与匹配。
+
+`*_assets.png` 的原生补丁应使用与目录尺寸一致的黑底画布，将元素放在实际截图的像素位置。仅含元素的小图应直接从目标分辨率截图裁剪。特征匹配和仅用于获取坐标的基准素材仍使用原目录，建议保留基准图。
+
 ### 参数
 
 - 匹配阈值：`threshold=0.8` (80% 相似度)

@@ -1,4 +1,5 @@
 import os
+from dataclasses import dataclass
 
 import cv2
 import numpy as np
@@ -8,6 +9,14 @@ from PIL import Image
 from module.config import cfg
 from module.logger import log
 from utils.path_manager import path_manager
+from utils.template_resources import ScreenSize, TemplateSource, template_sources
+
+
+@dataclass(frozen=True, slots=True)
+class MatchingTemplate:
+    image: np.ndarray
+    bbox: tuple[int, int, int, int] | None
+    source: TemplateSource
 
 
 class ImageUtils:
@@ -77,12 +86,14 @@ class ImageUtils:
         return False, None
 
     @staticmethod
-    def existing_image_paths(image_path):
+    def existing_image_paths(image_path, resolution: ScreenSize | None = None):
         """返回当前有效路径中存在该图片的路径列表。"""
         paths = []
         for path in path_manager.pic_path:
             img_path = os.path.join(f"./assets/images/{path}/{image_path}")
-            if os.path.exists(img_path):
+            if os.path.exists(img_path) or (
+                resolution is not None and next(template_sources(path, image_path, resolution), None) is not None
+            ):
                 paths.append(path)
         if path_manager.current_theme == "dark":
             dark_paths = [path for path in paths if path_manager.is_path_dark(path)]
@@ -117,13 +128,47 @@ class ImageUtils:
             return None
 
     @staticmethod
-    def _prepare_loaded_image(image, resize):
+    def load_matching_templates(
+        image_path: str, target_path: str, resolution: ScreenSize | None
+    ) -> tuple[MatchingTemplate, ...]:
+        """加载同一主题和语言的原生及基准模板；位置模板保留其对应截图上的坐标。"""
+        anchored = image_path.endswith("assets.png")
+        templates = []
+        for source in template_sources(target_path, image_path, resolution):
+            try:
+                with Image.open(source.path) as img:
+                    if not source.accepts_size(img.size, anchored=anchored):
+                        log.warning(f"分辨率模板尺寸不符合要求：{source.path}，实际尺寸 {img.size}")
+                        continue
+                    template = ImageUtils._prepare_loaded_image(
+                        np.array(img),
+                        resize=source.resolution is None,
+                        height=resolution[1] if resolution is not None else None,
+                    )
+                if source.resolution is not None and template.min() == template.max():
+                    log.warning(f"原生模板内没有可匹配的图案：{source.path}")
+                    continue
+                bbox = None
+                if anchored:
+                    x, y, width, height = cv2.boundingRect(template)
+                    if not width or not height:
+                        log.warning(f"空白图片模板：{source.path}")
+                        continue
+                    bbox = (x, y, x + width, y + height)
+                    template = ImageUtils.crop(template, bbox)
+                templates.append(MatchingTemplate(template, bbox, source))
+            except (OSError, ValueError, Image.DecompressionBombError, cv2.error) as e:
+                log.warning(f"无法加载匹配模板 {source.path}：{e}")
+        return tuple(templates)
+
+    @staticmethod
+    def _prepare_loaded_image(image, resize, *, height=None):
         """统一处理磁盘加载出来的模板图片。"""
         channel = image.shape[2] if len(image.shape) > 2 else 1
         if channel > 3:
             image = image[:, :, :3].copy()
         if resize:
-            win_size = cfg.set_win_size
+            win_size = cfg.set_win_size if height is None else height
             # 如果win_size 为2560*1440，则不变，否则将图片缩放到对应的16：9大小
             if win_size < 1440:
                 image = cv2.resize(
@@ -252,12 +297,18 @@ class ImageUtils:
                     )
             if bbox is not None and model != "aggressive":
                 screenshot_crop = screenshot[bbox[1] : bbox[3], bbox[0] : bbox[2]]
+                if bbox[0] >= bbox[2] or bbox[1] >= bbox[3] or any(
+                    a < b for a, b in zip(screenshot_crop.shape[:2], template.shape[:2])
+                ):
+                    return None
                 result = cv2.matchTemplate(screenshot_crop, template, cv2.TM_CCOEFF_NORMED)
                 min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(result)
                 h, w = template.shape[:2]
                 center = (bbox[0] + max_loc[0] + w // 2, bbox[1] + max_loc[1] + h // 2)
                 return center, max_val
             else:
+                if any(a < b for a, b in zip(screenshot.shape[:2], template.shape[:2])):
+                    return None
                 result = cv2.matchTemplate(screenshot, template, cv2.TM_CCOEFF_NORMED)
                 min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(result)
                 h, w = template.shape[:2]
