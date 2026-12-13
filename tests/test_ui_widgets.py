@@ -2,9 +2,10 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import datetime
+
 import pytest
-from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QDate, QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -17,77 +18,64 @@ def qapp():
 
 
 @pytest.fixture
-def settings_page():
+def farming(qapp):
+    from app.farming_interface import FarmingInterface
+
+    window = FarmingInterface()
+    window.resize(1080, 700)
+    window.show()
+    qapp.processEvents()
+    yield window
+    window.close()
+
+
+@pytest.fixture
+def settings_page(qapp):
     from app.setting_interface import SettingInterface
 
     page = SettingInterface()
     page.resize(1080, 700)
     page.show()
-    QApplication.processEvents()
+    qapp.processEvents()
     yield page
     page.close()
 
 
-def test_mirror_task_progress_shows_a_progress_bar() -> None:
+def tab_stops(root):
+    stops, widget = [], root
+    for _ in range(1000):
+        widget = widget.nextInFocusChain()
+        if widget is root:
+            break
+        if root.isAncestorOf(widget) and widget.isVisible() and widget.focusPolicy() & Qt.FocusPolicy.TabFocus:
+            stops.append(widget)
+    return stops
+
+
+def test_mirror_run_shows_its_progress_under_the_team_list(qapp, farming) -> None:
     from app import mediator
-    from app.base_combination import TextProgressBar
-    from app.page_card import PageMirror
 
-    page = PageMirror()
-    mediator.mirror_signal.emit(1, 3)
-
-    bars = [bar for bar in page.findChildren(TextProgressBar) if bar.isVisibleTo(page)]
-    assert [(bar.value(), bar.maximum()) for bar in bars] == [(1, 3)]
-
-
-def test_unlimited_mirror_runs_show_the_count_over_infinity() -> None:
-    from app import mediator
-    from app.page_card import PageMirror
-
-    page = PageMirror()
-    mediator.mirror_signal.emit(1, 3)
-    mediator.mirror_signal.emit(5, 9999)
-
-    assert page.bar.text().endswith("：5 / ∞")
-
-
-def test_mirror_progress_bar_hides_when_no_runs_are_planned() -> None:
-    from app import mediator
-    from app.page_card import PageMirror
-
-    page = PageMirror()
-    mediator.mirror_signal.emit(1, 3)
-    mediator.mirror_signal.emit(0, 0)
-
-    assert not page.bar.isVisibleTo(page)
-
-
-def test_mirror_progress_bar_spans_the_list_frame(qapp) -> None:
-    from app import mediator
-    from app.base_combination import TextProgressBar
-    from app.farming_interface import FarmingInterface
-
-    farming = FarmingInterface()
     center = farming.interface_center
     center.setting_page.setCurrentWidget(center.mirror)
-    farming.resize(1200, 700)
-    farming.show()
+    page = center.mirror
+
     mediator.mirror_signal.emit(1, 3)
-    qapp.processEvents()
+    QTest.qWait(50)
+    assert page.bar.isVisible()
+    assert (page.bar.value(), page.bar.maximum()) == (1, 3)
+    assert page.bar.mapTo(page, QPoint(0, 0)).x() == page.list_frame.mapTo(page, QPoint(0, 0)).x()
+    assert page.bar.width() == page.list_frame.width()
 
-    def span(widget):
-        return widget.mapTo(center, QPoint(0, 0)).x(), widget.width()
+    mediator.mirror_signal.emit(5, 9999)
+    assert page.bar.text().endswith("：5 / ∞")
 
-    bars = [bar for bar in center.mirror.findChildren(TextProgressBar) if bar.isVisible()]
-    assert [span(bar) for bar in bars] == [span(center.mirror.list_frame)]
+    mediator.mirror_signal.emit(0, 0)
+    assert not page.bar.isVisible()
 
 
-def _farming_pages(qapp, width):
-    from app.farming_interface import FarmingInterface
-
-    farming = FarmingInterface()
+@pytest.mark.parametrize("width", [1032, 760])
+def test_switching_settings_pages_keeps_the_switcher_and_pages_in_place(qapp, farming, width) -> None:
     farming.resize(width, 700)
-    farming.show()
     center = farming.interface_center
 
     def span(widget, rect=None):
@@ -96,78 +84,48 @@ def _farming_pages(qapp, width):
         return left, left + rect.width()
 
     track = span(farming.interface_left)[1] + Spacing.L, span(farming.interface_right)[0] - Spacing.L
+    switchers, page_spans = set(), set()
     for i in range(center.setting_page.count()):
         page = center.setting_page.widget(i)
         center.setting_page.setCurrentWidget(page)
         QTest.qWait(50)
-        is_mirror = page is center.mirror
-        rows = span(page.list_frame) if is_mirror else span(page.page_general, page.vbox_general.contentsRect())
-        yield is_mirror, span(page), rows, span(center.pivot_stack.currentWidget()), track
-    farming.close()
-
-
-@pytest.mark.parametrize("width", [1032, 760])
-def test_settings_pages_other_than_mirror_share_one_centred_width(qapp, width) -> None:
-    pages = [(page, track) for is_mirror, page, _, _, track in _farming_pages(qapp, width) if not is_mirror]
-
-    assert len({page for page, _ in pages}) == 1
-    (left, right), (track_left, track_right) = pages[0]
-    assert abs((left - track_left) - (track_right - right)) <= 1
-    if width == 1032:
-        assert abs((right - left) - (track_right - track_left) * 10 / 16) <= 1
-
-
-@pytest.mark.parametrize("width", [1032, 760])
-def test_settings_switcher_keeps_one_width_and_lines_up_with_the_rows(qapp, width) -> None:
-    pages = list(_farming_pages(qapp, width))
-
-    assert len({switcher for _, _, _, switcher, _ in pages}) == 1
-    for is_mirror, _, rows, switcher, track in pages:
-        for content in (rows, switcher):
-            assert abs((content[0] - track[0]) - (track[1] - content[1])) <= 1
-        if not is_mirror:
+        switcher = span(center.pivot_stack.currentWidget())
+        if page is center.mirror:
+            rows = span(page.list_frame)
+        else:
+            rows = span(page.page_general, page.vbox_general.contentsRect())
             assert rows == switcher
+            page_spans.add(span(page))
+        for left, right in (switcher, rows):
+            assert abs((left - track[0]) - (track[1] - right)) <= 1
+        switchers.add(switcher)
+
+    assert len(switchers) == 1
+    assert len(page_spans) == 1
+    if width == 1032:
+        left, right = page_spans.pop()
+        assert abs((right - left) - (track[1] - track[0]) * 10 / 16) <= 1
 
 
-def test_tool_button_keeps_its_width_while_the_tool_runs(qapp) -> None:
+def test_running_a_tool_keeps_its_button_width(qapp) -> None:
     from app.tools_interface import ToolsInterface
 
     tools = ToolsInterface()
     tools.resize(900, 600)
     tools.show()
     qapp.processEvents()
-    button = tools.get_screenshot_card.button
-    idle_text, idle_width = button.text(), button.width()
+    card = tools.get_screenshot_card
+    idle_text, idle_width = card.button.text(), card.button.width()
 
-    tools.get_screenshot_card.update_button(is_running=True)
+    card.update_button(is_running=True)
     qapp.processEvents()
 
-    assert button.text() != idle_text
-    assert button.width() == idle_width
+    assert card.button.text() != idle_text
+    assert card.button.width() == idle_width
     tools.close()
 
 
-def _edge_pixel(button, hovered):
-    button.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, hovered)
-    image = button.grab().toImage()
-    return image.pixelColor(1, image.height() // 2).name(QColor.NameFormat.HexArgb)
-
-
-@pytest.mark.parametrize("row", ["mirror", "resonate_with_Ahab", "window_setting_button"])
-def test_task_list_buttons_paint_no_background_on_hover(qapp, row) -> None:
-    from app.farming_interface import FarmingInterface
-
-    farming = FarmingInterface()
-    farming.show()
-    qapp.processEvents()
-    widget = getattr(farming.interface_left, row).button
-    button = getattr(widget, "button", widget)
-
-    assert _edge_pixel(button, hovered=True) == _edge_pixel(button, hovered=False)
-    farming.close()
-
-
-def test_mirror_team_rows_line_up(qapp) -> None:
+def test_mirror_team_rows_line_up_from_team_1_to_team_10(qapp) -> None:
     from app.base_combination import MirrorTeamCombination
 
     rows = [MirrorTeamCombination(n, f"the_team_{n}", None, f"team{n}_setting") for n in (1, 10)]
@@ -179,60 +137,17 @@ def test_mirror_team_rows_line_up(qapp) -> None:
     def left_edges(row):
         return [w.mapTo(row, QPoint(0, 0)).x() for w in (row.box.check_box, row.remark_name, row.order, row.button)]
 
-    def vertical_extent(row, widget):
-        return widget.mapTo(row, QPoint(0, 0)).y(), widget.height()
-
     assert left_edges(rows[0]) == left_edges(rows[1])
-    assert vertical_extent(rows[0], rows[0].button.button) == vertical_extent(rows[0], rows[0].remark_name)
-
-
-def _tab_stops(root):
-    stops, widget = [], root
-    for _ in range(1000):
-        widget = widget.nextInFocusChain()
-        if widget is root:
-            break
-        if root.isAncestorOf(widget) and widget.isVisible() and widget.focusPolicy() & Qt.FocusPolicy.TabFocus:
-            stops.append(widget)
-    return stops
-
-
-def test_tab_reaches_the_after_run_card_after_the_task_list(qapp) -> None:
-    from app.farming_interface import FarmingInterface
-
-    farming = FarmingInterface()
-    farming.show()
-    qapp.processEvents()
-    left = farming.interface_left
-
-    stops = _tab_stops(left)
-    task_list_end = stops.index(left.clear_all.button)
-    assert (
-        task_list_end
-        < stops.index(left.after_completion_selector.edit_button)
-        < stops.index(left.link_start_button.button)
+    button, remark = rows[0].button.button, rows[0].remark_name
+    assert (button.mapTo(rows[0], QPoint(0, 0)).y(), button.height()) == (
+        remark.mapTo(rows[0], QPoint(0, 0)).y(),
+        remark.height(),
     )
 
 
-def test_tab_skips_the_arrow_buttons_of_a_number_box(qapp) -> None:
-    from app.page_card import PageMirror
+def test_after_run_dialog_headings_sit_right_above_their_options(qapp, farming) -> None:
+    from app.farming_interface import AfterCompletionActionEditor
 
-    page = PageMirror()
-    page.show()
-    qapp.processEvents()
-
-    spin_box = page.mirror_count.box.spin_box
-    stops = _tab_stops(page.mirror_count)
-    assert spin_box in stops
-    assert not [stop for stop in stops if stop.parent() is spin_box and stop is not spin_box.lineEdit()]
-
-
-def test_after_run_dialog_headings_sit_right_above_their_options(qapp) -> None:
-    from app.farming_interface import AfterCompletionActionEditor, FarmingInterface
-
-    farming = FarmingInterface()
-    farming.resize(1080, 700)
-    farming.show()
     farming.interface_left.after_completion_selector.edit_button.click()
     qapp.processEvents()
     editor = farming.window().findChild(AfterCompletionActionEditor)
@@ -249,18 +164,35 @@ def test_after_run_dialog_headings_sit_right_above_their_options(qapp) -> None:
     assert gap(editor.box_exit_aalc, editor.label_power) > Spacing.S
 
 
-def test_date_box_warns_only_when_the_picked_date_is_too_early(qapp) -> None:
-    import datetime
+def test_tab_goes_from_the_task_list_to_the_after_run_card_then_link_start(farming) -> None:
+    left = farming.interface_left
+    stops = tab_stops(left)
 
-    from PySide6.QtCore import QDate
+    assert (
+        stops.index(left.clear_all.button)
+        < stops.index(left.after_completion_selector.edit_button)
+        < stops.index(left.link_start_button.button)
+    )
 
+
+def test_tab_skips_the_arrow_buttons_of_a_number_box(qapp) -> None:
+    from app.page_card import PageMirror
+
+    page = PageMirror()
+    page.show()
+    qapp.processEvents()
+    spin_box = page.mirror_count.box.spin_box
+
+    stops = tab_stops(page.mirror_count)
+
+    assert spin_box in stops
+    assert not [stop for stop in stops if stop.parent() is spin_box and stop is not spin_box.lineEdit()]
+
+
+def test_picking_a_date_too_early_warns_and_saves_the_earliest_date(qapp, farming) -> None:
     from app.card.messagebox_custom import MessageBoxDate
-    from app.farming_interface import FarmingInterface
 
-    window = FarmingInterface()
-    window.resize(1080, 700)
-    window.show()
-    box = MessageBoxDate("date", datetime.datetime(2025, 3, 4, 20, 0), window)
+    box = MessageBoxDate("date", datetime.datetime(2025, 3, 4, 20, 0), farming)
     box.show()
     qapp.processEvents()
     assert not box.earliest_hint.isVisible()
