@@ -343,18 +343,6 @@ class HoverRow(QFrame):
         painter.drawRoundedRect(self.rect(), Radius.CONTROL, Radius.CONTROL)
 
 
-class AccentIconToggleButton(TransparentToolButton):
-    """选中时只把图标换成强调色，不像 ToggleToolButton 那样铺满强调色底"""
-
-    def _postInit(self):
-        self.setCheckable(True)
-
-    def _drawIcon(self, icon, painter, rect, state=QIcon.Off):
-        if self.isChecked() and self.isEnabled() and isinstance(icon, FluentIconBase):
-            icon = icon.icon(color=themeColor())
-        return super()._drawIcon(icon, painter, rect, state)
-
-
 class ChangePageButton(BaseButton):
     def __init__(
         self,
@@ -364,7 +352,9 @@ class ChangePageButton(BaseButton):
     ):
         super().__init__(config_name, parent=parent)
 
-        self.button = AccentIconToggleButton(icon, self)
+        # 不用 ToggleToolButton：它选中时铺满强调色底，齿轮选中时自己画成强调色实心
+        self.button = TransparentToolButton(icon, self)
+        self.button.setCheckable(True)
         if icon is AppIcons.SETTING:
             use_gear_icon(self.button)
         toggle_button_group[config_name] = self.button
