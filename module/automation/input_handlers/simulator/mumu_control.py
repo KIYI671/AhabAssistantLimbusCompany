@@ -239,11 +239,14 @@ class MumuControl(AbstractInput):
 
     @staticmethod
     def clean_connect():
-        if MumuControl.connection_device is None:
+        device = MumuControl.connection_device
+        if device is None:
             return
-        MumuControl.connection_device.disconnect()
-        MumuControl.connection_device.adb_disconnect()
         MumuControl.connection_device = None
+        try:
+            device.disconnect()
+        finally:
+            device.adb_disconnect()
 
     def __init__(self, instance_number=0, display_id=0):
         self.install_path = None
@@ -824,10 +827,14 @@ class MumuControl(AbstractInput):
         if self.connect_id == 0:
             return
 
-        self.ev_run_sync(self.lib.nemu_disconnect, self.connect_id)
-
-        log.debug(f"NemuIpc 断开连接: {self.connect_id}")
-        self.connect_id = 0
+        try:
+            self.ev_run_sync(self.lib.nemu_disconnect, self.connect_id)
+            log.debug(f"NemuIpc 断开连接: {self.connect_id}")
+        except Exception as e:
+            # 模拟器已退出或 IPC 卡死时无法正常断开，直接丢弃旧连接，后续可以重新连接
+            log.warning(f"NemuIpc 断开连接 {self.connect_id} 失败，已丢弃该连接: {type(e).__name__}: {e}")
+        finally:
+            self.connect_id = 0
 
     def reconnect(self):
         self.disconnect()

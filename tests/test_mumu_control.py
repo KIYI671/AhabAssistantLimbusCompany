@@ -112,3 +112,30 @@ print(json.dumps({"stopped": stopped, "events": events}))
         "stopped": True,
         "events": ["adb.device 127.0.0.1:16384", f"app_stop {GAME_PACKAGE}"],
     }
+
+
+def test_reconnect_succeeds_after_the_old_nemu_connection_fails_to_disconnect(tmp_path: Path) -> None:
+    outcome = run_scenario(
+        tmp_path,
+        """
+next_libs.append(FakeNemuLib(connect_id=5, disconnect_error=NemuIpcError("Emulator instance is probably dead")))
+next_libs.append(FakeNemuLib(connect_id=9))
+backend.connect()
+old = MumuControl.connection_device
+backend.connect()
+new = MumuControl.connection_device
+print(json.dumps({
+    "old_connect_id": old.connect_id,
+    "new_is_a_new_device": new is not old,
+    "new_connect_id": new.connect_id,
+    "events": events,
+}))
+""",
+    )
+
+    assert outcome == {
+        "old_connect_id": 0,
+        "new_is_a_new_device": True,
+        "new_connect_id": 9,
+        "events": ["nemu_disconnect 5", "adb.disconnect 127.0.0.1:16384"],
+    }
