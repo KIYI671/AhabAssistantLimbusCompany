@@ -6,6 +6,7 @@ import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QApplication
 
+from app.common.theme import Spacing
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -111,6 +112,25 @@ def test_tab_skips_the_arrow_buttons_of_a_number_box(qapp) -> None:
     stops = _tab_stops(page.mirror_count)
     assert spin_box in stops
     assert not [stop for stop in stops if stop.parent() is spin_box and stop is not spin_box.lineEdit()]
+
+
+def test_after_run_dialog_headings_sit_right_above_their_options(qapp) -> None:
+    from app.farming_interface import AfterCompletionActionEditor, FarmingInterface
+
+    farming = FarmingInterface()
+    farming.resize(1080, 700)
+    farming.show()
+    farming.interface_left.after_completion_selector.edit_button.click()
+    qapp.processEvents()
+    editor = farming.window().findChild(AfterCompletionActionEditor)
+
+    def gap(upper, lower):
+        return lower.geometry().top() - upper.geometry().bottom() - 1
+
+    for heading, first_option in ((editor.label_actions, editor.box_exit_game), (editor.label_power, editor.power_combo)):
+        assert heading.height() == heading.sizeHint().height()
+        assert gap(heading, first_option) == Spacing.S
+    assert gap(editor.box_exit_aalc, editor.label_power) > Spacing.S
 
 
 def test_date_box_warns_only_when_the_picked_date_is_too_early(qapp) -> None:
