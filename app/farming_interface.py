@@ -552,7 +552,7 @@ class FarmingInterfaceLeft(QWidget):
 
     def __init_layout(self):
         self.window_setting_row.setFixedHeight(TASK_ROW_HEIGHT)
-        self.window_setting_button.button.setFixedSize(TASK_ROW_BUTTON_SIZE, TASK_ROW_BUTTON_SIZE)
+        fit_task_row_button(self.window_setting_button.button)
         row = QHBoxLayout(self.window_setting_row)
         row.setContentsMargins(*TASK_ROW_MARGINS)
         row.setSpacing(0)
