@@ -67,7 +67,7 @@
 | 开关设置项 | 项目自己的 `SwitchSettingCard`（`app/base_combination.py`） | `qfluentwidgets` 的 `SwitchSettingCard` |
 | 设置卡按钮临时变成强调色（如工具运行中） | `button.setObjectName("primaryButton")` | 自定义属性加 QSS |
 | 设置卡按钮旁的只读值 | `BasePushSettingCard.add_value_box()` | 直接插入 `LineEdit`（和按钮不一样高） |
-| 选中时只变色的图标按钮（如一键长草的齿轮） | `AccentIconToggleButton`（`app/base_tools.py`，透明底，选中时图标换成 `themeColor()`） | `ToggleToolButton` / `TransparentToggleToolButton`（选中时铺满强调色底） |
+| 选中时只换图标的按钮（如一键长草的齿轮） | `TransparentToolButton` 加 `setCheckable(True)`，选中时的图标由图标自己画（如 `use_gear_icon()`） | `ToggleToolButton` / `TransparentToggleToolButton`（选中时铺满强调色底） |
 | 设置齿轮 | `AppIcons.SETTING`（空心）配 `use_gear_icon(button)`（`app/base_tools.py`）：平时画 `icon_secondary` 灰色空心，悬停时画 `themeColor()` 色的空心，选中时画 `themeColor()` 色的实心（悬停时不变），图标 22px，齿轮约 18px，和 CheckBox 勾选框一样大；`ToSettingButton`、`ChangePageButton`、`SettingTeamsButton` 默认已用 | `FIF.SETTING`（没有对应的实心版），或 16px 版 svg 放大（线条偏粗） |
 | 带标签的输入框（上标签下输入） | `LabelWithComboBox`、`LabelWithSpinBox`：外边距都是 0，输入框左右边缘和同一列的其他输入框对齐 | 在外层布局里保留 Qt 默认的 ~9px 外边距 |
 | 跟随主题现取颜色的图标 | `LiveColoredIcon(icon, lambda: 颜色)`（`app/common/icons.py`），每次绘制时取颜色 | `ColoredFluentIcon`（颜色在创建时固定，切换主题或强调色后不更新） |
