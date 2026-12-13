@@ -117,7 +117,6 @@ UI_SIZE_ALLOWLIST: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "app/farming_interface.py": (
         ("self.edit_button.setMinimumWidth(72)", "两个字的按钮自然宽度太窄"),
-        ("dialog.resize(360, 280)", "弹窗默认大小"),
         ("self.link_start_button.button.setMinimumSize(130, 70)", "主操作按钮要比普通按钮大"),
         ("self.pause_resume_button.button.setMinimumSize(90, 70)", "与开始按钮同高"),
         ("row.addSpacing(text.left() - indicator.right() - 1)", "按当前样式算出勾选框与文字的间距"),
