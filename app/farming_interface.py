@@ -417,13 +417,13 @@ class FarmingInterface(QWidget):
     def _fit_center_width(self):
         center = self.interface_center
         current = center.setting_page.currentWidget()
-        # QStackedWidget 的最小宽取所有页里最大的；只让当前页的内容撑宽中间栏，镜牢页才不会把其他页一起撑宽
+        # QStackedWidget 的最小宽取所有页里最大的。只算和当前页同一种宽度的页：窗口窄到放不下时，
+        # 非镜牢页一起按其中最宽的内容放宽，切页时宽度不变；镜牢页的内容也不会把其他页撑宽
         for i in range(center.setting_page.count()):
             widget = center.setting_page.widget(i)
+            same_kind = (widget is center.mirror) == (current is center.mirror)
             policy = widget.sizePolicy()
-            policy.setHorizontalPolicy(
-                QSizePolicy.Policy.Preferred if widget is current else QSizePolicy.Policy.Ignored
-            )
+            policy.setHorizontalPolicy(QSizePolicy.Policy.Preferred if same_kind else QSizePolicy.Policy.Ignored)
             widget.setSizePolicy(policy)
         page = _MIRROR_PAGE_EIGHTHS if current is center.mirror else _PAGE_EIGHTHS
         side = (_CENTER_EIGHTHS - page) // 2
@@ -897,10 +897,10 @@ class FarmingInterfaceLeft(QWidget):
         self.sync_pause_resume_button()
 
 
-# 中间栏宽两个顶部 Tab，按 1/8 个 Tab 分配；设置页平时占一个 Tab 宽，镜牢页一行放的控件多，铺满中间栏。
+# 中间栏宽两个顶部 Tab，按 1/8 个 Tab 分配；设置页平时占 1.25 个 Tab 宽，镜牢页一行放的控件多，铺满中间栏。
 # 两边各留 (中间栏 - 页) / 2，两者之差是奇数时会被取整成两边都不留
 _CENTER_EIGHTHS = 16
-_PAGE_EIGHTHS = 8
+_PAGE_EIGHTHS = 10
 _MIRROR_PAGE_EIGHTHS = 16
 
 
