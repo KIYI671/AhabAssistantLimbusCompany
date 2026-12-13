@@ -82,7 +82,7 @@ from app.card.messagebox_custom import (
 )
 from app.common.font_manager import font_manager
 from app.common.icons import AppIcons, LiveColoredIcon
-from app.common.theme import FontSize, Spacing, theme_palette
+from app.common.theme import FontSize, Spacing, on_accent, theme_palette
 from app.common.value_store import ValueStore
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
@@ -1607,26 +1607,13 @@ class TextProgressBar(ProgressBar):
                 .replace("%raw", str(self.specialValue))
             )
 
-            # 文字同时压在进度条填充色和底色上，用窗口色描边保证两边都看得清
-            halo = QColor(palette.window)
-            halo.setAlpha(155)
-            painter.setPen(halo)
-            offsets = [
-                (-1, -1),
-                (-1, 0),
-                (-1, 1),
-                (0, -1),
-                (0, 1),
-                (1, -1),
-                (1, 0),
-                (1, 1),
-            ]
-
-            for dx, dy in offsets:
-                rect = self.rect().translated(dx, dy)
-                painter.drawText(rect, Qt.AlignCenter, text)
-
-            # 绘制主体文本
+            # 文字横跨填充色和底色：分两次画，各自只画在自己那一段，填充段用强调色上的前景色
+            painter.save()
+            painter.setClipRect(0, 0, w, self.height())
+            painter.setPen(on_accent(self.barColor()))
+            painter.drawText(self.rect(), Qt.AlignCenter, text)
+            painter.restore()
+            painter.setClipRect(w, 0, self.width() - w, self.height())
             painter.setPen(palette.text_primary)
             painter.drawText(self.rect(), Qt.AlignCenter, text)
 
