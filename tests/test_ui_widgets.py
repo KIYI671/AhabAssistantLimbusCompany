@@ -117,6 +117,30 @@ def test_tab_skips_the_arrow_buttons_of_a_number_box(qapp) -> None:
     assert not [stop for stop in stops if stop.parent() is spin_box and stop is not spin_box.lineEdit()]
 
 
+def test_date_box_warns_only_when_the_picked_date_is_too_early(qapp) -> None:
+    import datetime
+
+    from PySide6.QtCore import QDate
+
+    from app.card.messagebox_custom import MessageBoxDate
+    from app.farming_interface import FarmingInterface
+
+    window = FarmingInterface()
+    window.resize(1080, 700)
+    window.show()
+    box = MessageBoxDate("date", datetime.datetime(2025, 3, 4, 20, 0), window)
+    box.show()
+    qapp.processEvents()
+    assert not box.earliest_hint.isVisible()
+
+    box.datePicker.setDate(QDate(2024, 1, 1))
+    assert box.earliest_hint.isVisible()
+    assert box.getDateTime() == datetime.datetime(2024, 5, 18)
+
+    box.datePicker.setDate(QDate(2024, 6, 1))
+    assert not box.earliest_hint.isVisible()
+
+
 def test_arrow_keys_in_the_settings_nav_scroll_to_the_chosen_group(settings_page) -> None:
     nav = settings_page.setting_nav
     QTest.keyClick(nav.nav_list, Qt.Key.Key_Down)

@@ -2105,6 +2105,11 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
         <source>取消</source>
         <translation>Cancel</translation>
     </message>
+    <message>
+        <location filename="../app/card/messagebox_custom.py" line="344"/>
+        <source>早于 {0} 的日期会按 {0} 保存</source>
+        <translation>Dates before {0} are saved as {0}</translation>
+    </message>
 </context>
 <context>
     <name>MessageBoxEdit</name>

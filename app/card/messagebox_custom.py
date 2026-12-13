@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QHBoxLayout, QSizePolicy
 from qfluentwidgets import (
     BodyLabel,
     CalendarPicker,
+    CaptionLabel,
     FluentStyleSheet,
     InfoBar,
     LineEdit,
@@ -340,10 +341,24 @@ class MessageBoxDate(MessageBox):
         pickers.addWidget(self.timePicker)
         self.textLayout.addLayout(pickers)
 
+        self.earliest_hint = CaptionLabel(
+            self.tr("早于 {0} 的日期会按 {0} 保存").format(_EARLIEST_DATE.date().isoformat()), self
+        )
+        self.earliest_hint.setWordWrap(True)
+        self.textLayout.addWidget(self.earliest_hint)
+        self._show_hint_for_early_date()
+        self.datePicker.dateChanged.connect(self._show_hint_for_early_date)
+
         self.buttonGroup.setMinimumWidth(480)
 
+    def _picked_date(self) -> datetime.date:
+        return self.datePicker.getDate().toPython()
+
+    def _show_hint_for_early_date(self) -> None:
+        self.earliest_hint.setVisible(self._picked_date() < _EARLIEST_DATE.date())
+
     def getDateTime(self):
-        picked = datetime.datetime.combine(self.datePicker.getDate().toPython(), self.timePicker.getTime().toPython())
+        picked = datetime.datetime.combine(self._picked_date(), self.timePicker.getTime().toPython())
         # 时间戳为 0 时程序会崩溃，最早只能选到仓库创建那天
         return max(picked, _EARLIEST_DATE)
 
