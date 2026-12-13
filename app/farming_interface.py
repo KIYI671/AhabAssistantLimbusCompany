@@ -1,7 +1,7 @@
 import sys
 from typing import Callable
 
-from PySide6.QtCore import QT_TRANSLATE_NOOP, QRect, Qt
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
@@ -458,17 +458,6 @@ class FarmingInterface(QWidget):
         super().resizeEvent(event)
 
 
-def _check_box_rects(check_box: CheckBox) -> tuple[QRect, QRect]:
-    """勾选框的方框和文字区，都以勾选框自己的左上角为原点"""
-    option = QStyleOptionButton()
-    check_box.initStyleOption(option)
-    style = check_box.style()
-    return (
-        style.subElementRect(QStyle.SE_CheckBoxIndicator, option, check_box),
-        style.subElementRect(QStyle.SE_CheckBoxContents, option, check_box),
-    )
-
-
 class FarmingInterfaceLeft(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
@@ -573,7 +562,11 @@ class FarmingInterfaceLeft(QWidget):
         row.setContentsMargins(*TASK_ROW_MARGINS)
         row.setSpacing(0)
         # 图标放在勾选框的位置、和方框一样大，文字和下面各任务的文字对齐
-        indicator, text = _check_box_rects(self.daily_task.box.check_box)
+        check_box = self.daily_task.box.check_box
+        option = QStyleOptionButton()
+        check_box.initStyleOption(option)
+        indicator = check_box.style().subElementRect(QStyle.SE_CheckBoxIndicator, option, check_box)
+        text = check_box.style().subElementRect(QStyle.SE_CheckBoxContents, option, check_box)
         self.window_setting_icon.setFixedSize(indicator.size())
         row.addSpacing(indicator.left())
         row.addWidget(self.window_setting_icon)

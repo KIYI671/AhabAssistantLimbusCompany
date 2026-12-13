@@ -102,13 +102,13 @@ from utils.utils import decrypt_string, encrypt_string
 TASK_ROW_HEIGHT = Spacing.XXL
 TASK_ROW_MARGINS = (Spacing.S, 0, Spacing.XS, 0)
 TASK_ROW_BUTTON_SIZE = TASK_ROW_HEIGHT - Spacing.XS
-_NO_HOVER_FILL_QSS = "TransparentToolButton:hover, TransparentToolButton:pressed { background-color: transparent; }"
 
 
 def fit_task_row_button(button: TransparentToolButton) -> None:
     button.setFixedSize(TASK_ROW_BUTTON_SIZE, TASK_ROW_BUTTON_SIZE)
     # 整行悬停时已经有浅底，按钮自己再画一块底会叠成一个方框
-    setCustomStyleSheet(button, _NO_HOVER_FILL_QSS, _NO_HOVER_FILL_QSS)
+    qss = "TransparentToolButton:hover, TransparentToolButton:pressed { background-color: transparent; }"
+    setCustomStyleSheet(button, qss, qss)
 
 
 class CheckBoxWithButton(HoverRow):
@@ -457,22 +457,18 @@ class MirrorTeamCombination(QFrame):
         self.order.setToolTip(self.tr("出战顺序"))
         self.button.retranslateUi()
         self.box.check_box.setText(self._title(self.team_number))
-        self._reserve_two_digit_width()
+        # 编队号最多两位；一位数的行也按两位数留宽，各行勾选框一样宽，右边的输入框才对得齐。
+        # 最小宽设在外层：勾选框自己的最小宽会在重新套用 QSS 时被 min-width 盖掉。
+        # 量文字用 TextShowMnemonic，和 QCheckBox.sizeHint 一样，否则差 1px 的取整
+        metrics = self.box.check_box.fontMetrics()
+        two_digits, current = (
+            metrics.size(Qt.TextFlag.TextShowMnemonic, text).width()
+            for text in (self._title(10), self.box.check_box.text())
+        )
+        self.box.setMinimumWidth(self.box.sizeHint().width() + max(0, two_digits - current))
 
     def _title(self, team_number: int) -> str:
         return self.tr("编队{0}").format(team_number)
-
-    def _reserve_two_digit_width(self):
-        # 编队号最多两位；一位数的行也按两位数留宽，各行勾选框一样宽，右边的输入框才对得齐。
-        # 最小宽设在外层：勾选框自己的最小宽会在重新套用 QSS 时被 min-width 盖掉
-        metrics = self.box.check_box.fontMetrics()
-
-        def text_width(text: str) -> int:
-            # 和 QCheckBox.sizeHint 量文字的方式一样，否则差 1px 的取整
-            return metrics.size(Qt.TextFlag.TextShowMnemonic, text).width()
-
-        shortfall = max(0, text_width(self._title(10)) - text_width(self.box.check_box.text()))
-        self.box.setMinimumWidth(self.box.sizeHint().width() + shortfall)
 
     def retranslateTempUi(self, message_box: MessageBoxEdit):
         message_box.retranslateUi()
