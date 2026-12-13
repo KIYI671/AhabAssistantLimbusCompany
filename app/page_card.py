@@ -593,10 +593,10 @@ class PageMirror(PageCard):
 
         # 两个页签共用一个边框，把会滚动的列表和下面的控件分开；左右边缘和下面的常规/高级切换对齐
         left, _, right, _ = self.CONTENT_MARGINS
-        list_frame = SimpleCardWidget(self)
-        frame_layout = QVBoxLayout(list_frame)
+        self.list_frame = SimpleCardWidget(self)
+        frame_layout = QVBoxLayout(self.list_frame)
         frame_layout.setContentsMargins(0, 0, 0, 0)
-        self.card_layout.replaceWidget(self.all_page, list_frame)
+        self.card_layout.replaceWidget(self.all_page, self.list_frame)
         frame_layout.addWidget(self.all_page)
         self.card_layout.setContentsMargins(left, 0, right, 0)
         # 框里四边留白一样宽：右边本来就要给悬浮滚动条留 L，左边跟着用 L；行自带 XS 上下边距，上下用 M 补齐到 L
