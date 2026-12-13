@@ -893,11 +893,11 @@ class FarmingInterfaceLeft(QWidget):
         self.sync_pause_resume_button()
 
 
-# 中间栏宽两个顶部 Tab，按 1/8 个 Tab 分配；设置页平时占一个 Tab 宽，
-# 镜牢页之后要同时配主题包和队伍，占 1.75 个
+# 中间栏宽两个顶部 Tab，按 1/8 个 Tab 分配；设置页平时占一个 Tab 宽，镜牢页一行放的控件多，铺满中间栏。
+# 两边各留 (中间栏 - 页) / 2，两者之差是奇数时会被取整成两边都不留
 _CENTER_EIGHTHS = 16
 _PAGE_EIGHTHS = 8
-_MIRROR_PAGE_EIGHTHS = 14
+_MIRROR_PAGE_EIGHTHS = 16
 
 
 class FarmingInterfaceCenter(QWidget):
