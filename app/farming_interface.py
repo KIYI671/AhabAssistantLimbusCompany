@@ -3,7 +3,7 @@ from typing import Callable
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QRect, Qt
 from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import QApplication, QDialog, QLayout, QSizePolicy, QStackedWidget, QStyle, QStyleOptionButton
+from PySide6.QtWidgets import QApplication, QDialog, QSizePolicy, QStackedWidget, QStyle, QStyleOptionButton
 from qfluentwidgets import (
     BodyLabel,
     CheckBox,
@@ -104,7 +104,7 @@ class AfterCompletionActionEditor(FlyoutViewBase):
         self.vbox.addWidget(self.box_exit_emulator)
         self.vbox.addWidget(self.box_exit_aalc)
 
-        # 组内（标题和它的选项、选项之间）间距 S，两组之间、选项和按钮之间多留一个 S
+        # 组内（标题和它的选项、选项之间）间距 S，两组之间多留一个 S
         self.vbox.addSpacing(Spacing.S)
         self.label_power = BodyLabel(self._title_power)
         self.vbox.addWidget(self.label_power)
@@ -113,7 +113,9 @@ class AfterCompletionActionEditor(FlyoutViewBase):
         self.power_combo.addItems([self.tr(text) for text, _ in self._power_items])
         self.vbox.addWidget(self.power_combo)
 
+        # 弹窗比内容高，多出来的高度放在按钮上面；不放的话会分给两个标题，标题和选项之间就空出一大块
         self.vbox.addSpacing(Spacing.S)
+        self.vbox.addStretch(1)
         self.button_row = QHBoxLayout()
         self.button_apply = PushButton(self._button_apply_once, self)
         self.button_save = PrimaryPushButton(self._button_save_default, self)
@@ -288,8 +290,6 @@ class AfterCompletionSelector(SimpleCardWidget):
         dialog.setAttribute(Qt.WA_DeleteOnClose, True)
         dialog_layout = QVBoxLayout(dialog)
         dialog_layout.setContentsMargins(0, 0, 0, 0)
-        # 高度跟内容走：窗口比内容高时，多出来的高度会分给两个标题，标题和选项之间就空出一大块
-        dialog_layout.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
         editor = AfterCompletionActionEditor(
             actions,
             power_action,
@@ -302,6 +302,7 @@ class AfterCompletionSelector(SimpleCardWidget):
             dialog,
         )
         dialog_layout.addWidget(editor)
+        dialog.resize(360, 280)
         dialog.finished.connect(lambda _: setattr(self, "_editor_dialog", None))
         self._editor_dialog = dialog
         dialog.show()
