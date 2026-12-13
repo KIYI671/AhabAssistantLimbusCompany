@@ -644,12 +644,10 @@ class FarmingInterfaceLeft(QWidget):
             backend = get_active_backend()
             # 手动停止时仍需恢复游戏窗口，但这里不再要求抢前台。
             backend.reset_window(activate=False)
-            while True:
-                try:
-                    backend.cleanup()
-                    break
-                except Exception:
-                    continue
+            try:
+                backend.cleanup()
+            except Exception:
+                log.exception("停止任务时释放游戏连接失败")
             self.link_start_button.set_text("Link Start!")
             self._enable_setting(self.parent())
             self.reset_pause_resume_button()
