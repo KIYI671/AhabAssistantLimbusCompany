@@ -544,7 +544,8 @@ class FarmingInterfaceLeft(QWidget):
         self.then = BaseLabel(QT_TRANSLATE_NOOP("BaseLabel", "之后"))
         self.then.hBoxLayout.setContentsMargins(0, 0, 0, 0)
 
-        self.after_completion_selector = AfterCompletionSelector(self)
+        # 不传 parent：Tab 顺序按 parent 关系建立的先后，传了会排在任务列表前面
+        self.after_completion_selector = AfterCompletionSelector()
         self.link_start_button = NormalTextButton("Link Start!", "link_start", 0)
         self.link_start_button.clicked.connect(self.start_and_stop_tasks)
         self.link_start_button.button.setMinimumSize(130, 70)
