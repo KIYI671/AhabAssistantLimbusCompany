@@ -2,12 +2,13 @@ import atexit
 import copy
 import sys
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from time import localtime, strftime, time
 from typing import Any, Optional
 
-import numpy as np
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from ruamel.yaml import YAML, YAMLError
 
 from module.after_completion_types import (
@@ -20,10 +21,12 @@ from module.logger import log
 from utils.singletonmeta import SingletonMeta
 
 from .config_typing import ConfigModel, TeamSetting
+from .task_queue import TaskQueue, load_task_queue, task_kind
 
 
 class Config(metaclass=SingletonMeta):
     def __init__(self, version_path, example_path, config_path, backup_path: str = "config_backup"):
+        self._task_options = ContextVar("task_options", default=None)
         self.yaml = YAML()
         # 并发与延迟写控制
         self._lock = threading.RLock()
@@ -37,14 +40,15 @@ class Config(metaclass=SingletonMeta):
 
         # 加载版本信息
         self.version = self._load_version(version_path)
-        # 加载默认配置
-        self.config = ConfigModel()
-        # 获取用户的配置文件路径
+        # 用户配置文件路径
         self.config_path = Path(config_path)
-        # 保存含有注释的yaml文件的路径
+        # example.yaml：既是带注释的模板，也是默认值的唯一来源
         self.example_path = Path(example_path)
-
         self.backup_path = Path(backup_path)
+
+        # 默认值全部来自 example.yaml（单一来源）；ConfigModel 只负责类型与校验，不再硬编码默认值
+        self._defaults: dict = self._load_default_config()
+        self._set_model(ConfigModel(**self._defaults))
 
         # 加载实际配置，此方法会根据实际配置覆盖默认配置
         self._load_config()
@@ -155,6 +159,22 @@ class Config(metaclass=SingletonMeta):
                 settings["remark_name"] = remark_name
                 teams[f"{i}"] = settings
             loaded_config["teams"] = teams
+        if saved_version < 1778889600:
+            teams = loaded_config.get("teams", {}) or {}
+            for team_key, settings in teams.items():
+                if settings.get("choose_opening_bonus", False):
+                    opening_bonus: list[int] = settings.get("opening_bonus")
+                    opening_bonus_level: list[int] = settings.get("opening_bonus_level")
+                    if opening_bonus_level is None:
+                        opening_bonus_level = [0] * len(opening_bonus)
+                    settings["opening_bonus"] = [
+                        bonus * (level + 1) for bonus, level in zip(opening_bonus, opening_bonus_level)
+                    ]
+                else:
+                    settings["opening_bonus"] = TeamSetting().opening_bonus.copy()
+
+                teams[team_key] = settings
+            loaded_config["teams"] = teams
         if saved_version < 1779444115:
             current_config_path = Path("config.yaml")
             suffixes = [".yaml.bak", ".yaml.backup", ".yaml.old"]
@@ -165,15 +185,13 @@ class Config(metaclass=SingletonMeta):
                         file.unlink()
                     except Exception as e:
                         log.error(f"删除旧备份文件 {file} 失败: {e}")
-        if saved_version < 1779550000:
-            task_order = loaded_config.get("task_order")
-            if not isinstance(task_order, list) or not task_order:
-                loaded_config["task_order"] = ["daily_task", "get_reward", "buy_enkephalin", "mirror"]
 
-        if saved_version < 1778889600:
-            teams = loaded_config.get("teams", {}) or {}
-            for team_key, settings in list(teams.items()):
-                teams[team_key] = migrate_legacy_team_setting_data(settings)
+        if saved_version < 1794153600:
+            prize_mode = TypeAdapter(int).validate_python(loaded_config.pop("set_get_prize", 0))
+            loaded_config.setdefault("claim_mail_rewards", prize_mode != 1)
+            loaded_config.setdefault("claim_mission_rewards", prize_mode in (0, 1))
+            loaded_config.setdefault("claim_battle_pass_rewards", False)
+
         log.info("配置升级完成")
 
     def _load_version(self, version_path: str) -> str:
@@ -195,6 +213,23 @@ class Config(metaclass=SingletonMeta):
                 return self.yaml.load(file) or {}
         except FileNotFoundError:
             sys.exit("默认配置文件未找到")
+
+    def _set_model(self, model: ConfigModel) -> None:
+        self.config = model
+        self.tasks = TaskQueue(model, self._lock, self.save)
+
+    @contextmanager
+    def task_scope(self, task_id: str):
+        """仅在当前调用链内读写实例选项。退出、异常或切换线程不影响其他任务。"""
+        token = self._task_options.set(self.tasks.options(task_id))
+        try:
+            yield
+        finally:
+            self._task_options.reset(token)
+
+    def _options_for(self, key: str) -> dict | None:
+        options = self._task_options.get()
+        return options if options and key in options else None
 
     def _load_config(self, path: str | Path | None = None) -> None:
         """加载用户配置文件，如未找到则保存默认配置"""
@@ -230,9 +265,9 @@ class Config(metaclass=SingletonMeta):
                             log.error(
                                 f"最新的备份文件 {backup_files[0].name} 无法读取到有效配置，请自行通过 {self.backup_path.name} 文件夹下其他文件恢复数据"
                             )
-                            loaded_config = ConfigModel().model_dump()
+                            loaded_config = ConfigModel(**self._defaults).model_dump()
                     else:
-                        loaded_config = ConfigModel().model_dump()
+                        loaded_config = ConfigModel(**self._defaults).model_dump()
                 if not isinstance(loaded_config.get("config_version", 0), int):
                     raise TypeError("配置文件版本号不是 int 类型")
                 if loaded_config.get("config_version", 0) < self.config.config_version:
@@ -240,7 +275,7 @@ class Config(metaclass=SingletonMeta):
                     loaded_config["config_version"] = self.config.config_version
                     self._old_version_cfg_upgrade(saved_version, loaded_config)
                 # 使用更新后的配置初始化 Config 对象
-                self.config = ConfigModel(**loaded_config)
+                self._set_model(load_task_queue(self._defaults, loaded_config))
                 queue_in_loaded_config = loaded_config.get("teams_active_queue")
                 if queue_in_loaded_config is None:
                     normalized_queue = self._normalize_team_queue(self.migrate_legacy_team_queue())
@@ -331,14 +366,12 @@ class Config(metaclass=SingletonMeta):
 
     def get_value(self, key: str, default: Any = None, *, config_obj: Optional[BaseModel] = None) -> Any:
         """获取配置项的值, 如果是可变对象，则返回其指针"""
-        if config_obj is not None:
-            value = getattr(config_obj, key, default)
-        else:
-            try:
-                value = getattr(self.config, key, default)
-            except:
-                value = default
-        return value
+        if config_obj is None:
+            options = self._options_for(key)
+            if options is not None:
+                return options[key]
+            config_obj = self.config
+        return getattr(config_obj, key, default)
 
     def get_team_numbers(self) -> list[int]:
         """获取所有已配置的队伍编号，返回排序后的列表"""
@@ -427,12 +460,11 @@ class Config(metaclass=SingletonMeta):
 
     def reindex_team_queue(self, old_to_new: dict[int, int]) -> None:
         """根据 old_to_new 映射重新索引队列（队伍编号压缩后调用）"""
-        queue = []
-        for team_num in self.get_value("teams_active_queue", []) or []:
-            new_team_num = old_to_new.get(team_num)
-            if isinstance(new_team_num, int):
-                queue.append(new_team_num)
-        self._sync_legacy_team_state(self._normalize_team_queue(queue))
+        # 编队库共享，删除或重编号时必须同步所有镜牢实例。
+        for task_id in ["mirror", *(key for key in self.task_settings if task_kind(key) == "mirror")]:
+            with self.task_scope(task_id):
+                queue = [old_to_new[n] for n in self.teams_active_queue if n in old_to_new]
+                self._sync_legacy_team_state(self._normalize_team_queue(queue))
         self.save()
 
     def rotate_team_queue(self) -> None:
@@ -535,7 +567,7 @@ class Config(metaclass=SingletonMeta):
             with open(path, "r", encoding="utf-8") as file:
                 loaded_config = self.yaml.load(file)
             if loaded_config:
-                self.config = ConfigModel(**loaded_config)
+                self._set_model(load_task_queue(self._defaults, loaded_config))
                 queue_in_loaded_config = loaded_config.get("teams_active_queue")
                 if queue_in_loaded_config is None:
                     normalized_queue = self._normalize_team_queue(self.migrate_legacy_team_queue())
@@ -555,6 +587,8 @@ class Config(metaclass=SingletonMeta):
             self.just_load_config()
         if isinstance(value, (list, dict, set)):
             value = copy.deepcopy(value)
+        if config_obj is None:
+            config_obj = self._options_for(key)
         if isinstance(config_obj, BaseModel):
             setattr(config_obj, key, value)
         elif isinstance(config_obj, dict):
@@ -643,20 +677,6 @@ class Config(metaclass=SingletonMeta):
         raise AttributeError(f"'{type(self).__name__}' 对象没有属性 ‘{name}'")
 
 
-def migrate_legacy_team_setting_data(data: dict) -> dict:
-    """Return team setting data with legacy starlight fields folded into opening_bonus."""
-    migrated = dict(data)
-
-    if migrated.get("choose_opening_bonus", False):
-        opening_bonus = np.array(migrated.get("opening_bonus"), dtype=int)
-        opening_bonus_level = np.array(migrated.get("opening_bonus_level"), dtype=int)
-        migrated["opening_bonus"] = (opening_bonus * (opening_bonus_level + 1)).tolist()
-    else:
-        migrated["opening_bonus"] = TeamSetting().opening_bonus.copy()
-
-    return migrated
-
-
 class Theme_pack_list(metaclass=SingletonMeta):
     def __init__(self, example_path, theme_pack_list_path, theme_pack_weight_path):
         self.yaml = YAML()
@@ -670,12 +690,12 @@ class Theme_pack_list(metaclass=SingletonMeta):
         loaded_config = self.load_config(self.theme_pack_list_path)
         self.config = copy.deepcopy(loaded_config) if loaded_config else copy.deepcopy(default_config)
 
-    def build_setting_key(self, hard_switch: bool, language: str | None) -> list[str]:
+    def build_setting_key(self, hard_mode: bool, language: str | None) -> list[str]:
         """构建配置项键名列表。开启困难模式时同时返回普通和困难键。"""
         suffix = "_cn" if language == "zh_cn" else ""
         normal_key = f"theme_pack_list{suffix}"
         hard_key = f"theme_pack_list_hard{suffix}"
-        if hard_switch:
+        if hard_mode:
             return [normal_key, hard_key]
         return [normal_key]
 
@@ -749,10 +769,10 @@ class Theme_pack_list(metaclass=SingletonMeta):
                 self.save_config(path=str(team_weight_path), config_data=merged_config)
 
     def get_effective_theme_pack_list(
-        self, hard_switch: bool, language: str | None, team_num: int, use_custom_theme_pack_weight: bool
+        self, hard_mode: bool, language: str | None, team_num: int, use_custom_theme_pack_weight: bool
     ) -> tuple[dict]:
         """获取当前生效的主题包名单，考虑难度、语言、队伍和是否启用自定义权重等因素"""
-        setting_keys = self.build_setting_key(hard_switch, language)
+        setting_keys = self.build_setting_key(hard_mode, language)
         theme_pack_list = {}
         for key in setting_keys:
             theme_pack_list.update(self.config.get(key, {}))
@@ -798,16 +818,25 @@ class Theme_pack_list(metaclass=SingletonMeta):
         except Exception as e:
             sys.exit(f"配置文件{path}加载错误: {e}")
 
-    def _update_config(self, config: dict, new_config: dict) -> None:
-        """更新配置信息"""
+    @staticmethod
+    def _update_config(config: dict, new_config: dict) -> None:
+        """把用户配置合并到默认名单上，只沿用用户为既有关键词设置的权重。
+
+        默认名单是主题包关键词的唯一来源。关键词重命名或删除后，用户配置里的
+        旧关键词必须一并丢弃：它们仍会参与 OCR 子串匹配，且因为普通名单先于
+        困难名单合并，残留的短关键词会抢走困难侧同名系列卡包的权重。
+        """
         if config == new_config:
             return
         for key, value in new_config.items():
             if isinstance(value, dict):
-                if key not in config:
-                    config[key] = {}
+                section = config.get(key)
+                if not isinstance(section, dict):
+                    config[key] = value
+                    continue
                 for k, v in value.items():
-                    config[key][k] = v
+                    if k in section:
+                        section[k] = v
             else:
                 config[key] = value
         log.debug("主题包名单已更新")

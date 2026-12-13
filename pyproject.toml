@@ -40,6 +40,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pyinstaller>=6.16.0",
+    "pytest>=9.1.0",
     "ruff>=0.13.1",
     "watchdog",
 ]
@@ -62,6 +63,7 @@ files = [
     "app/page_card.py",
     "app/setting_interface.py",
     "app/farming_interface.py",
+    "app/widget/draggable_task_list.py",
     "app/tools_interface.py",
     "app/team_setting_card.py",
     "app/common/ui_config.py",
@@ -72,8 +74,10 @@ files = [
     "app/language_manager.py",
     "app/windows_toast.py",
     "app/announcement_board.py",
+    "app/resource_sync_coordinator.py",
     "module/update/check_update.py",
     "tasks/base/script_task_scheme.py",
+    "tasks/tools/infinite_battle.py",
     "tasks/tools/production_module.py",
     "app/theme_pack_setting_interface.py",
     "i18n/myapp_en.ts",
@@ -88,3 +92,8 @@ ignore = ["E501"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"

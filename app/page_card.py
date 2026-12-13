@@ -1,8 +1,9 @@
 import os
 
 from markdown_it import MarkdownIt
+from markdown_it.common.utils import escapeHtml
 from mdit_py_plugins.anchors import anchors_plugin
-from PySide6.QtCore import QCoreApplication, Qt, QUrl
+from PySide6.QtCore import QCoreApplication, QSignalBlocker, Qt, QUrl
 from PySide6.QtGui import (
     QColor,
     QDesktopServices,
@@ -37,18 +38,22 @@ from app.base_combination import (
     MirrorTeamCombination,
     TextProgressBar,
 )
-from app.base_tools import BaseCheckBox
+from app.base_tools import BaseCheckBox, BaseComboBox, BaseSpinBox
 from app.common.ui_config import get_theme_aware_text_browser_qss
 from app.language_manager import LanguageManager
 from app.widget.custom_segmented_widget import CustomSegmentedWidget
 from module.config import TeamSetting, cfg, theme_list
 from module.config.team_import_export import apply_team_settings, import_team_settings
+from module.help_links import OpenExternal, ScrollTo, ShowDoc, resolve_help_link
 from module.logger import log
+from utils.repo_info import REPO_URL
 
 from .markdown_it_imgdiv import imgdiv_plugin, render_div_close, render_div_open
 
 
 class PageCard(QFrame):
+    task_id: str | None = None
+
     def __init__(self, parent=None):
         super().__init__(parent=parent)
 
@@ -82,6 +87,30 @@ class PageCard(QFrame):
         self.scroll_advanced.enableTransparentBackground()
 
         self.__init_widget()
+
+    def bind_task(self, task_id: str):
+        self.task_id = task_id
+        with cfg.task_scope(task_id):
+            self.reload_task()
+
+    def reload_task(self):
+        """同类任务复用设置页，切换时阻断信号，避免把前一个实例的值写入新实例。"""
+        for box in self.findChildren(BaseCheckBox):
+            box.task_id = self.task_id
+            value = cfg.get_value(box.config_name)
+            if value is not None:
+                with QSignalBlocker(box.check_box):
+                    box.check_box.setChecked(bool(value))
+        for box in self.findChildren(BaseSpinBox):
+            box.task_id = self.task_id
+            with QSignalBlocker(box.spin_box):
+                box.spin_box.setValue(cfg.get_value(box.config_name))
+        for box in self.findChildren(BaseComboBox):
+            box.task_id = self.task_id
+            value = cfg.get_value(box.config_name)
+            with QSignalBlocker(box.combo_box):
+                index = next((i for i, option in enumerate(box.items.values()) if option == value), 0)
+                box.combo_box.setCurrentIndex(index)
 
     def set_pivot(self):
         self.pivot = CustomSegmentedWidget(self)
@@ -211,7 +240,7 @@ class PageDailyTask(PageCard):
         )
         self.coutinuous_combat.box.setFixedWidth(200)
         self.coutinuous_combat.combo_box.setFixedWidth(100)
-        self.coutinuous_combat.add_items(coutinuous_times)
+        self.coutinuous_combat.add_items(coutinuous_times, BaseComboBox.times_text)
 
         self.targeted_teaming_EXP = BaseCheckBox(
             "targeted_teaming_EXP",
@@ -327,17 +356,25 @@ class PageGetPrize(PageCard):
         self.setObjectName("page_get_prize")
 
     def __init_card(self):
-        self.set_get_prize = LabelWithComboBox(
-            QT_TRANSLATE_NOOP("LabelWithComboBox", "领取奖励"),
-            "set_get_prize",
-            set_get_prize_options,
+        self.claim_mission_rewards = BaseCheckBox(
+            "claim_mission_rewards", None, QT_TRANSLATE_NOOP("BaseCheckBox", "日常/周常"), center=False
+        )
+        self.claim_battle_pass_rewards = BaseCheckBox(
+            "claim_battle_pass_rewards", None, QT_TRANSLATE_NOOP("BaseCheckBox", "通行证奖励"), center=False
+        )
+        self.claim_mail_rewards = BaseCheckBox(
+            "claim_mail_rewards", None, QT_TRANSLATE_NOOP("BaseCheckBox", "邮件"), center=False
         )
 
     def __init_layout(self):
-        self.vbox_general.addWidget(self.set_get_prize)
+        self.vbox_general.addWidget(self.claim_mission_rewards)
+        self.vbox_general.addWidget(self.claim_battle_pass_rewards)
+        self.vbox_general.addWidget(self.claim_mail_rewards)
 
     def retranslateUi(self):
-        self.set_get_prize.retranslateUi()
+        self.claim_mission_rewards.retranslateUi()
+        self.claim_battle_pass_rewards.retranslateUi()
+        self.claim_mail_rewards.retranslateUi()
         super().retranslateUi()
 
 
@@ -366,7 +403,7 @@ class PageLunacyToEnkephalin(PageCard):
         self.skip_enkephalin = BaseCheckBox(
             "skip_enkephalin",
             None,
-            QT_TRANSLATE_NOOP("BaseCheckBox", "不自动兑换脑啡肽 (?)"),
+            QT_TRANSLATE_NOOP("BaseCheckBox", "不自动兑换脑啡肽（全局）"),
             tips=QT_TRANSLATE_NOOP("BaseCheckBox", "勾选后除狂气换体以外不执行兑换脑啡肽的操作"),
             center=False,
         )
@@ -498,6 +535,28 @@ class PageMirror(PageCard):
             QT_TRANSLATE_NOOP("BaseCheckBox", "使用键盘进行镜牢寻路"),
             center=False,
         )
+        self.mirror_keyboard_simple_pathfinding = BaseCheckBox(
+            "mirror_keyboard_simple_pathfinding",
+            None,
+            QT_TRANSLATE_NOOP("BaseCheckBox", "简单键盘寻路（始终按↑键，避免鼠标拖动）"),
+            center=False,
+        )
+
+        self.mirror_keyboard_navigation.check_box.toggled.connect(
+            self._on_keyboard_navigation_toggled
+        )
+        self._on_keyboard_navigation_toggled(cfg.mirror_keyboard_navigation)
+
+    def reload_task(self):
+        cfg.normalize_and_sync_team_state(persist=False)
+        super().reload_task()
+        self._on_keyboard_navigation_toggled(cfg.mirror_keyboard_navigation)
+        self.refresh()
+
+    def _on_keyboard_navigation_toggled(self, checked: bool):
+        if not checked and self.mirror_keyboard_simple_pathfinding.check_box.isChecked():
+            self.mirror_keyboard_simple_pathfinding.set_check_false()
+        self.mirror_keyboard_simple_pathfinding.set_box_enabled(checked)
 
     def __init_layout(self):
         self.vbox_general.addWidget(self.team)
@@ -517,10 +576,11 @@ class PageMirror(PageCard):
         self.vbox_advanced.addWidget(self.not_skip_whitegossypium)
         self.vbox_advanced.addWidget(self.fight_to_last_man)
         self.vbox_advanced.addWidget(self.mirror_keyboard_navigation)
+        self.vbox_advanced.addWidget(self.mirror_keyboard_simple_pathfinding)
 
         self.card_layout.insertWidget(self.card_layout.count() - 1, self.mirror_count)
 
-    def _create_mirror_bar(self, current: int, total: int) -> TextProgressBar:
+    def _create_mirror_bar(self) -> TextProgressBar:
         """创建进度条"""
         bar = TextProgressBar(self)
         self.bar_layout = QVBoxLayout()
@@ -534,54 +594,30 @@ class PageMirror(PageCard):
         self.bar_layout.setContentsMargins(0, 0, 32, 0)
         self.card_layout.insertLayout(1, self.bar_layout)
 
-        QT_TRANSLATE_NOOP("PageCard", "镜 牢 进 度 ")
-        if cfg.hard_mirror:
-            text = self.tr("镜 牢 进 度 ( 困 难 ) ")
-        else:
-            text = self.tr("镜 牢 进 度 ( 普 通 ) ")
-
-        if total >= 9000:
-            bar.setFormat(f"{text}: %v / ∞")
-        else:
-            bar.setFormat(f"{text}: %v / %m")
-
-        bar.show()
-        bar.setRange(0, total)
-        bar.setValue(current)
-
         return bar
 
-    def update_mirror_bar(self, current: int, total: int):
-        """更新进度条 若不存在则新建"""
-        if self.bar is not None:
-            if cfg.hard_mirror:
-                text = self.tr("镜 牢 进 度 ( 困 难 ) ")
-            else:
-                text = self.tr("镜 牢 进 度 ( 普 通 ) ")
-            if total > self.bar.maximum() and total > 0:
-                self.bar.setRange(0, total)
-            self.bar.setValue(current)
-            if total >= 9000:
-                self.bar.specialValue = current
-                self.bar.setFormat(f"{text}: %raw / ∞")
-                self.bar.setValue(total)
-                self.bar.setUseAni(False)
-            elif total <= 0:
-                self.bar.hide()
-                self.bar.setFormat(f"{text}: %v / %m")
-            else:
-                if self.bar.isHidden():
-                    self.bar.show()
-                self.bar.setUseAni(True)
-                self.bar.setFormat(f"{text}: %v / %m")
+    def update_mirror_bar(self, current: int, total: int, hard: bool):
+        """显示执行中的实例进度，不读取界面正在编辑的镜牢配置。"""
+        if self.bar is None:
+            self.bar = self._create_mirror_bar()
+        self._running_hard = hard
+        text = self.tr("镜 牢 进 度 ( 困 难 ) ") if hard else self.tr("镜 牢 进 度 ( 普 通 ) ")
+        self.bar.setRange(0, total)
+        if total >= 9000:
+            self.bar.specialValue = current
+            self.bar.setFormat(f"{text}: %raw / ∞")
+            self.bar.setUseAni(False)
+            self.bar.setValue(total)
         else:
-            self.bar = self._create_mirror_bar(current, total)
+            self.bar.setFormat(f"{text}: %v / %m")
+            self.bar.setValue(current)
+        self.bar.show()
 
     def destroy_mirror_bar(self):
         """销毁进度条"""
         if self.bar is not None:
             log.info(
-                f"已完成{'困难镜牢' if cfg.hard_mirror else '普通镜牢'}进度 {self.bar.value() if self.bar.maximum() < 9000 else self.bar.specialValue} / {self.bar.maximum()}"
+                f"已完成{'困难镜牢' if self._running_hard else '普通镜牢'}进度 {self.bar.value() if self.bar.maximum() < 9000 else self.bar.specialValue} / {self.bar.maximum()}"
             )
             self.bar.deleteLater()
             self.bar = None
@@ -629,6 +665,7 @@ class PageMirror(PageCard):
                 cfg.config.teams[f"{number}"] = TeamSetting()
                 cfg.normalize_and_sync_team_state()
                 theme_list.create_team_weight_config(number)
+                self.refresh()
 
     def show_team_creation_menu(self):
         """显示菜单，提供从头创建队伍或从文件创建的选项"""
@@ -690,12 +727,6 @@ class PageMirror(PageCard):
         # 应用导入的设置
         try:
             apply_team_settings(team_num, team_setting, theme_pack_weight)
-
-            # 添加到 teams_be_select 和 teams_order
-            while len(cfg.config.teams_be_select) < team_num:
-                cfg.config.teams_be_select.append(False)
-            while len(cfg.config.teams_order) < team_num:
-                cfg.config.teams_order.append(0)
 
             # 刷新界面
             self.get_setting()
@@ -763,10 +794,14 @@ class PageMirror(PageCard):
 
     def refresh(self):
         mirror_teams = self.findChildren(MirrorTeamCombination)
-        teams_order = cfg.config.teams_order
+        with cfg.task_scope(self.task_id or "mirror"):
+            teams_order = cfg.teams_order
+            queue = cfg.teams_active_queue
         for team in mirror_teams:
+            team.box.task_id = self.task_id
             number = team.team_number
             idx = number - 1
+            team.box.set_checked(number in queue)
             if idx < len(teams_order) and teams_order[idx] != 0:
                 team.order.setText(str(teams_order[idx]))
             else:
@@ -793,11 +828,23 @@ class PageMirror(PageCard):
         self.not_skip_whitegossypium.retranslateUi()
         self.fight_to_last_man.retranslateUi()
         self.mirror_keyboard_navigation.retranslateUi()
+        self.mirror_keyboard_simple_pathfinding.retranslateUi()
         self.add_team_button.setToolTip(self.tr("添加队伍"))
         for child in self.findChildren(MirrorTeamCombination):
             child.retranslateUi()
 
         super().retranslateUi()
+
+
+def render_code_block(self, tokens, idx, options, env):
+    """Qt 给 <pre> 的每一行单独画底色，行间留缝、空行也画成整条；包进单格表格，由格子画整块底色"""
+    code = escapeHtml(tokens[idx].content.rstrip("\n"))
+    return f'<table class="codeblock" width="100%"><tr><td><pre>{code}</pre></td></tr></table>'
+
+
+def render_code_inline(self, tokens, idx, options, env):
+    """Qt 的行内元素不认 padding，用不换行空格在底色左右留出空隙"""
+    return f"<code>&nbsp;{escapeHtml(tokens[idx].content)}&nbsp;</code>"
 
 
 def transform_image_url(self, tokens, idx, options, env):
@@ -870,6 +917,8 @@ class MarkdownViewer(QWidget):
         self.text_browser.scrollDelegate.verticalSmoothScroll.setSmoothMode(SmoothMode.LINEAR)
         self.text_browser.scrollDelegate.verticalSmoothScroll.duration = 100
         self.text_browser.setOpenExternalLinks(False)
+        # 链接全部由 handle_link_clicked 处理，QTextBrowser 自己不跳转
+        self.text_browser.setOpenLinks(False)
         self.text_browser.anchorClicked.connect(self.handle_link_clicked)
         self.text_browser.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)  # 禁用右键菜单
 
@@ -884,11 +933,14 @@ class MarkdownViewer(QWidget):
                 slug_func=lambda s: s.lower().replace(" ", "-"),
             )
         )
+        self.md.add_render_rule("code_inline", render_code_inline)
         self.md.add_render_rule("image", transform_image_url)
         self.md.use(imgdiv_plugin, class_name="figure", focusable=False, align="center")
 
         self.md.add_render_rule("div_open", render_div_open)
         self.md.add_render_rule("div_close", render_div_close)
+        self.md.add_render_rule("fence", render_code_block)
+        self.md.add_render_rule("code_block", render_code_block)
 
         self.html = """
         <html>
@@ -908,38 +960,38 @@ class MarkdownViewer(QWidget):
     def reset_viewer(self):
         if os.path.exists(self.help_path):
             self.load_markdown(self.help_path)
+            self._use_css_body_font_size()
             self.text_browser.setHtml(self.html)
         else:
             self.text_browser.setPlainText(f"错误: 无法加载文件 {self.help_path}，请检查文件路径是否正确。")
 
+    def _use_css_body_font_size(self):
+        """Qt 不认 CSS 里 h1–h6 的 font-size，只按文档默认字号放大缩小。
+        默认字号要和 CSS 正文一样是 16px，否则 h4 会比正文还小（14px）。"""
+        document = self.text_browser.document()
+        font = document.defaultFont()
+        font.setPixelSize(16)
+        document.setDefaultFont(font)
+
     def handle_link_clicked(self, url: QUrl):
         """
-        处理 QTextBrowser 中点击链接的逻辑
+        处理 QTextBrowser 中点击链接的逻辑。本地帮助文档在帮助页内打开，README 和网页链接用浏览器打开。
         """
-        if url.scheme() in ["http", "https"]:
-            # 用系统默认浏览器打开外部链接
-            QDesktopServices.openUrl(url)
-        elif url.scheme() != "":
-            # 其他链接，不处理
-            pass
-        else:
-            # 本地文件
-            file_path = url.path()
-            if file_path.startswith("/"):
-                # 处理以项目根目录为base的路径
-                file_path = file_path[1:]
-
-            if os.path.exists(file_path) and file_path.endswith(".md"):
-                # 如果是本地文件链接，尝试加载 Markdown 文件
-                self.load_markdown(file_path)
-                self.text_browser.setHtml(self.html)
-
-                if url.hasFragment():
-                    # 如果链接有锚点，滚动到对应的锚点
-                    self.text_browser.scrollToAnchor(url.fragment())
-                return
-
-        self.text_browser.setHtml(self.html)
+        action = resolve_help_link(
+            url.toString(QUrl.ComponentFormattingOption.FullyEncoded), self.help_path, repo_url=REPO_URL
+        )
+        if isinstance(action, OpenExternal):
+            QDesktopServices.openUrl(QUrl(action.url))
+        elif isinstance(action, ShowDoc):
+            self.help_path = action.path
+            self.reset_viewer()
+            if action.fragment:
+                self.text_browser.scrollToAnchor(action.fragment)
+        elif isinstance(action, ScrollTo):
+            if action.fragment:
+                self.text_browser.scrollToAnchor(action.fragment)
+            else:
+                self.text_browser.verticalScrollBar().setValue(0)
 
     def load_markdown(self, file_path: str):
         try:

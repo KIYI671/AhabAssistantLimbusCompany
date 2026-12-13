@@ -2,7 +2,6 @@ from PySide6.QtCore import QObject, Signal
 
 
 class Mediator(QObject):
-    switch_page = Signal(str)
     switch_team_setting = Signal(str)
     delete_team_setting = Signal(str)
     team_setting = Signal(dict)
@@ -15,18 +14,21 @@ class Mediator(QObject):
     tasks_warning = Signal()
     update_progress = Signal(int)
     download_complete = Signal(str)
+    download_finished = Signal()
     warning = Signal(str)
+    hdr_warning = Signal(object)
     finished_signal = Signal()
     script_finished = Signal()
     kill_signal = Signal()
     pause_resume = Signal()
+    # 收尾动作抑制开关变化时广播，界面据此切换"结束后操作"摘要的显示口径。
+    completion_suppressed_changed = Signal(bool)
     # 任务线程通过信号请求主窗口抢回前台，避免跨层直接操作 UI。
     request_focus = Signal()
-    mirror_signal = Signal(int, int)  # 运行的当前次数和总次数
+    mirror_signal = Signal(int, int, bool)  # 完成次数、总次数和执行线程的镜牢难度
     mirror_bar_kill_signal = Signal()
     hotkey_listener_stop_signal = Signal()
     hotkey_listener_start_signal = Signal()
-    task_order_changed = Signal(list)
 
     # 单例实例（类变量）
     _instance = None

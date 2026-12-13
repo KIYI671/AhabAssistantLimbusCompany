@@ -5,11 +5,12 @@ from __future__ import annotations
 from functools import partial
 from typing import Any, Callable
 
-from PySide6.QtCore import QObject, Qt, QTimer
+from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer
 from PySide6.QtWidgets import QLabel
 from qfluentwidgets import InfoBarPosition, isDarkTheme
 
 from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm
+from app.common.theme import qss_color, theme_palette
 from module.config import cfg
 from module.logger import log
 from module.resource_sync import (
@@ -26,9 +27,6 @@ from module.update.check_update import (
     UpdateStatus,
     check_update,
 )
-
-# start 自动任务模式下，等待资源更新确认的超时时间。
-_RESOURCE_SYNC_CONFIRM_TIMEOUT_MS = 5 * 60 * 1000
 
 
 class ResourceSyncCoordinator(QObject):
@@ -84,8 +82,10 @@ class ResourceSyncCoordinator(QObject):
         if self._resource_sync_worker is not None and self._resource_sync_worker.isRunning():
             self._show_resource_sync_infobar(
                 level="warning",
-                title=self._window.tr("图片资源任务进行中"),
-                content=self._window.tr("当前已有图片资源检查或同步任务正在运行，请稍后再试"),
+                title=QCoreApplication.translate("ResourceSyncCoordinator", "图片资源任务进行中"),
+                content=QCoreApplication.translate(
+                    "ResourceSyncCoordinator", "当前已有图片资源检查或同步任务正在运行，请稍后再试"
+                ),
             )
             return
 
@@ -138,7 +138,11 @@ class ResourceSyncCoordinator(QObject):
             notify_user_when_blocked = True
         else:
             raise ValueError(f"不支持的资源同步门禁触发场景: {trigger}")
-        trigger_text = self._window.tr("启动阶段") if trigger == "startup" else self._window.tr("手动资源同步")
+        trigger_text = (
+            QCoreApplication.translate("ResourceSyncCoordinator", "启动阶段")
+            if trigger == "startup"
+            else QCoreApplication.translate("ResourceSyncCoordinator", "手动资源同步")
+        )
         log.debug(f"{trigger_text}将先检查软件版本更新状态，再决定是否继续图片资源同步")
 
         # 第二步：调用既有软件更新检查入口，并把资源同步回调附加进去。
@@ -172,26 +176,41 @@ class ResourceSyncCoordinator(QObject):
         返回:
             若允许继续执行资源同步则返回 True，否则返回 False。
         """
-        # 第一步：若软件更新检查失败，则直接阻断资源同步，避免在版本状态未知时覆盖资源。
-        latest_version = update_thread.new_version or self._window.tr("未知版本")
+        # 第一步：测试版不参与图片资源同步，直接放行启动链路。
+        if getattr(update_thread, "is_prerelease", False):
+            log.info(f"当前软件版本 {cfg.version} 为测试版本，跳过图片资源同步")
+            if notify_user:
+                self._show_resource_sync_infobar(
+                    level="info",
+                    title=QCoreApplication.translate("ResourceSyncCoordinator", "无法同步图片资源"),
+                    content=QCoreApplication.translate("ResourceSyncCoordinator", "当前为测试版本，不参与图片资源同步"),
+                )
+            return False
+
+        # 第二步：若软件更新检查失败，则直接阻断资源同步，避免在版本状态未知时覆盖资源。
+        latest_version = update_thread.new_version or QCoreApplication.translate("ResourceSyncCoordinator", "未知版本")
         if status is UpdateStatus.FAILURE:
             log.warning("无法确认当前软件是否为最新版本，已跳过图片资源同步")
             if notify_user:
                 self._show_resource_sync_infobar(
                     level="warning",
-                    title=self._window.tr("无法同步图片资源"),
-                    content=self._window.tr("软件版本检查失败，暂时无法确认当前版本是否为最新版本"),
+                    title=QCoreApplication.translate("ResourceSyncCoordinator", "无法同步图片资源"),
+                    content=QCoreApplication.translate(
+                        "ResourceSyncCoordinator", "软件版本检查失败，暂时无法确认当前版本是否为最新版本"
+                    ),
                 )
             return False
 
-        # 第二步：若本地软件版本尚未追平最新版本，则阻断资源同步并给出原因。
+        # 第三步：若本地软件版本尚未追平最新版本，则阻断资源同步并给出原因。
         if not getattr(update_thread, "is_current_version_latest", False):
             log.info(f"当前软件版本 {cfg.version} 与最新版本 {latest_version} 不一致，已跳过图片资源同步")
             if notify_user:
                 self._show_resource_sync_infobar(
                     level="warning",
-                    title=self._window.tr("无法同步图片资源"),
-                    content=self._window.tr("当前软件版本与最新版本不一致，请先更新软件后再同步图片资源"),
+                    title=QCoreApplication.translate("ResourceSyncCoordinator", "无法同步图片资源"),
+                    content=QCoreApplication.translate(
+                        "ResourceSyncCoordinator", "当前软件版本与最新版本不一致，请先更新软件后再同步图片资源"
+                    ),
                 )
             return False
 
@@ -322,6 +341,13 @@ class ResourceSyncCoordinator(QObject):
             self._pending_resource_sync_apply_request = pending_request
         return started, pending_request
 
+    def _resume_pending_resource_sync_apply(self) -> bool:
+        """接力启动挂起的应用阶段，并处理启动阶段无法接力的收尾逻辑。"""
+        started, resumed_request = self._start_pending_resource_sync_apply()
+        if not started and resumed_request is not None and resumed_request["context"] == "startup_apply":
+            self._continue_startup_sequence_once()
+        return started
+
     def _on_resource_sync_progress_changed(self, value: int) -> None:
         """将资源同步进度映射到界面进度环。
 
@@ -352,7 +378,7 @@ class ResourceSyncCoordinator(QObject):
             if context == "manual":
                 self._show_resource_sync_infobar(
                     level="warning",
-                    title=self._window.tr("图片资源未配置"),
+                    title=QCoreApplication.translate("ResourceSyncCoordinator", "图片资源未配置"),
                     content=check_result.message,
                 )
             if context.startswith("startup_"):
@@ -365,7 +391,7 @@ class ResourceSyncCoordinator(QObject):
             if context == "manual":
                 self._show_resource_sync_infobar(
                     level="error",
-                    title=self._window.tr("图片资源检查失败"),
+                    title=QCoreApplication.translate("ResourceSyncCoordinator", "图片资源检查失败"),
                     content=check_result.message,
                 )
             if context.startswith("startup_"):
@@ -383,8 +409,8 @@ class ResourceSyncCoordinator(QObject):
             if context == "manual":
                 self._show_resource_sync_infobar(
                     level="success",
-                    title=self._window.tr("图片资源已是最新"),
-                    content=self._window.tr("本地图片资源与远端清单一致"),
+                    title=QCoreApplication.translate("ResourceSyncCoordinator", "图片资源已是最新"),
+                    content=QCoreApplication.translate("ResourceSyncCoordinator", "本地图片资源与远端清单一致"),
                 )
             if context.startswith("startup_"):
                 self._continue_startup_sequence_once()
@@ -401,8 +427,10 @@ class ResourceSyncCoordinator(QObject):
             if context == "manual":
                 self._show_resource_sync_infobar(
                     level="success",
-                    title=self._window.tr("图片资源状态已刷新"),
-                    content=self._window.tr("远端清单已更新，但本地图片无需重新下载"),
+                    title=QCoreApplication.translate("ResourceSyncCoordinator", "图片资源状态已刷新"),
+                    content=QCoreApplication.translate(
+                        "ResourceSyncCoordinator", "远端清单已更新，但本地图片无需重新下载"
+                    ),
                 )
             if context == "startup_auto":
                 self._continue_startup_sequence_once()
@@ -420,8 +448,8 @@ class ResourceSyncCoordinator(QObject):
             log.debug(f"当前有任务运行，仅完成图片资源检查：{summary_text}")
             self._show_resource_sync_infobar(
                 level="warning",
-                title=self._window.tr("检测到图片资源更新"),
-                content=self._window.tr("当前有任务运行，请稍后更新资源"),
+                title=QCoreApplication.translate("ResourceSyncCoordinator", "检测到图片资源更新"),
+                content=QCoreApplication.translate("ResourceSyncCoordinator", "当前有任务运行，请稍后更新资源"),
             )
             return
 
@@ -439,6 +467,11 @@ class ResourceSyncCoordinator(QObject):
             "check_result": check_result,
             "sync_plan": sync_plan,
         }
+
+        # 确认框会开启嵌套事件循环；用户作出选择前，检查 worker 的 finished
+        # 回调可能已经清空线程引用。此时不会再有新的 finished 信号，需要立即接力。
+        if self._resource_sync_worker is None:
+            self._resume_pending_resource_sync_apply()
 
     def _on_resource_sync_apply_finished(self, apply_result: ResourceApplyResult) -> None:
         """处理资源同步应用完成后的收尾逻辑。
@@ -459,8 +492,8 @@ class ResourceSyncCoordinator(QObject):
         if context == "manual_apply":
             self._show_resource_sync_infobar(
                 level="success",
-                title=self._window.tr("图片资源已同步"),
-                content=self._window.tr("本地图片资源已经更新完成"),
+                title=QCoreApplication.translate("ResourceSyncCoordinator", "图片资源已同步"),
+                content=QCoreApplication.translate("ResourceSyncCoordinator", "本地图片资源已经更新完成"),
             )
 
         if context == "startup_apply":
@@ -481,7 +514,7 @@ class ResourceSyncCoordinator(QObject):
         if context in {"manual", "manual_apply"}:
             self._show_resource_sync_infobar(
                 level="error",
-                title=self._window.tr("图片资源同步失败"),
+                title=QCoreApplication.translate("ResourceSyncCoordinator", "图片资源同步失败"),
                 content=message,
             )
 
@@ -504,9 +537,7 @@ class ResourceSyncCoordinator(QObject):
         # 第三步：若有挂起的应用请求，则在线程真正结束后接力启动应用阶段。
         if pending_request is not None:
             self._pending_resource_sync_apply_request = pending_request
-            started, resumed_request = self._start_pending_resource_sync_apply()
-            if not started and resumed_request is not None and resumed_request["context"] == "startup_apply":
-                self._continue_startup_sequence_once()
+            self._resume_pending_resource_sync_apply()
             return
 
         self._pending_resource_sync_apply_request = None
@@ -523,7 +554,6 @@ class ResourceSyncCoordinator(QObject):
         返回:
             若包含 start 命令则返回 True，否则返回 False。
         """
-        # start 模式下需要给资源确认框附加超时跳过策略。
         return "start" in argv[1:]
 
     def _format_resource_sync_plan_summary(self, sync_plan: ResourceSyncPlan) -> str:
@@ -536,8 +566,8 @@ class ResourceSyncCoordinator(QObject):
             用于日志和弹窗展示的中文摘要文本。
         """
         # 将三类变化压缩成一行摘要，方便日志栏和确认框复用。
-        return self._window.tr(
-            "新增 {add_count} 张，变更 {update_count} 张，删除 {delete_count} 张"
+        return QCoreApplication.translate(
+            "ResourceSyncCoordinator", "新增 {add_count} 张，变更 {update_count} 张，删除 {delete_count} 张"
         ).format(
             add_count=len(sync_plan.files_to_add),
             update_count=len(sync_plan.files_to_update),
@@ -545,50 +575,19 @@ class ResourceSyncCoordinator(QObject):
         )
 
     def _confirm_apply_resource_sync(self, sync_plan: ResourceSyncPlan, *, startup_context: bool) -> bool:
-        """提示用户是否立即应用检测到的图片资源更新。
-
-        参数:
-            sync_plan: 本轮资源同步计划对象。
-            startup_context: 当前确认是否发生在启动阶段。
-
-        返回:
-            用户确认应用时返回 True，否则返回 False。
-        """
-        # 第一步：先拼接同步计划摘要，生成确认框正文。
-        content = self._window.tr(
-            "{summary}\n是否立即同步？"
-        ).format(summary=self._format_resource_sync_plan_summary(sync_plan))
-
-        # 第二步：start 自动任务模式下追加超时提示，避免阻塞无人值守启动。
+        """自动任务跳过资源确认，手动启动仍询问是否同步。"""
         if startup_context and self._is_auto_task_start(self._startup_argv):
-            content += self._window.tr("\n当前为 start 自动任务模式，5 分钟内未选择将默认跳过本次更新。")
-
+            log.info("start 自动任务跳过本次资源同步确认，继续执行任务")
+            return False
+        content = QCoreApplication.translate("ResourceSyncCoordinator", "{summary}\n是否立即同步？").format(
+            summary=self._format_resource_sync_plan_summary(sync_plan)
+        )
         message_box = MessageBoxConfirm(
-            self._window.tr("检测到图片资源更新"),
+            QCoreApplication.translate("ResourceSyncCoordinator", "检测到图片资源更新"),
             content,
             self._window.window(),
         )
-
-        # 第三步：仅在 start 自动任务模式下安装超时自动拒绝逻辑。
-        timeout_timer = None
-        if startup_context and self._is_auto_task_start(self._startup_argv):
-            timeout_timer = QTimer(message_box)
-            timeout_timer.setSingleShot(True)
-
-            def _reject_on_timeout() -> None:
-                # 自动任务模式下不让确认框无限阻塞启动流程，超时后按“跳过同步”处理。
-                if message_box.isVisible():
-                    log.info("start 自动任务模式下等待图片资源更新确认超时 5 分钟，默认跳过本次同步")
-                    message_box.reject()
-
-            timeout_timer.timeout.connect(_reject_on_timeout)
-            timeout_timer.start(_RESOURCE_SYNC_CONFIRM_TIMEOUT_MS)
-
-        # 第四步：执行确认框，并在退出前清理可能存在的超时计时器。
-        accepted = bool(message_box.exec())
-        if timeout_timer is not None:
-            timeout_timer.stop()
-        return accepted
+        return bool(message_box.exec())
 
     def _show_resource_sync_infobar(self, *, level: str, title: str, content: str) -> None:
         """统一弹出资源同步相关提示，保持提示风格一致。
@@ -630,8 +629,8 @@ class ResourceSyncCoordinator(QObject):
             return None, None
 
         # 第二步：根据当前主题为同一状态挑选对应的高亮文字颜色。
-        text = self._window.tr("检测到图片资源更新")
-        text_color = "#f87171" if is_dark else "#dc2626"
+        text = QCoreApplication.translate("ResourceSyncCoordinator", "检测到图片资源更新")
+        text_color = qss_color(theme_palette(is_dark).attention)
         return text, text_color
 
     def _set_resource_sync_status(self, status_kind: str) -> None:

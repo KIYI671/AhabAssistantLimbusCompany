@@ -55,7 +55,7 @@ from module.after_completion_types import (
 from module.config import cfg
 from module.font_manager import font_manager
 from module.logger import log
-from module.system_actions import autodaily_exit_to_after_completion_config
+from module.system_actions import autodaily_exit_to_after_completion_config, suspend_completion_actions
 
 # WinRT toast / Win32 焦点切换存在异步回跳，这里保留一次延迟补偿。
 _FOREGROUND_RETRY_DELAY_MS = 600
@@ -91,6 +91,10 @@ class TrayRoundMenu(RoundMenu):
 class MainWindow(FramelessWindow):
     def __init__(self, argv: list[str]):
         super().__init__()
+
+        self._pending_start_commands: list[list[str]] = []
+        self._scheduled_start_pending = False
+        self._scheduled_start_command: list[str] | None = None
 
         # 应用全局字体配置
         apply_font_config()
@@ -329,6 +333,15 @@ class MainWindow(FramelessWindow):
         """通过命令行参数控制程序启动行为"""
         # 初始化控制符
         log.debug(f"接收到命令行参数: {argv}")
+        if self._is_start_command(argv) and (self._has_running_script() or self._scheduled_start_pending):
+            self._pending_start_commands.append(list(argv))
+            self._set_completion_actions_suspended(True)
+            log.info(
+                "当前已有任务正在执行或等待启动，新的自动任务已排队（队列长度：%s）",
+                len(self._pending_start_commands),
+            )
+            return
+
         skip_arg_times = 0
         start_flag = False
         exit_flag = False
@@ -361,23 +374,7 @@ class MainWindow(FramelessWindow):
                         parsed_actions = actions
                         parsed_power_action = power_action
                         exit_type = 0
-                        autodaily_task = cfg.get_value(argv[index + 1] + "_task")
-                        if autodaily_task[0]:
-                            self.farming_interface.interface_left.daily_task.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.daily_task.box.set_check_false()
-                        if autodaily_task[1]:
-                            self.farming_interface.interface_left.get_reward.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.get_reward.box.set_check_false()
-                        if autodaily_task[2]:
-                            self.farming_interface.interface_left.buy_enkephalin.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.buy_enkephalin.box.set_check_false()
-                        if autodaily_task[3]:
-                            self.farming_interface.interface_left.mirror.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.mirror.box.set_check_false()
+                        self.farming_interface.interface_left.select_schedule(argv[index + 1])
                     else:
                         exit_type = int(argv[index + 1])
                         if exit_type < 0 or exit_type > 8:
@@ -406,7 +403,60 @@ class MainWindow(FramelessWindow):
 
         if start_flag:
             log.info("开始通过命令行参数启动程序")
-            QTimer.singleShot(3000, mediator.finished_signal.emit)
+            self._scheduled_start_pending = True
+            self._scheduled_start_command = list(argv)
+            QTimer.singleShot(3000, self._emit_scheduled_start)
+
+    @staticmethod
+    def _is_start_command(argv: list[str]) -> bool:
+        return "start" in argv[1:]
+
+    def _emit_scheduled_start(self) -> None:
+        if self._has_running_script():
+            if self._scheduled_start_command is not None:
+                self._pending_start_commands.insert(0, self._scheduled_start_command)
+                self._set_completion_actions_suspended(True)
+                log.info(
+                    "自动任务等待启动期间检测到其他任务，已转入队列（队列长度：%s）",
+                    len(self._pending_start_commands),
+                )
+            self._scheduled_start_pending = False
+            self._scheduled_start_command = None
+            return
+
+        self._scheduled_start_pending = False
+        self._scheduled_start_command = None
+        self._set_completion_actions_suspended(bool(self._pending_start_commands))
+        mediator.finished_signal.emit()
+        if not self._has_running_script():
+            self._schedule_next_queued_start()
+
+    def _set_completion_actions_suspended(self, suspended: bool) -> None:
+        """切换收尾动作抑制开关，并广播给界面刷新结束后的操作摘要。
+
+        队列尚有后续任务时置为 True，禁止当前任务关闭程序、模拟器或执行电源操作。
+        """
+        suspend_completion_actions(suspended)
+        mediator.completion_suppressed_changed.emit(suspended)
+
+    def _schedule_next_queued_start(self) -> None:
+        if self._pending_start_commands:
+            QTimer.singleShot(250, self._start_next_queued_command)
+        elif not self._scheduled_start_pending:
+            self._set_completion_actions_suspended(False)
+
+    def _start_next_queued_command(self) -> None:
+        if not self._pending_start_commands:
+            return
+        if self._has_running_script() or self._scheduled_start_pending:
+            QTimer.singleShot(250, self._start_next_queued_command)
+            return
+
+        argv = self._pending_start_commands.pop(0)
+        log.info("当前任务已结束，开始执行排队的自动任务（剩余：%s）", len(self._pending_start_commands))
+        self.command_start(argv)
+        if self._pending_start_commands:
+            self._set_completion_actions_suspended(True)
 
     def _apply_theme_styles(self):
         is_dark = isDarkTheme()
@@ -534,6 +584,22 @@ class MainWindow(FramelessWindow):
     def show_warning(self, warning: str):
         MessageBoxWarning(self.tr("警告！"), warning, self).exec()
 
+    def show_hdr_warning(self, acknowledged_event):
+        try:
+            MessageBoxWarning(
+                self.tr("检测到 HDR 已开启"),
+                self.tr(
+                    "检测到游戏所在显示器已开启 HDR。开启 HDR 可能导致图像识别问题；"
+                    "如果运行中遇到识别异常，请先关闭 Windows HDR 后重试。\n\n"
+                    "如果不想再看到本通知，请在“设置 > 实验性内容”中关闭“HDR 检测警告”。"
+                ),
+                self,
+            ).exec()
+        except Exception as exc:
+            log.error(f"显示 HDR 警告失败: {exc}")
+        finally:
+            acknowledged_event.set()
+
     def show_tasks_warning(self):
         MessageBoxWarning(
             self.tr("任务设置出错"),
@@ -549,9 +615,13 @@ class MainWindow(FramelessWindow):
         mediator.tasks_warning.connect(self.show_tasks_warning)
         mediator.update_progress.connect(self.set_progress_ring)
         mediator.download_complete.connect(self.download_and_install)
+        # 下载结束（成功/失败/取消）后隐藏进度环，避免其以最终百分比常驻遮挡界面
+        mediator.download_finished.connect(self.progress_ring.hide)
         mediator.warning.connect(self.show_warning)
+        mediator.hdr_warning.connect(self.show_hdr_warning)
         # 由任务线程发起请求、由主窗口执行前台切换，避免执行层直接耦合 UI。
         mediator.request_focus.connect(self._force_foreground)
+        mediator.script_finished.connect(self._schedule_next_queued_start)
 
     def _force_foreground(self) -> None:
         """强制将 AALC 主窗口拉至前台，绕过 Windows 焦点保护。
@@ -594,6 +664,8 @@ class MainWindow(FramelessWindow):
 
     def set_ring(self):
         self.progress_ring.raise_()  # 保持最上层显示
+        # 进度环为纯展示控件，不拦截鼠标事件，避免遮挡页面右下角的操作按钮（如队伍设置页的"保存"）
+        self.progress_ring.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.progress_ring.setValue(0)
         self.progress_ring.setTextVisible(True)
         self.progress_ring.setFixedSize(80, 80)

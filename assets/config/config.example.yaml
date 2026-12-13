@@ -1,4 +1,4 @@
-config_version: 1781049600 # 配置文件版本号 (时间戳)
+config_version: 1794153600 # 配置文件版本号 (时间戳)
 
 # 游戏设置
 game_title_name: LimbusCompany # 游戏窗口标题。
@@ -58,15 +58,19 @@ resonate_with_Ahab: False # 是否播放亚哈语录
 
 # 实验性功能
 experimental_keep_screen_awake: False # 运行期间阻止系统与显示器休眠，任务结束自动恢复
+experimental_hdr_warning: True # 任务启动时检测游戏显示器 HDR 状态并提示潜在识别问题
 
 
 
 # 模拟器设置
 simulator: False # 是否使用模拟器
-simulator_type: 0 # 0:mumu , 10:其他 。TODO:蓝迭 , 雷电 , 夜神 , 逍遥
-simulator_port: 0 # 端口
+simulator_type: 0 # 0:mumu, 1:BlueStacks 5, 10:其他
+simulator_host: 127.0.0.1 # 其他模拟器的ADB主机名或IP；远程连接时填写远程设备地址
+simulator_port: 0 # 其他模拟器的ADB端口
 mumu_instance_number: -1 # mumu模拟器的实例编号
+bluestacks_instance_name: "" # 蓝叠内部实例名，如 Pie64；留空时按端口或唯一实例自动选择
 start_emulator_timeout: 120 # 启动模拟器超时时间
+task_stall_timeout: 90 # 默认卡死重启等待秒数；低性能PC/模拟器可调大
 adb_reconnect_on_error: True # ADB或minitouch连接失效时自动重连
 
 # 自动更新
@@ -87,6 +91,10 @@ set_win_position: free # 是否自动设置窗口的位置
 set_reduce_miscontact: True # 是否防止误触
 
 select_team_by_order: False # 是否按顺序(而非名称)选择队伍
+
+# 长草页从上到下的执行顺序，未勾选的任务会跳过
+task_order: [daily_task, get_reward, buy_enkephalin, mirror]
+task_settings: {} # 同类任务的额外实例，如 daily_task#2，编号不随排序变化
 
 # 是否进行日常本
 daily_task: False # 是否进行日常本
@@ -111,7 +119,9 @@ thread_day_7: 1
 
 # 是否自动获取奖励
 get_reward: False # 是否进行获取奖励
-set_get_prize: 0 # 0 领取邮件和通行证日常与周常，1 只领取通行证日常与周常， 2 只领取邮件
+claim_mission_rewards: True # 领取日常、周常及赛季任务奖励
+claim_battle_pass_rewards: True # 领取通行证奖励
+claim_mail_rewards: True # 领取邮件奖励
 
 # 是否自动购买体力
 buy_enkephalin: False # 是否自动购买体力
@@ -121,7 +131,6 @@ skip_enkephalin: False # 跳过换体
 
 # 是否进行自动镜牢
 mirror: False # 是否进行自动镜牢
-task_order: [daily_task, get_reward, buy_enkephalin, mirror] # 主任务执行顺序（可拖拽调整）
 set_mirror_count: 1 # 镜牢的次数
 hard_mirror: False # 进行困难镜牢
 no_weekly_bonuses: False # 不使用每周加成
@@ -138,8 +147,10 @@ teams_be_select_num: 0 # 被选中的队伍数量
 teams_be_select: [False] # 被选中的队伍
 teams_order: [0] # 队伍的顺序
 mirror_keyboard_navigation: False # 使用键盘进行镜牢寻路
+mirror_keyboard_simple_pathfinding: False # 简单键盘寻路（始终按↑，避免鼠标拖动）
 
 # 队伍设置
+teams_active_queue: [] # 镜牢启用队伍的执行队列（单一事实源）
 teams:
   '1':
     team_system: 0 # 队伍使用的体系
@@ -168,6 +179,7 @@ teams:
     only_system_fuse: False # 只合成体系饰品
     avoid_skill_3: False # 避免使用3技能
     re_formation_each_floor: False # 每个楼层重新编队
+    normal_to_hard_floor: 0 # 进入困难模式的楼层
     use_starlight: False # 开局星光换钱
     aggressive_also_enhance: False # 激进合成期间也升级饰品
     aggressive_save_systems: False # 激进合成保留体系饰品
@@ -190,7 +202,9 @@ teams:
     second_system_action: [0, 0, 0, 0] # 第二体系行动模式
     skill_replacement: False # 自定义技能替换
     skill_replacement_select: 0 # 技能替换设置
-    skill_replacement_mode: 0 # 技能替换模式
+    skill_replacement_mode: 0 # 0=1→3，1=2→3，2=1→2，3=全换3（先2→3，再1→3），4=全换3（先1→3，再2→3）
+    observe_ego_gift: False # 观测饰品
+    observe_ego_gift_selected: [] # 已选观测饰品
     ignore_shop: [0, 0, 0, 0, 0] # 忽略商店楼层
     max_keyword_refresh: 1 # 每次商店访问时定向刷新商品的次数上限
     max_normal_refresh: 1 # 每次商店访问时普通刷新商品的次数上限

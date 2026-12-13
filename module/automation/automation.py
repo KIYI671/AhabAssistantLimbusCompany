@@ -1,10 +1,12 @@
 import gc
+import inspect
 import math
 import random
+import threading
 import time
 from ast import List
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import cv2
 import numpy as np
@@ -20,6 +22,10 @@ from ..logger import log
 from ..ocr import ocr
 from .input_handlers.input import AbstractInput
 from .screenshot import ScreenShot
+
+# ponytail: 交互门最长关闭时间。监控线程卡在持久弹窗上时,超时放行业务输入,
+# 恢复 retry() 等流程的卡死看门狗(kill_game/restart_game)。
+GATE_WAIT_TIMEOUT = 30.0
 
 
 @dataclass(frozen=True)
@@ -38,10 +44,17 @@ class Automation(metaclass=SingletonMeta):
         self.windows_title = windows_title
         self.screenshot = None
         self.input_handler = AbstractInput()
+        self._screenshot_lock = threading.RLock()
+        self._latest_screenshot = None
+        self._latest_screenshot_monotonic = 0.0
+        self._input_lock = threading.RLock()
+        self._interaction_gate = threading.Event()
+        self._interaction_gate.set()
 
         self.init_input()
 
         self.img_cache = {}
+        self._unavailable_feature_templates: set[str] = set()
         self.last_screenshot_time = 0
         self.last_click_time = 0
         self.model = "clam"
@@ -84,18 +97,97 @@ class Automation(metaclass=SingletonMeta):
 
             self.input_handler = BackgroundInput()
         assert isinstance(self.input_handler, AbstractInput), "输入处理器必须是AbstractInput的实例"
+        self.set_pause = self.input_handler.set_pause
+        self.wait_pause = self.input_handler.wait_pause
+
         self.mouse_click = self.input_handler.mouse_click
         self.mouse_click_blank = self.input_handler.mouse_click_blank
         self.mouse_drag = self.input_handler.mouse_drag
+        self.mouse_swipe_for_scroll = self.input_handler.mouse_swipe_for_scroll
         self.mouse_drag_down = self.input_handler.mouse_drag_down
         self.mouse_scroll = self.input_handler.mouse_scroll
-        self.set_pause = self.input_handler.set_pause
-        self.wait_pause = self.input_handler.wait_pause
         self.mouse_to_blank = self.input_handler.mouse_to_blank
         self.mouse_drag_link = self.input_handler.mouse_drag_link
         self.key_press = self.input_handler.key_press
         self.input_text = self.input_handler.input_text
+
+        methods = inspect.getmembers(AbstractInput, predicate=inspect.isfunction)
+        for name, method in methods:
+            if name.startswith("mouse_") or name.startswith("key_") or name.startswith("input_"):
+                method = self._run_business_interaction(name)
+                setattr(self, name, method)
         self.memory_protection = cfg.memory_protection
+
+    def suspend_interactions(self) -> None:
+        """暂时阻止业务线程继续点击。"""
+        self._interaction_gate.clear()
+
+    def resume_interactions(self) -> None:
+        """恢复业务线程点击。"""
+        self._interaction_gate.set()
+
+    def reset_safety_locks(self) -> None:
+        """线程被强制终止后换新锁,清除可能残留的持有状态。
+
+        仅应在 my_script_task.terminate() 等硬杀路径调用:被杀线程持有的
+        RLock 计数不会释放,不换锁则后续任务取锁永久阻塞。
+        """
+        self._input_lock = threading.RLock()
+        self._screenshot_lock = threading.RLock()
+
+    def _run_business_interaction(self, method_name: str):
+        """在交互门放行且取得输入锁后执行一次业务输入。
+
+        交互门可能在等待输入锁期间被监控线程关闭，因此取得锁后需要再次确认。
+        门连续关闭超过 GATE_WAIT_TIMEOUT 时视为监控卡在持久弹窗上，放行业务
+        输入，让业务流程自身的卡死兜底(如 check_times)得以继续运行。
+        """
+
+        def wrapper(*args, **kwargs):
+            while True:
+                gate_open = self._interaction_gate.wait(timeout=GATE_WAIT_TIMEOUT)
+                with self._input_lock:
+                    if gate_open and self._interaction_gate.is_set():
+                        method = getattr(self.input_handler, method_name)
+                        return method(*args, **kwargs)
+                    if not gate_open:
+                        method = getattr(self.input_handler, method_name)
+                        return method(*args, **kwargs)
+                    # gate_open 但等待输入锁期间门被关闭:重新等待
+
+        return wrapper
+
+    def monitor_mouse_click(self, x, y, times=1):
+        """由系统监控线程点击，不等待该监控线程设置的互斥门。"""
+        with self._input_lock:
+            return self.input_handler.mouse_click(x, y, times=times)
+
+    def _remember_screenshot(self, screenshot: Image | None) -> None:
+        if screenshot is None:
+            return
+        self._latest_screenshot = screenshot
+        self._latest_screenshot_monotonic = time.monotonic()
+
+    def invalidate_screenshot_cache(self) -> None:
+        """让监控线程在下一轮检查时获取新截图。"""
+        with self._screenshot_lock:
+            self._latest_screenshot_monotonic = 0.0
+
+    def take_monitor_screenshot(self, gray: bool = True, max_age: float = 0.0) -> Image | None:
+        """获取监控截图，优先复用业务线程的最近帧且不覆盖业务截图。"""
+        with self._screenshot_lock:
+            if (
+                self._latest_screenshot is not None
+                and max_age > 0
+                and time.monotonic() - self._latest_screenshot_monotonic <= max_age
+            ):
+                if gray and self._latest_screenshot.mode != "L":
+                    return self._latest_screenshot.convert("L")
+                return self._latest_screenshot
+
+            screenshot = ScreenShot.take_screenshot(gray)
+            self._remember_screenshot(screenshot)
+            return screenshot
 
     def check_pause(self) -> bool:
         """
@@ -219,11 +311,11 @@ class Automation(metaclass=SingletonMeta):
 
         if self.last_click_time == 0:
             self.last_click_time = time.time()
-        if time.time() - self.last_click_time < interval:
-            time.sleep(interval)
-            self.last_click_time = time.time()
+        wait_time = max(0, interval - (time.time() - self.last_click_time))
+        time.sleep(wait_time)
 
         # 计算传入的位置
+        self._interaction_gate.wait(timeout=GATE_WAIT_TIMEOUT)
         x, y = self.calculate_click_position(coordinates, offset)
 
         # 定义鼠标操作映射
@@ -250,16 +342,18 @@ class Automation(metaclass=SingletonMeta):
 
         return True
 
-    def take_screenshot(self, gray: bool = True) -> Image | None:
+    def take_screenshot(self, gray: bool = True, *, interval: float | None = None) -> Image | None:
         """
         截取当前屏幕并返回图像对象。
         Args:
             gray (bool): 是否将图像转换为灰度图，默认为True。
+            interval: 本次调用的截图间隔下限（秒）；None 沿用全局配置或 0.85 秒兜底，不修改全局配置。
+                实际间隔还受锁等待和截图耗时影响，不保证固定截图周期。
         Returns:
-            Image: 截取当前屏幕的图像对象
+            Image | None: 成功时返回截图，底层截图未取得有效图像时返回 None。
         """
         start_time = time.time()
-        screenshot_interval_time = cfg.screenshot_interval if cfg.screenshot_interval else 0.85
+        screenshot_interval_time = interval if interval is not None else (cfg.screenshot_interval or 0.85)
         while True:
             try:
                 if time.time() - self.last_screenshot_time < screenshot_interval_time:
@@ -269,15 +363,17 @@ class Automation(metaclass=SingletonMeta):
                     )
                     time.sleep(wait_time)
 
-                result = ScreenShot.take_screenshot(gray)
+                with self._screenshot_lock:
+                    result = ScreenShot.take_screenshot(gray)
+                    self._remember_screenshot(result)
                 if result:
                     self.screenshot = result
                     self.last_screenshot_time = time.time()
                     return result
                 else:
                     return None
-            except Exception as e:
-                log.error(f"截图失败:{e}")
+            except Exception:
+                log.exception("截图失败")
             time.sleep(1)
             if time.time() - start_time > 60:
                 log.error("截图超时，尝试重启游戏")
@@ -295,6 +391,24 @@ class Automation(metaclass=SingletonMeta):
                 from tasks.base.script_task_scheme import init_game
 
                 init_game()
+                start_time = time.time()
+
+    def get_template_position(
+        self, target: str, output: Literal["center", "bbox"] = "center"
+    ) -> tuple[int, int] | tuple[int, int, int, int] | None:
+        """按配置分辨率返回黑底模板的中心或最小外接矩形。"""
+        if output not in ("center", "bbox"):
+            raise ValueError(f"不支持的模板位置输出类型: {output}")
+        bbox = ImageUtils.get_template_bbox(target)
+        if bbox is None:
+            return None
+        scale = cfg.set_win_size / 1440
+        left, top, right, bottom = bbox
+        left, top = math.floor(left * scale), math.floor(top * scale)
+        right, bottom = math.ceil(right * scale), math.ceil(bottom * scale)
+        if output == "bbox":
+            return left, top, right, bottom
+        return (left + right) // 2, (top + bottom) // 2
 
     def find_element(
         self,
@@ -305,6 +419,7 @@ class Automation(metaclass=SingletonMeta):
         take_screenshot=False,
         model=None,
         my_crop=None,
+        min_dist=10,
         additional_stack=0,
     ):
         """
@@ -316,7 +431,8 @@ class Automation(metaclass=SingletonMeta):
             max_retries: 最大重试次数。
             take_screenshot: 是否需要先截图。
             model: 查找的策略,'clam' 为在模板图片位置查找，'normal' 为模板图片位置扩大范围查找，'aggressive' 为全截屏区域查找
-            my_crop: 用于OCR识别的已截取的部分图片
+            my_crop: 用于限制图像或OCR识别范围的裁剪区域
+            min_dist: 多目标图像查找时的NMS最小距离。
             additional_stack: 用于日志堆栈层级调整
         Returns:
             查找到的元素位置，或者在图像计数查找时返回计数。
@@ -333,7 +449,7 @@ class Automation(metaclass=SingletonMeta):
             # 根据查找类型执行不同的查找策略
             if find_type in ["image", "text"]:
                 center = None
-                if find_type in ["image"]:
+                if find_type == "image":
                     # 使用图像查找方法查找元素
                     center = self.find_image_element(
                         target,
@@ -347,11 +463,13 @@ class Automation(metaclass=SingletonMeta):
                     center = self.find_text_element(target, my_crop, additional_stack=additional_stack)
                 if center:
                     return center
-            elif find_type in ["feature"]:
+            elif find_type == "feature":
                 return self.find_feature_element(target, my_crop, additional_stack=additional_stack)
-            elif find_type in ["image_with_multiple_targets"]:
+            elif find_type == "image_with_multiple_targets":
                 # 使用多目标图像查找方法查找元素
-                return self.find_image_with_multiple_targets(target, threshold, additional_stack=additional_stack)
+                return self.find_image_with_multiple_targets(
+                    target, threshold, my_crop=my_crop, min_dist=min_dist, additional_stack=additional_stack
+                )
             else:
                 raise ValueError("错误的类型")
 
@@ -359,11 +477,19 @@ class Automation(metaclass=SingletonMeta):
                 time.sleep(1)  # 在重试前等待一定时间
         return None
 
-    def find_image_with_multiple_targets(self, target: str, threshold, additional_stack) -> List:
+    def find_image_with_multiple_targets(
+        self, target: str, threshold, my_crop=None, min_dist=10, additional_stack=0
+    ) -> List:
         """
         在当前截图中查找多个目标图像的位置
         """
         try:
+            # 主题未知时先通过单目标匹配识别主题，避免加载错误模板
+            if path_manager.current_theme is None:
+                self.find_element(
+                    target, threshold=threshold, my_crop=my_crop,
+                    additional_stack=additional_stack + 1,
+                )
             template = ImageUtils.load_image(target)
             if target.endswith("assets.png"):
                 bbox = ImageUtils.get_bbox(template)
@@ -371,7 +497,15 @@ class Automation(metaclass=SingletonMeta):
             if template is None:
                 raise ValueError("读取图片失败")
             screenshot = np.array(self.screenshot)
-            matches = ImageUtils.match_template_with_multiple_targets(screenshot, template, threshold)
+            crop_offset = (0, 0)
+            if my_crop:
+                crop_offset = (int(round(my_crop[0])), int(round(my_crop[1])))
+                screenshot = ImageUtils.crop(screenshot, my_crop)
+            matches = ImageUtils.match_template_with_multiple_targets(
+                screenshot, template, threshold, min_dist=min_dist
+            )
+            if crop_offset != (0, 0):
+                matches = [(x + crop_offset[0], y + crop_offset[1]) for x, y in matches]
             if len(matches) == 0:
                 log.debug(f"未找到任何目标图像{target}", stacklevel=additional_stack + 3)
                 return []
@@ -384,6 +518,28 @@ class Automation(metaclass=SingletonMeta):
         except Exception as e:
             log.error(f"寻找图片出错:{e}")
             return []
+
+    def find_regions_by_color(self, roi, mask_fn, min_area=300, min_dist=80) -> list | None:
+        """
+        Args:
+            roi: (x1, y1, x2, y2) 1440 高度基准坐标，内部按实际截图高度自动缩放
+            mask_fn: callable(ROI的RGB ndarray) -> uint8 掩码(0/255)
+            min_area/min_dist: 透传 ImageUtils.match_color_regions
+
+        Returns:
+            list[(cx, cy, area)]: 颜色区域质心与面积；无匹配返回 []，匹配出错返回 None
+        """
+        while self.take_screenshot(gray=False) is None:
+            continue
+        color_image = np.array(self.screenshot)
+        if self.screenshot.mode != "L":
+            self.screenshot = self.screenshot.convert("L")
+        regions = ImageUtils.match_color_regions(
+            color_image, mask_fn, roi=roi, min_area=min_area, min_dist=min_dist
+        )
+        if regions is not None:
+            log.debug(f"颜色匹配到{len(regions)}个区域：{regions}", stacklevel=3)
+        return regions
 
     def find_str_in_text(self, target, ocr_dict):
         """
@@ -528,8 +684,23 @@ class Automation(metaclass=SingletonMeta):
         寻找特征元素所在的坐标位置
         """
         try:
+            unavailable_templates = getattr(self, "_unavailable_feature_templates", None)
+            if unavailable_templates is None:
+                unavailable_templates = set()
+                self._unavailable_feature_templates = unavailable_templates
+            if target in unavailable_templates:
+                return None
+
             template = ImageUtils.load_image(target, resize=False)
+            if template is None or not isinstance(template, np.ndarray) or template.size == 0:
+                unavailable_templates.add(target)
+                return None
+
+            if self.screenshot is None:
+                return None
             screenshot = np.array(self.screenshot)
+            if screenshot.size == 0 or screenshot.ndim < 2 or 0 in screenshot.shape[:2]:
+                return None
             if cfg.set_win_size < 1440:
                 screenshot = cv2.resize(
                     screenshot,
@@ -552,6 +723,8 @@ class Automation(metaclass=SingletonMeta):
                 elif cfg.set_win_size > 1440:
                     pic_crop = [int(i * cfg.set_win_size / 1440) for i in pic_crop]
                 screenshot = ImageUtils.crop(screenshot, pic_crop)
+                if screenshot.size == 0 or screenshot.ndim < 2 or 0 in screenshot.shape[:2]:
+                    return None
             result, num_matches = ImageUtils.feature_matching(template, screenshot, min_matches)
             log.debug(
                 f"匹配目标特征图片：{target.replace('./assets/images/', '')}结果{result}, 找到 {num_matches} 个匹配点",
@@ -569,6 +742,7 @@ class Automation(metaclass=SingletonMeta):
     def clear_img_cache(self) -> None:
         """清除图片缓存"""
         self.img_cache.clear()
+        self._unavailable_feature_templates.clear()
         gc.collect()  # 强制垃圾回收，清理内存
         log.debug("图片缓存已清除", stacklevel=2)
 

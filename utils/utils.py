@@ -176,14 +176,18 @@ def decrypt_string(encrypted_b64: str, entropy: bytes = b"AALC") -> str:
     return decrypted_data[1].decode("utf-8")
 
 
+_game_pid_cache: int | None = None
+
+
 def check_game_running() -> bool:
-    """检查游戏是否正在运行"""
+    """检查游戏是否正在运行（缓存 PID 以加速后续检查）"""
+    global _game_pid_cache
+
     if cfg.simulator:
         if cfg.simulator_type == 0:
             from module.automation.input_handlers.simulator.mumu_control import (
                 MumuControl,
             )
-
             return MumuControl.connection_device.check_game_alive()
         else:
             # 其他模拟器类型，使用通用的 SimulatorControl 检查
@@ -191,26 +195,34 @@ def check_game_running() -> bool:
                 from module.automation.input_handlers.simulator.simulator_control import (
                     SimulatorControl,
                 )
-
                 if SimulatorControl.connection_device is None:
                     return False
                 return SimulatorControl.connection_device.check_game_alive()
             except Exception:
                 return False
-    else:
-        import psutil
 
-        for proc in psutil.process_iter(["name"]):
-            try:
-                # 获取进程的可执行文件名（如 "notepad.exe"）
-                proc_name = proc.info["name"]
-                # 精确匹配进程名（区分大小写，取决于系统）
-                if cfg.game_process_name in proc_name:
-                    return True
-            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-                # 忽略已终止、无权限或僵尸进程
-                continue
+    import psutil
 
+    if _game_pid_cache is not None:
+        try:
+            if cfg.game_process_name in psutil.Process(_game_pid_cache).name():
+                return True
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass  # 回退到完整扫描
+
+    for proc in psutil.process_iter(["name"]):
+        try:
+            # 获取进程的可执行文件名（如 "notepad.exe"）
+            proc_name = proc.info["name"]
+            # 精确匹配进程名（区分大小写，取决于系统）
+            if cfg.game_process_name in proc_name:
+                _game_pid_cache = proc.pid
+                return True
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            # 忽略已终止、无权限或僵尸进程
+            continue
+
+    _game_pid_cache = None
     return False
 
 
@@ -220,12 +232,13 @@ def run_as_user(command: list[str], timeout: int = 30):
     """
     task_name = "TempNonAdminTask"
     bat_path = None
+    vbs_path = None
 
     no_window_flag = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0x08000000
 
     def run_cmd(cmd: str, ignore_error: bool = False):
         try:
-            res = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=10)
+            res = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=10, creationflags=no_window_flag)
             if res.returncode != 0 and not ignore_error:
                 log.debug(f"命令执行失败: {cmd}\n错误: {res.stderr.strip()}")
             return res
@@ -242,15 +255,18 @@ def run_as_user(command: list[str], timeout: int = 30):
         # 1. 预清理：强制删除旧任务 (/f)
         run_cmd(f'schtasks /delete /tn "{task_name}" /f', ignore_error=True)
 
-        # 2. 创建临时批处理文件
+        # 2. 创建临时批处理文件，并用 vbs 隐藏窗口启动
         with tempfile.NamedTemporaryFile(delete=False, suffix=".bat", mode="w", encoding="gbk") as bat:
             bat.write(f"@echo off\n{subprocess.list2cmdline(command)}\nexit\n")
             bat_path = bat.name
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".vbs", mode="w", encoding="ascii") as vbs:
+            vbs.write(f'CreateObject("WScript.Shell").Run "cmd.exe /c ""{bat_path}""", 0, False\n')
+            vbs_path = vbs.name
 
         # 3. 创建任务
         username = os.environ.get("USERNAME")
         create_cmd = (
-            f'schtasks /create /f /tn "{task_name}" /sc once /st 23:59 /ru "{username}" /tr "cmd.exe /c \'{bat_path}\'"'
+            f'schtasks /create /f /tn "{task_name}" /sc once /st 23:59 /ru "{username}" /tr "wscript.exe \'{vbs_path}\'"'
         )
         create_result = run_cmd(create_cmd)
         if create_result is None or create_result.returncode != 0:
@@ -280,6 +296,11 @@ def run_as_user(command: list[str], timeout: int = 30):
         if isinstance(bat_path, (str, bytes, os.PathLike)) and os.path.exists(bat_path):
             try:
                 os.unlink(bat_path)
+            except OSError as e:
+                log.debug(f"任务: {command} 尝试删除临时脚本失败: {e}")
+        if isinstance(vbs_path, (str, bytes, os.PathLike)) and os.path.exists(vbs_path):
+            try:
+                os.unlink(vbs_path)
             except OSError as e:
                 log.debug(f"任务: {command} 尝试删除临时脚本失败: {e}")
 

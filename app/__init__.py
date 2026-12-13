@@ -1,29 +1,27 @@
 from enum import Enum
 
-from PySide6.QtCore import QT_TRANSLATE_NOOP
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
 
 from app.mediator import Mediator
 from module.config import cfg
 
 mediator = Mediator()
 
-toggle_button_group = {}
-
 team_toggle_button_group = []
 
-task_check_box = []
-
-def get_page_name_and_index():
-    """根据 task_order 配置动态生成页面名称到索引的映射"""
-    order = cfg.get_value("task_order", ["daily_task", "get_reward", "buy_enkephalin", "mirror"])
-    result = {"set_windows": 0}
-    for i, name in enumerate(order):
-        result[name] = i + 1
-    return result
+TASK_TITLES = {
+    "daily_task": QT_TRANSLATE_NOOP("CheckBoxWithButton", "日常任务"),
+    "get_reward": QT_TRANSLATE_NOOP("CheckBoxWithButton", "领取奖励"),
+    "buy_enkephalin": QT_TRANSLATE_NOOP("CheckBoxWithButton", "狂气换体"),
+    "mirror": QT_TRANSLATE_NOOP("CheckBoxWithButton", "坐牢设置"),
+}
 
 
-# 向后兼容的模块级变量（启动时计算一次，动态场景请使用 get_page_name_and_index()）
-page_name_and_index = get_page_name_and_index()
+def task_title(task_id: str) -> str:
+    kind, separator, number = task_id.partition("#")
+    title = QCoreApplication.translate("CheckBoxWithButton", TASK_TITLES[kind])
+    return f"#{number} {title}" if separator else title
+
 
 set_win_size_options = {
     "1920*1080": 1080,
@@ -51,11 +49,6 @@ set_lunacy_to_enkephalin_options = {
     QT_TRANSLATE_NOOP("BaseComboBox", "换第二次"): 2,
     QT_TRANSLATE_NOOP("BaseComboBox", "换第三次"): 3,
 }
-set_get_prize_options = {
-    QT_TRANSLATE_NOOP("BaseComboBox", "邮件+日/周常"): 0,
-    QT_TRANSLATE_NOOP("BaseComboBox", "日/周常"): 1,
-    QT_TRANSLATE_NOOP("BaseComboBox", "邮件"): 2,
-}
 set_after_completion_options = {
     QT_TRANSLATE_NOOP("BaseComboBox", "无"): 0,
     QT_TRANSLATE_NOOP("BaseComboBox", "睡眠"): 1,
@@ -67,8 +60,8 @@ set_after_completion_options = {
     QT_TRANSLATE_NOOP("BaseComboBox", "退出MUMU模拟器"): 7,
     QT_TRANSLATE_NOOP("BaseComboBox", "退出AALC和MUMU模拟器"): 8,
 }
-all_teams = {f"Team{i}": i for i in range(1, 21)}
-coutinuous_times = {f"{i} Times": i for i in range(1, 11)}
+all_teams = {f"Team{i}": i for i in range(1, 41)}
+coutinuous_times = {f"{count} 次": count for count in range(1, 11)}
 all_systems = {
     QT_TRANSLATE_NOOP("BaseComboBox", "烧伤"): 0,
     QT_TRANSLATE_NOOP("BaseComboBox", "流血"): 1,
@@ -121,7 +114,13 @@ skill_replacement_sinner = {
     QT_TRANSLATE_NOOP("BaseComboBox", "配队前7"): 2,
     QT_TRANSLATE_NOOP("BaseComboBox", "所有选中的人"): 3,
 }
-skill_replacement_mode = {"1→3": 0, "2→3": 1, "1→2": 2}
+skill_replacement_mode = {
+    "1→3": 0,
+    "2→3": 1,
+    "1→2": 2,
+    QT_TRANSLATE_NOOP("BaseComboBox", "全换3（先2→3，再1→3）"): 3,
+    QT_TRANSLATE_NOOP("BaseComboBox", "全换3（先1→3，再2→3）"): 4,
+}
 
 refresh_count_options = {
     "0": 0,
@@ -130,6 +129,11 @@ refresh_count_options = {
     "3": 3,
     "4": 4,
     "5": 5,
+}
+
+mirror_floor_options = {
+    QT_TRANSLATE_NOOP("BaseComboBox", "不进入"): 0,
+    **{str(i): i for i in range(1, 6)},
 }
 
 blank_team_setting = {}
@@ -186,6 +190,7 @@ all_combobox_config_name = [
     "skill_replacement_mode",
     "max_keyword_refresh",
     "max_normal_refresh",
+    "normal_to_hard_floor",
 ]
 
 all_checkbox_config_name = [
@@ -208,11 +213,13 @@ all_checkbox_config_name = [
     "do_not_system_fuse",
     "only_system_fuse",
     "avoid_skill_3",
+    "prioritize_skill_3",
     "re_formation_each_floor",
     "use_starlight",
     "aggressive_also_enhance",
     "aggressive_save_systems",
     "defense_first_round",
+    "defense_for_solo",
     "fixed_team_use",
     "reward_cards",
     "after_level_IV",

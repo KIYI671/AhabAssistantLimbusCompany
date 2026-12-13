@@ -56,7 +56,10 @@ def EXP_luxcavation(combat_count: int = 1):
             break
         if (
             auto.find_element("home/first_prompt_assets.png", model="clam")
-            and auto.find_element("home/back_assets.png", model="normal")
+            and (
+                auto.find_element("home/back_assets.png", model="normal")
+                or auto.find_element("home/back2_assets.png", model="normal")
+            )
             and not auto.find_element("luxcavation/exp_enter.png", threshold=0.85)
         ):
             auto.key_press("esc")
@@ -150,22 +153,28 @@ def thread_luxcavation(combat_count: int = 1):
             break
         if (
             auto.find_element("home/first_prompt_assets.png", model="clam")
-            and auto.find_element("home/back_assets.png", model="normal")
-            and not auto.find_element("luxcavation/thread_enter_assets.png", threshold=0.78)
-            and not auto.find_element("luxcavation/thread_consume.png", threshold=0.85)
+            and (
+                auto.find_element("home/back_assets.png", model="normal")
+                or auto.find_element("home/back2_assets.png", model="normal")
+            )
+            and not auto.find_element("luxcavation/thread_enter_up80_assets.png")
+            and not auto.find_element("luxcavation/thread_consume.png")
         ):
             auto.key_press("esc")
             continue
-        if thread_enter := auto.click_element("luxcavation/thread_enter_assets.png", threshold=0.78, click=False):
+        if thread_enter := auto.click_element("luxcavation/thread_enter_up80_assets.png", click=False):
+            scale = cfg.set_win_size / 1440
             # 纽本连战次数框位于外层纺锤卡片，需在进入关卡列表前设置。
             if combat_count > 1 and not continuous_combat_set:
                 if not _prepare_continuous_combat_count(combat_count, "Thread"):
                     log.debug("纽本连续战斗设置失败，重新检测")
                     continue
                 continuous_combat_set = True
-            auto.mouse_click(thread_enter[0], thread_enter[1])
+            auto.mouse_click(thread_enter[0], thread_enter[1] + 80 * scale)
+            # 关卡列表弹出后光标正停在最下面一行上，悬停变深色会让模板匹配漏掉它；之后的拖动会把光标移回原处。
+            auto.mouse_to_blank()
             sleep(0.5)
-            if pos := auto.find_element("luxcavation/thread_consume.png", threshold=0.85,take_screenshot=True):
+            if pos := auto.find_element("luxcavation/thread_consume.png", take_screenshot=True):
                 if scroll_bar := auto.find_element("luxcavation/thread_scroll_bar.png"):
                     auto.mouse_drag_down(scroll_bar[0], scroll_bar[1], reverse=2)
                 else:
@@ -177,7 +186,6 @@ def thread_luxcavation(combat_count: int = 1):
                     find_type="image_with_multiple_targets",
                     take_screenshot=True,
                 )
-                scale = cfg.set_win_size / 1440
                 # 只识别右半屏幕
                 min_x = cfg.set_win_size / 2
                 level = sorted([(x, y) for x, y in level if x >= min_x], key=lambda p: p[1], reverse=True)

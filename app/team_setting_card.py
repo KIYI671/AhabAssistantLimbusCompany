@@ -1,5 +1,6 @@
 import os
-from PySide6.QtCore import QTimer, Qt
+
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -22,6 +23,8 @@ from qfluentwidgets import (
     ToolButton,
     ToolTipFilter,
     ToolTipPosition,
+    isDarkTheme,
+    qconfig,
 )
 from qfluentwidgets import FluentIcon as FIF
 
@@ -41,6 +44,13 @@ from app.common.ui_config import (
     get_starlight_total_cost_qss,
 )
 from app.language_manager import LanguageManager
+from app.observe_ego_gift_selection import (
+    MAX_OBSERVE_GIFT_SELECTIONS,
+    ObserveGiftSelection,
+    ensure_placeholder_row,
+    parse_observe_ego_gift_values,
+    serialize_observe_ego_gift_values,
+)
 from app.starlight_bonus import StarlightCard, StarlightLevelSelector
 from app.theme_pack_setting_interface import ThemePackSettingDialog
 from module.config import TeamSetting, cfg, theme_list
@@ -49,13 +59,6 @@ from module.config.team_import_export import (
     export_team_settings,
     generate_team_export_filename,
     import_team_settings,
-)
-from app.observe_ego_gift_selection import (
-    MAX_OBSERVE_GIFT_SELECTIONS,
-    ObserveGiftSelection,
-    ensure_placeholder_row,
-    parse_observe_ego_gift_values,
-    serialize_observe_ego_gift_values,
 )
 
 
@@ -376,6 +379,12 @@ class TeamSettingCard(QFrame):
             self.team_setting.ignore_shop[shop_index] = values
 
     def save_team_setting(self):
+        # 统计可在编辑期间被清除或更新，保存时保留当前值，避免旧快照覆盖统计。
+        if team := cfg.config.teams.get(f"{self.team_num}"):
+            self.team_setting.total_mirror_time_hard = team.total_mirror_time_hard.copy()
+            self.team_setting.mirror_hard_count = team.mirror_hard_count
+            self.team_setting.total_mirror_time_normal = team.total_mirror_time_normal.copy()
+            self.team_setting.mirror_normal_count = team.mirror_normal_count
         cfg.set_value(f"{self.team_num}", self.team_setting, config_obj=cfg.config.teams)
         self.cancel_team_setting()
 
@@ -470,6 +479,8 @@ class TeamSettingCard(QFrame):
                     self.findChild(BaseComboBox, combobox).set_options(getattr(self.team_setting, combobox))
                     if combobox == "team_system":
                         self.foolproof(getattr(self.team_setting, combobox))
+
+        self.findChild(BaseComboBox, "defense_for_solo_turns").set_options(self.team_setting.defense_for_solo_turns - 1)
 
         # 读取编队码设置
         if team_code_input := self.findChild(BaseLineEdit, "team_code"):
@@ -694,11 +705,25 @@ class CustomizeSettingsModule(QFrame):
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "链接战避免使用三技能"),
         )
+        self.prioritize_skill_3 = BaseCheckBox(
+            "prioritize_skill_3",
+            None,
+            QT_TRANSLATE_NOOP("BaseCheckBox", "链接战优先使用三技能"),
+        )
         self.re_formation_each_floor = BaseCheckBox(
             "re_formation_each_floor",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "每楼层重新编队"),
         )
+        self.normal_to_hard_floor = LabelWithComboBox(
+            QT_TRANSLATE_NOOP("LabelWithComboBox", "第几层转困牢"),
+            "normal_to_hard_floor",
+            mirror_floor_options,
+            vbox=False,
+        )
+        self.normal_to_hard_floor.layout_.takeAt(1)
+        self.normal_to_hard_floor.label.setFixedWidth(150)
+        self.normal_to_hard_floor.combo_box.setFixedWidth(300)
         self.use_starlight = BaseCheckBox("use_starlight", None, QT_TRANSLATE_NOOP("BaseCheckBox", "开局星光换钱"))
 
         self.aggressive_also_enhance = BaseCheckBox(
@@ -716,6 +741,33 @@ class CustomizeSettingsModule(QFrame):
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "链接战第一回合全员防御"),
         )
+        self.defense_for_solo = BaseCheckBox(
+            "defense_for_solo",
+            None,
+            QT_TRANSLATE_NOOP("BaseCheckBox", "小指良单通杀家人"),
+            tips=QT_TRANSLATE_NOOP("BaseCheckBox", "每次镜牢任务内，连续指定回合数全员防御"),
+        )
+        self.defense_for_solo_turns = BaseComboBox("defense_for_solo_turns", combo_box_width=60)
+        self.defense_for_solo_turns.add_items({str(turn): turn for turn in range(1, 6)})
+        self.defense_for_solo_turns.set_box_enabled(self.defense_for_solo.check_box.isChecked())
+        self.defense_for_solo.check_box.toggled.connect(self.defense_for_solo_turns.set_box_enabled)
+        self.defense_first_round.check_box.toggled.connect(
+            lambda checked: self.defense_for_solo.set_check_false() if checked else None
+        )
+        self.defense_for_solo.check_box.toggled.connect(
+            lambda checked: self.defense_first_round.set_check_false() if checked else None
+        )
+        if self.defense_first_round.check_box.isChecked() and self.defense_for_solo.check_box.isChecked():
+            self.defense_for_solo.set_check_false()
+
+        self.avoid_skill_3.check_box.toggled.connect(
+            lambda checked: self.prioritize_skill_3.set_check_false() if checked else None
+        )
+        self.prioritize_skill_3.check_box.toggled.connect(
+            lambda checked: self.avoid_skill_3.set_check_false() if checked else None
+        )
+        if self.avoid_skill_3.check_box.isChecked() and self.prioritize_skill_3.check_box.isChecked():
+            self.prioritize_skill_3.set_check_false()
 
         self.fixed_team_use = CheckBoxWithComboBox(
             "fixed_team_use",
@@ -724,6 +776,13 @@ class CustomizeSettingsModule(QFrame):
             "fixed_team_use_select",
         )
         self.fixed_team_use.add_items(fixed_team_use)
+        fixed_team_margins = self.fixed_team_use.hBoxLayout.contentsMargins()
+        self.normal_to_hard_floor.layout_.setContentsMargins(
+            fixed_team_margins.left(),
+            fixed_team_margins.top(),
+            fixed_team_margins.right(),
+            fixed_team_margins.bottom(),
+        )
         self.reward_cards = CheckBoxWithComboBox(
             "reward_cards",
             QT_TRANSLATE_NOOP("CheckBoxWithComboBox", "奖励卡优先度"),
@@ -910,16 +969,21 @@ class CustomizeSettingsModule(QFrame):
         self.second_line.addWidget(self.only_system_fuse)
 
         self.third_line.addWidget(self.avoid_skill_3)
+        self.third_line.addWidget(self.prioritize_skill_3)
         self.third_line.addWidget(self.re_formation_each_floor)
         self.third_line.addWidget(self.use_starlight)
 
         self.features_patch_line_1.addWidget(self.aggressive_also_enhance)
         self.features_patch_line_1.addWidget(self.aggressive_save_systems)
         self.features_patch_line_1.addWidget(self.defense_first_round)
+        self.features_patch_line_1.addWidget(self.defense_for_solo)
+        self.defense_for_solo.hBoxLayout.addWidget(self.defense_for_solo_turns, alignment=Qt.AlignmentFlag.AlignLeft)
 
         self.star_list.addWidget(self.starlight_select_all_wrapper, 0, 0)
         self.star_list.addWidget(self.starlight_clear_button_wrapper, 0, 1)
-        self.star_list.addWidget(self.starlight_total_cost_label, 0, 4, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.star_list.addWidget(
+            self.starlight_total_cost_label, 0, 4, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
 
         self.star_list.addWidget(self.starlight_1, 1, 0)
         self.star_list.addWidget(self.starlight_2, 1, 1)
@@ -937,6 +1001,7 @@ class CustomizeSettingsModule(QFrame):
         self.fourth_line.addWidget(self.shopping_strategy)
 
         self.features_patch_line_2.addWidget(self.fixed_team_use)
+        self.features_patch_line_2.addWidget(self.normal_to_hard_floor)
         self.features_patch_line_2.addWidget(self.reward_cards)
 
         self.fifth_line.addWidget(self.opening_items, Qt.AlignLeft)
@@ -995,6 +1060,7 @@ class CustomizeSettingsModule(QFrame):
     def _apply_total_cost_style(self):
         from qfluentwidgets import setCustomStyleSheet
         from app.starlight_bonus import _register_custom_style_widget
+
         _register_custom_style_widget(self.starlight_total_cost_label)
         light_qss, dark_qss = get_starlight_total_cost_qss()
         setCustomStyleSheet(self.starlight_total_cost_label, light_qss, dark_qss)
@@ -1016,13 +1082,16 @@ class CustomizeSettingsModule(QFrame):
         self.only_aggressive_fuse.retranslateUi()
         self.only_system_fuse.retranslateUi()
         self.avoid_skill_3.retranslateUi()
+        self.prioritize_skill_3.retranslateUi()
         self.use_starlight.retranslateUi()
         self.aggressive_also_enhance.retranslateUi()
         self.aggressive_save_systems.retranslateUi()
         self.defense_first_round.retranslateUi()
+        self.defense_for_solo.retranslateUi()
         self.fixed_team_use.retranslateUi()
         self.reward_cards.retranslateUi()
         self.re_formation_each_floor.retranslateUi()
+        self.normal_to_hard_floor.retranslateUi()
         self.starlight_select_all.set_label_text(get_starlight_action_label(self.tr("全选"), cfg.language_in_program))
         self.starlight_clear_button.setText(get_starlight_action_label(self.tr("清空"), cfg.language_in_program))
 
@@ -1069,11 +1138,12 @@ class SystemIconButton(QLabel):
         self.setFixedSize(54, 54)
         self.setAlignment(Qt.AlignCenter)
         self.setCursor(Qt.PointingHandCursor)
+        qconfig.themeChanged.connect(self._refresh_style)
         self._refresh_style()
 
-    def _refresh_style(self):
+    def _refresh_style(self, theme=None):
         is_text_mode = self._force_text or self._normal_pixmap.isNull()
-        text_style = "font-size: 12px; color: palette(text);" if is_text_mode else ""
+        text_style = f"font-size: 12px; color: {'white' if isDarkTheme() else 'black'};" if is_text_mode else ""
         if self._active:
             self.setStyleSheet(
                 f"border: 2px solid rgba(128,128,128,0.45); border-radius: 6px; background-color: transparent;{text_style}"
@@ -1284,7 +1354,9 @@ class ObserveEgoGiftModule(QFrame):
         return ensure_placeholder_row(rows, max_completed=MAX_OBSERVE_GIFT_SELECTIONS)
 
     def _emit_selected_rows(self):
-        mediator.team_setting.emit({"observe_ego_gift_selected": serialize_observe_ego_gift_values(self._row_selections)})
+        mediator.team_setting.emit(
+            {"observe_ego_gift_selected": serialize_observe_ego_gift_values(self._row_selections)}
+        )
 
     def _rebuild_rows(self, target_row_index: int | None = None, emit: bool = False):
         while self.selection_rows_layout.count():

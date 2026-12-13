@@ -1,3 +1,4 @@
+from math import ceil
 from time import sleep
 
 from module.automation import auto
@@ -5,16 +6,41 @@ from module.config import cfg
 from module.decorator.decorator import begin_and_finish_time_log
 from module.logger import log
 
+WINDOWS_ORDERED_TEAM_PAGE_SWIPE_DISTANCE = 400
+NAMED_TEAM_PAGE_SWIPE_DISTANCE = 385
+TEAM_LIST_RESET_BOTTOM_MARGIN = 60
+ORDERED_TEAM_PAGE_SIZE = 5
+ORDERED_TEAM_COUNT = 40
+ORDERED_TEAM_VISIBLE_ROWS = 6
+ORDERED_TEAM_ROW_HEIGHT = 72.5
+SIMULATOR_ORDERED_TEAM_PAGE_SWIPE_DISTANCE = 375
+ORDERED_TEAM_LAST_PAGE_INDEX = (ORDERED_TEAM_COUNT - 1) // ORDERED_TEAM_PAGE_SIZE
+ORDERED_TEAM_LAST_PAGE_START = ORDERED_TEAM_COUNT - ORDERED_TEAM_VISIBLE_ROWS + 1
+ORDERED_TEAM_BOTTOM_PAGE_OFFSET = ORDERED_TEAM_ROW_HEIGHT / 2
+ORDERED_TEAM_PAGE_SWIPE_DISTANCE = ORDERED_TEAM_ROW_HEIGHT * ORDERED_TEAM_PAGE_SIZE
+ORDERED_TEAM_LAST_PAGE_SWIPE_DISTANCE = (
+    (
+        ORDERED_TEAM_LAST_PAGE_START
+        - 1
+        - (ORDERED_TEAM_LAST_PAGE_INDEX - 1) * ORDERED_TEAM_PAGE_SIZE
+    )
+    * ORDERED_TEAM_ROW_HEIGHT
+    - ORDERED_TEAM_BOTTOM_PAGE_OFFSET
+)
+
 
 # 清队
 def clean_team():
+    scale = cfg.set_win_size / 1440
     while True:
         # 自动截图
         if auto.take_screenshot() is None:
             continue
         if auto.click_element("teams/clear_selection_confirm_assets.png"):
             break
-        if auto.click_element("teams/clear_selection_assets.png"):
+        if (identify_position := auto.find_element("teams/identify_assets.png")) and auto.mouse_action_with_pos(
+            [identify_position[0], identify_position[1] + 600 * scale]
+        ):
             sleep(0.5)
             auto.take_screenshot()
             if auto.find_element("teams/clear_selection_confirm_assets.png") is None:
@@ -51,6 +77,44 @@ def team_formation(sinner_team):
         sleep(cfg.mouse_action_interval)
 
 
+def _ordered_team_page_swipe_distance(page_index=None):
+    if not cfg.simulator:
+        return WINDOWS_ORDERED_TEAM_PAGE_SWIPE_DISTANCE
+    if getattr(cfg, "simulator_type", 10) == 0:
+        if page_index == ORDERED_TEAM_LAST_PAGE_INDEX:
+            return ORDERED_TEAM_LAST_PAGE_SWIPE_DISTANCE
+        return ORDERED_TEAM_PAGE_SWIPE_DISTANCE
+    return SIMULATOR_ORDERED_TEAM_PAGE_SWIPE_DISTANCE
+
+
+def _team_list_reset_swipe_distance(start_y, window_height, scale):
+    """Return a downward reset distance whose endpoint stays inside the client."""
+    return max(0, window_height - start_y - TEAM_LIST_RESET_BOTTOM_MARGIN * scale)
+
+
+def _team_list_reset_swipe_count(reset_distance, scale):
+    """Return enough reset swipes to cover all 40 rows from the bottom."""
+    scroll_extent = (
+        (ORDERED_TEAM_LAST_PAGE_START - 1) * ORDERED_TEAM_ROW_HEIGHT
+        - ORDERED_TEAM_BOTTOM_PAGE_OFFSET
+    ) * scale
+    return ceil(scroll_extent / max(reset_distance, 1))
+
+
+def _ordered_team_location(num):
+    page_count = (num - 1) // ORDERED_TEAM_PAGE_SIZE
+    logical_page_start = page_count * ORDERED_TEAM_PAGE_SIZE + 1
+    visible_page_start = min(logical_page_start, ORDERED_TEAM_LAST_PAGE_START)
+    return page_count, num - visible_page_start
+
+
+def _ordered_team_click_offset(page_count, team_order):
+    offset = ORDERED_TEAM_ROW_HEIGHT * team_order
+    if page_count == ORDERED_TEAM_LAST_PAGE_INDEX:
+        offset += ORDERED_TEAM_BOTTOM_PAGE_OFFSET
+    return offset
+
+
 @begin_and_finish_time_log(task_name="寻找队伍")
 # 找队
 def select_battle_team(num):
@@ -59,37 +123,47 @@ def select_battle_team(num):
     find = False
     while auto.take_screenshot() is None:
         continue
-    if auto.find_element("home/first_prompt_assets.png", model="clam") and auto.find_element(
-        "home/back_assets.png", model="normal"
-    ):
-        auto.click_element("home/back_assets.png")
+    if auto.find_element("home/first_prompt_assets.png", model="clam", threshold=0.9):
+        if back_button := auto.find_element("home/back_assets.png", model="normal"):
+            auto.mouse_click(back_button[0], back_button[1])
+        elif back_button := auto.find_element("home/back2_assets.png", model="normal"):
+            auto.mouse_click(back_button[0], back_button[1])
     if identify_position := auto.find_element("teams/identify_assets.png", take_screenshot=True):
         position = [identify_position[0] - 2150 * scale, identify_position[1] + 215 * scale]
         auto.mouse_click(1, 1)
         my_position[0] += position[0]
         my_position[1] += position[1]
-        for _ in range(3):
-            auto.mouse_drag(my_position[0], my_position[1], dy=1333 * scale, drag_time=0.3)
+        auto.mouse_click(my_position[0], my_position[1])
+        sleep(0.5)
+        reset_distance = _team_list_reset_swipe_distance(
+            my_position[1], cfg.set_win_size, scale
+        )
+        reset_swipe_count = _team_list_reset_swipe_count(reset_distance, scale)
+        for _ in range(reset_swipe_count):
+            auto.mouse_swipe_for_team_scroll(
+                my_position[0], my_position[1], dy=reset_distance, duration=0.3
+            )
         sleep(0.75)
         first_position = [position[0], position[1] + 70 * scale]
         if cfg.select_team_by_order:
-            team_range = (num - 1) // 5
-            team_order = (num - 1) % 5
-            for _ in range(team_range):
-                auto.mouse_drag(
+            team_range, team_order = _ordered_team_location(num)
+            for page_index in range(1, team_range + 1):
+                ordered_page_distance = _ordered_team_page_swipe_distance(page_index)
+                auto.mouse_swipe_for_team_scroll(
                     first_position[0],
                     first_position[1] + 375 * scale,
-                    dy=-375 * scale,
-                    drag_time=1.5,
+                    dy=-ordered_page_distance * scale,
+                    duration=0.3,
                 )
                 sleep(1)
-            if num <= 15:
-                auto.mouse_click(first_position[0], first_position[1] + 75 * team_order * scale)
-            else:
-                auto.mouse_click(
-                    first_position[0],
-                    first_position[1] + 100 * scale + 75 * team_order * scale,
-                )
+            auto.mouse_click(
+                first_position[0],
+                first_position[1]
+                + _ordered_team_click_offset(team_range, team_order) * scale,
+            )
+            log.info(f"成功找到队伍 # {num}")
+            sleep(1)
+            return True
         else:
             team_name_zh = "编队#" + str(num)
             team_name_en = [f"TEAMS #{num}", f"TEAMS#{num}", f"TFAMS#{num}"]
@@ -101,11 +175,11 @@ def select_battle_team(num):
                     auto.mouse_action_with_pos(team_position, offset=False)
                     find = True
                     break
-                auto.mouse_drag(
+                auto.mouse_swipe_for_team_scroll(
                     first_position[0],
                     first_position[1] + 375 * scale,
-                    dy=-385 * scale,
-                    drag_time=1.5,
+                    dy=-NAMED_TEAM_PAGE_SWIPE_DISTANCE * scale,
+                    duration=0.3,
                 )
                 sleep(1)
                 while auto.take_screenshot() is None:

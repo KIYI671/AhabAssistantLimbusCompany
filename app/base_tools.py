@@ -1,4 +1,4 @@
-from typing import Union
+from typing import Callable, Union
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont, QIcon
@@ -22,7 +22,6 @@ from qfluentwidgets import (
     RoundMenu,
     SpinBox,
     SplitToolButton,
-    ToggleToolButton,
     ToolButton,
     ToolTipFilter,
     ToolTipPosition,
@@ -38,6 +37,16 @@ from module.config import cfg
 
 
 class BaseLayout(QFrame):
+    task_id: str | None = None
+
+    def save_option(self, value):
+        """设置页复用控件时，写入当前绑定的实例，其他界面仍使用原配置。"""
+        if self.task_id is None:
+            cfg.set_value(self.config_name, value)
+        else:
+            with cfg.task_scope(self.task_id):
+                cfg.set_value(self.config_name, value)
+
     def __init__(self, parent=None):
         super().__init__(parent=parent)
         self.hBoxLayout = QHBoxLayout(self)
@@ -174,10 +183,11 @@ class BaseCheckBox(BaseLayout):
         if cfg.get_value(self.config_name) is not None:
             if self.temporary and right_clicked is True:
                 checked = 2 * checked
-            cfg.set_value(self.config_name, checked)
+            self.save_option(checked)
         elif self.config_name.startswith("the_team_"):
             team_num = int(self.config_name.split("_")[-1])
-            cfg.set_team_enabled(team_num, checked)
+            with cfg.task_scope(self.task_id or "mirror"):
+                cfg.set_team_enabled(team_num, checked)
             mediator.refresh_teams_order.emit()
         elif self.config_name.startswith("autodaily"):
             mediator.autodaily_setting.emit(self.config_name)
@@ -277,36 +287,6 @@ class ToSettingButton(BaseButton):
         self.paste_settings.setText(self.tr("粘贴"))
 
 
-class ChangePageButton(BaseButton):
-    def __init__(
-        self,
-        config_name,
-        icon: Union[str, QIcon, FluentIconBase, None] = FIF.SETTING,
-        parent=None,
-    ):
-        super().__init__(config_name, parent=parent)
-
-        self.setFixedHeight(30)
-        self.setFixedWidth(50)
-
-        self.button = ToggleToolButton(icon, self)
-        toggle_button_group[config_name] = self.button
-        self.button.clicked.connect(self.on_click)
-
-        self.hBoxLayout.addWidget(self.button)
-
-    def on_click(self):
-        for d, button in toggle_button_group.items():
-            if button == self.button:
-                button.setChecked(True)
-                self.send_switch_signal(self.config_name)
-            else:
-                button.setChecked(False)
-
-    def send_switch_signal(self, target: str):
-        mediator.switch_page.emit(target)
-
-
 class SettingTeamsButton(BaseButton):
     def __init__(
         self,
@@ -398,6 +378,7 @@ class BaseComboBox(BaseLayout):
         self.setObjectName(config_name)
         self.config_name = config_name
         self.items = None
+        self.item_text = None
         self.combo_box = RightClickComboBox(self)
         self.hBoxLayout.addWidget(self.combo_box, stretch=1)
         self.setFixedHeight(30)
@@ -407,7 +388,9 @@ class BaseComboBox(BaseLayout):
 
         self.combo_box.currentIndexChanged.connect(self.on_change)
 
-    def add_items(self, items):
+    def add_items(self, items, item_text: Callable[["BaseComboBox", int], str] | None = None):
+        """item_text 用选项的值生成译文，用于带数字、不能逐条翻译的选项。"""
+        self.item_text = item_text
         self.combo_box.currentIndexChanged.disconnect(self.on_change)
         self.combo_box.addItems(items)
         self.items = items
@@ -420,26 +403,32 @@ class BaseComboBox(BaseLayout):
                     break
         self.combo_box.currentIndexChanged.connect(self.on_change)
 
+    def times_text(self, count: int) -> str:
+        # lupdate 只把 self.tr 的带数量写法识别为复数条目
+        return self.tr("%n 次", "", count)
+
     def on_change(self, index):
         items_list = list(self.items.items())
         value = items_list[index][1]
         if cfg.get_value(self.config_name) is not None:
-            cfg.set_value(self.config_name, value)
+            self.save_option(value)
         else:
             self.send_switch_signal({self.config_name: value})
 
     def set_options(self, index):
         self.combo_box.setCurrentIndex(index)
 
+    def set_box_enabled(self, b: bool):
+        self.combo_box.setEnabled(b)
+
     def send_switch_signal(self, target: dict):
         mediator.team_setting.emit(target)
 
     def retranslateUi(self):
         if self.items:
-            index = 0
-            for key in self.items:
-                self.combo_box.setItemText(index, self.tr(key))
-                index += 1
+            for index, (key, value) in enumerate(self.items.items()):
+                text = self.item_text(self, value) if self.item_text else self.tr(key)
+                self.combo_box.setItemText(index, text)
         if self.toolTip():
             self.setToolTip(self.tr(self.toolTip()))
 
@@ -467,7 +456,7 @@ class BaseSpinBox(BaseLayout):
 
     def value_changed(self):
         if cfg.get_value(self.config_name) is not None:
-            cfg.set_value(self.config_name, self.spin_box.value())
+            self.save_option(self.spin_box.value())
 
 
 class BaseLineEdit(BaseLayout):

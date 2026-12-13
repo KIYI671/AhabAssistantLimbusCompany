@@ -31,6 +31,7 @@ from app.base_combination import (
     PushSettingCardChance,
     PushSettingCardDate,
     PushSettingCardMirrorchyan,
+    PushSettingCardText,
     SwitchSettingCard,
 )
 from app.card.messagebox_custom import BaseInfoBar
@@ -39,6 +40,8 @@ from app.language_manager import SUPPORTED_LANG_NAME, LanguageManager
 from app.theme_pack_setting_interface import ThemePackSettingDialog
 from app.widget.setting_nav import SettingNav
 from module.config import cfg, theme_list
+from module.update.check_update import check_update
+from utils.adb_endpoint import normalize_adb_host
 from utils.schedule_helper import ScheduleHelper
 
 
@@ -190,8 +193,32 @@ class SettingInterface(QWidget):
             QT_TRANSLATE_NOOP("ComboBoxSettingCard", "选择使用的模拟器"),
             texts={
                 QT_TRANSLATE_NOOP("ComboBoxSettingCard", "MuMu模拟器(推荐)"): 0,
+                QT_TRANSLATE_NOOP("ComboBoxSettingCard", "BlueStacks 5"): 1,
                 QT_TRANSLATE_NOOP("ComboBoxSettingCard", "其他模拟器"): 10,
             },
+            parent=self.simulator_setting_group,
+        )
+        self.bluestacks_instance_setting_card = PushSettingCardText(
+            QT_TRANSLATE_NOOP("PushSettingCardText", "修改"),
+            FIF.APPLICATION,
+            QT_TRANSLATE_NOOP("PushSettingCardText", "蓝叠实例名"),
+            config_name="bluestacks_instance_name",
+            content=QT_TRANSLATE_NOOP(
+                "PushSettingCardText",
+                "可留空自动选择；多开时填写内部实例名，例如 Pie64",
+            ),
+            parent=self.simulator_setting_group,
+        )
+        self.simulator_host_setting_card = PushSettingCardText(
+            QT_TRANSLATE_NOOP("PushSettingCardText", "修改"),
+            FIF.CONNECT,
+            QT_TRANSLATE_NOOP("PushSettingCardText", "模拟器主机地址"),
+            config_name="simulator_host",
+            content=QT_TRANSLATE_NOOP(
+                "PushSettingCardText",
+                "模拟器的 ADB 主机名/IP，除非你知道你在做什么，否则保持默认即可",
+            ),
+            validator=normalize_adb_host,
             parent=self.simulator_setting_group,
         )
         self.simulator_port_chance_card = PushSettingCardChance(
@@ -206,10 +233,24 @@ class SettingInterface(QWidget):
         self.start_emulator_timeout_chance_card = PushSettingCardChance(
             QT_TRANSLATE_NOOP("PushSettingCardChance", "修改"),
             FIF.TRAIN,
-            QT_TRANSLATE_NOOP("PushSettingCardChance", "仅限MUMU模拟器——启动模拟器超时时间(秒)"),
+            QT_TRANSLATE_NOOP("PushSettingCardChance", "MuMu/蓝叠启动模拟器超时时间(秒)"),
             config_name="start_emulator_timeout",
             max_value=3600,
             content="",
+            parent=self.simulator_setting_group,
+        )
+
+        self.task_stall_timeout_chance_card = PushSettingCardChance(
+            QT_TRANSLATE_NOOP("PushSettingCardChance", "修改"),
+            FIF.TRAIN,
+            QT_TRANSLATE_NOOP("PushSettingCardChance", "任务卡死重启等待时间(秒)"),
+            config_name="task_stall_timeout",
+            min_value=30,
+            max_value=3600,
+            content=QT_TRANSLATE_NOOP(
+                "PushSettingCardChance",
+                "超时卡死时间设置，低性能PC/模拟器可设置更高",
+            ),
             parent=self.simulator_setting_group,
         )
 
@@ -441,6 +482,16 @@ class SettingInterface(QWidget):
             config_name="experimental_keep_screen_awake",
             parent=self.experimental_group,
         )
+        self.hdr_warning_card = SwitchSettingCard(
+            FIF.BRIGHTNESS,
+            QT_TRANSLATE_NOOP("SwitchSettingCard", "HDR 检测警告"),
+            QT_TRANSLATE_NOOP(
+                "SwitchSettingCard",
+                "任务启动时检测游戏所在显示器的 HDR 状态；开启 HDR 时提示可能发生图像识别问题",
+            ),
+            config_name="experimental_hdr_warning",
+            parent=self.experimental_group,
+        )
 
     def _on_hard_mirror_chance_confirm(self, _: int) -> None:
         """手动调整困难模式次数后，同步刷新自动切换时间戳。
@@ -471,8 +522,11 @@ class SettingInterface(QWidget):
 
         self.simulator_setting_group.addSettingCard(self.simulator_setting_card)
         self.simulator_setting_group.addSettingCard(self.simulator_type_setting_card)
+        self.simulator_setting_group.addSettingCard(self.bluestacks_instance_setting_card)
+        self.simulator_setting_group.addSettingCard(self.simulator_host_setting_card)
         self.simulator_setting_group.addSettingCard(self.simulator_port_chance_card)
         self.simulator_setting_group.addSettingCard(self.start_emulator_timeout_chance_card)
+        self.simulator_setting_group.addSettingCard(self.task_stall_timeout_chance_card)
 
         self.game_path_group.addSettingCard(self.game_path_card)
         self.game_path_group.addSettingCard(self.autostart_card)
@@ -501,6 +555,7 @@ class SettingInterface(QWidget):
         self.about_group.addSettingCard(self.discord_group_card)
         self.about_group.addSettingCard(self.feedback_card)
 
+        self.experimental_group.addSettingCard(self.hdr_warning_card)
         self.experimental_group.addSettingCard(self.keep_screen_awake_card)
 
         # 再把各个分组按页面顺序加入主滚动布局。
@@ -579,7 +634,10 @@ class SettingInterface(QWidget):
         self.win_input_type_card.valueChanged.connect(self.__onWinInputTypeChanged)
         self.__onWinInputTypeChanged()
         self.autostart_card.switchButton.checkedChanged.connect(self.__onAutostartCardChanged)
+        self.check_update_card.switchButton.checkedChanged.connect(self.__onUpdatePrereleaseChanged)
         self.theme_card.valueChanged.connect(self.__onThemeCardChanged)
+        self.simulator_type_setting_card.valueChanged.connect(self.__onSimulatorTypeChanged)
+        self.__onSimulatorTypeChanged()
 
         # 最后连接外链卡片，统一复用打开 URL 的回调工厂。
         self.github_card.clicked.connect(self.__openUrl("https://github.com/KIYI671/AhabAssistantLimbusCompany"))
@@ -598,6 +656,18 @@ class SettingInterface(QWidget):
     def __onCheckImageResourceUpdateClicked(self) -> None:
         """将手动检查图片资源的请求上抛给主窗口处理。"""
         self.manualResourceSyncRequested.emit()
+
+    def __onUpdatePrereleaseChanged(self, isChecked: bool) -> None:
+        """切换到预览版渠道后检查更新，已有检查运行时跳过。"""
+        if not isChecked:
+            return
+
+        window = self.window()
+        update_thread = getattr(window, "update_thread", None)
+        if update_thread is not None and update_thread.isRunning():
+            return
+
+        check_update(window)
 
     def __onOpenLogsCardClicked(self):
         import os
@@ -656,8 +726,12 @@ class SettingInterface(QWidget):
         self.win_input_type_card.setContent(content)
         self.win_input_type_card.retranslateUi()
 
+    def __onSimulatorTypeChanged(self):
+        self.bluestacks_instance_setting_card.setVisible(cfg.get_value("simulator_type") == 1)
+        self.simulator_setting_group.adjustSize()
+
     def __onZoomCardValueChanged(self):
-        bar = BaseInfoBar.success(
+        BaseInfoBar.success(
             title=QT_TRANSLATE_NOOP("BaseInfoBar", "更改将在重新启动后生效"),
             content="",
             orient=Qt.Horizontal,
@@ -688,8 +762,6 @@ class SettingInterface(QWidget):
         dialog.exec()
 
     def retranslateUi(self):
-        self.setting_nav.retranslateUi()
-
         self.game_setting_group.retranslateUi()
         self.game_setting_card.retranslateUi()
         self.auto_hard_mirror_card.retranslateUi()
@@ -704,8 +776,11 @@ class SettingInterface(QWidget):
         self.simulator_setting_group.retranslateUi()
         self.simulator_setting_card.retranslateUi()
         self.simulator_type_setting_card.retranslateUi()
+        self.bluestacks_instance_setting_card.retranslateUi()
+        self.simulator_host_setting_card.retranslateUi()
         self.simulator_port_chance_card.retranslateUi()
         self.start_emulator_timeout_chance_card.retranslateUi()
+        self.task_stall_timeout_chance_card.retranslateUi()
         self.game_path_card.retranslateUi()
         self.game_path_group.retranslateUi()
         self.autodaily_group.retranslateUi()
@@ -733,6 +808,7 @@ class SettingInterface(QWidget):
         self.discord_group_card.retranslateUi()
         self.feedback_card.retranslateUi()
         self.experimental_group.retranslateUi()
+        self.hdr_warning_card.retranslateUi()
         self.keep_screen_awake_card.retranslateUi()
 
     def __onThemeCardChanged(self):

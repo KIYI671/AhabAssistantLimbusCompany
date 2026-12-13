@@ -27,6 +27,15 @@ _ES_DISPLAY_REQUIRED = 0x00000002
 _power_keep_awake_lock = threading.Lock()
 # SetThreadExecutionState 绑定调用线程，因此这里不能用单个全局 depth 表达状态。
 _power_keep_awake_depths: dict[int, int] = {}
+_completion_actions_suspended = threading.Event()
+
+
+def suspend_completion_actions(suspended: bool) -> None:
+    """排队期间仅抑制执行阶段的收尾动作，不修改用户保存的配置。"""
+    if suspended:
+        _completion_actions_suspended.set()
+    else:
+        _completion_actions_suspended.clear()
 
 
 def _set_thread_execution_state(state: int) -> None:
@@ -61,6 +70,7 @@ def _run_command(command: list[str]) -> int:
 
 
 def get_after_completion_config() -> tuple[list[str], str]:
+    # 纯读用户配置：界面摘要与编辑器都依赖它，运行期抑制只在 execute_after_completion 生效。
     # 统一在这里做规范化，避免 UI/任务层各自处理动作协议。
     return normalize_after_completion_config(
         cfg.get_value("after_completion_actions", []),
@@ -188,7 +198,8 @@ def _action_exit_emulator() -> None:
     if not cfg.get_value("simulator", False):
         log.info("跳过退出模拟器：当前未启用模拟器模式")
         return
-    if cfg.get_value("simulator_type", 0) == 0:
+    simulator_type = cfg.get_value("simulator_type", 0)
+    if simulator_type == 0:
         from module.automation.input_handlers.simulator.mumu_control import (
             MumuControl,
         )
@@ -198,6 +209,16 @@ def _action_exit_emulator() -> None:
             log.info("已执行：退出 MuMu 模拟器")
         else:
             log.info("跳过退出 MuMu：未建立连接")
+    elif simulator_type == 1:
+        from module.automation.input_handlers.simulator.simulator_control import (
+            SimulatorControl,
+        )
+
+        if SimulatorControl.connection_device is not None:
+            SimulatorControl.connection_device.close_simulator()
+            log.info("已执行：退出 BlueStacks 5 模拟器")
+        else:
+            log.info("跳过退出 BlueStacks 5：未建立连接")
     else:
         log.error("退出模拟器失败：暂不支持非 MuMu 模拟器的整机关闭")
 
@@ -232,6 +253,12 @@ def execute_after_completion(actions: Iterable[str], power_action: str) -> bool:
     返回值表示是否需要退出 AALC（由 exit_aalc 动作决定）。
     """
     if os.name != "nt":
+        return False
+
+    if _completion_actions_suspended.is_set():
+        # 队列中仍有等待启动的任务：整体跳过本次收尾，
+        # 避免退出 AALC / 关机 / 关模拟器打断后续排队任务。
+        log.info("仍有排队中的自动任务，跳过本次结束后的收尾动作")
         return False
 
     normalized_actions = normalize_after_actions(actions)

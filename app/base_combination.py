@@ -24,11 +24,13 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QFrame,
     QGraphicsDropShadowEffect,
+    QGridLayout,
     QLabel,
     QPushButton,
     QWidget,
 )
 from qfluentwidgets import (
+    CheckBox,
     ComboBox,
     FlyoutViewBase,
     IndicatorPosition,
@@ -41,14 +43,17 @@ from qfluentwidgets import (
     ProgressBar,
     PushButton,
     PushSettingCard,
+    ScrollArea,
     SettingCard,
     SettingCardGroup,
     SwitchButton,
     TeachingTipTailPosition,
     TimePicker,
+    ToggleToolButton,
     setCustomStyleSheet,
 )
 
+from app import task_title
 from app.base_tools import *
 from app.base_tools import FluentIconBase, QIcon
 from app.card.messagebox_custom import (
@@ -58,16 +63,16 @@ from app.card.messagebox_custom import (
     MessageBoxSpinbox,
 )
 from app.language_manager import LanguageManager
-from module.font_manager import font_manager
-from module.logger import log
-from module.my_error.my_error import settingsTypeError
-from module.update.check_update import check_update
 from app.observe_ego_gift_selection import (
     OBSERVE_COL_VALUES,
     OBSERVE_LEVEL_VALUES,
     OBSERVE_ROW_VALUES,
     ObserveGiftSelection,
 )
+from module.font_manager import font_manager
+from module.logger import log
+from module.my_error.my_error import settingsTypeError
+from module.update.check_update import check_update
 from utils.utils import decrypt_string, encrypt_string
 
 
@@ -77,7 +82,6 @@ class CheckBoxWithButton(QFrame):
         check_box_name,
         check_box_title,
         check_box_icon: Union[str, QIcon, FluentIconBase, None],
-        button_name,
         parent=None,
     ):
         super().__init__(parent)
@@ -85,18 +89,17 @@ class CheckBoxWithButton(QFrame):
 
         self.hBoxLayout = QHBoxLayout(self)
         self.box_text = check_box_title
-        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self)
-        self.button = ChangePageButton(button_name, parent=self)
-        self.hBoxLayout.addWidget(self.box)
+        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self, center=False)
+        self.button = ToggleToolButton(FIF.SETTING, self)
+        self.hBoxLayout.addWidget(self.box, stretch=1)
         self.hBoxLayout.addWidget(self.button)
-        self.hBoxLayout.setAlignment(Qt.AlignCenter)
-        task_check_box.append(self.box.check_box)
 
     def set_box_enabled(self, b: bool):
         self.box.set_box_enabled(b)
 
     def retranslateUi(self):
         self.box.check_box.setText(self.tr(self.box_text))
+
 
 class CheckBoxWithComboBox(QFrame):
     def __init__(
@@ -126,8 +129,8 @@ class CheckBoxWithComboBox(QFrame):
         self.additional_combo_box = BaseComboBox(config_name, combo_box_width)
         self.hBoxLayout.addWidget(self.additional_combo_box)
 
-    def add_items(self, items):
-        self.combo_box.add_items(items)
+    def add_items(self, items, item_text=None):
+        self.combo_box.add_items(items, item_text)
         self.items = items
 
     def add_times_for_additional(self, items):
@@ -908,9 +911,11 @@ class PushSettingCardChance(BasePushSettingCard):
         content=None,
         on_confirm: Callable[[int], None] | None = None,
         parent=None,
+        min_value=0,
     ):
         super().__init__(text, icon, title, content, parent)
         self.config_name = config_name
+        self.min_value = min_value
         self.max_value = max_value
         self.on_confirm = on_confirm
         self.line_text = LineEdit()
@@ -927,6 +932,7 @@ class PushSettingCardChance(BasePushSettingCard):
             self.tr(self.title),
             config_name=self.config_name,
             parent=self.window(),
+            min_value=self.min_value,
             max_value=self.max_value,
         )
         if message_box.exec():
@@ -937,6 +943,47 @@ class PushSettingCardChance(BasePushSettingCard):
                 self.on_confirm(new_value)
 
 
+class PushSettingCardText(BasePushSettingCard):
+    def __init__(
+        self,
+        text,
+        icon: Union[str, QIcon, FluentIconBase],
+        title,
+        config_name: str,
+        content=None,
+        validator: Callable[[str], str] | None = None,
+        parent=None,
+    ):
+        super().__init__(text, icon, title, content, parent)
+        self.config_name = config_name
+        self.validator = validator
+        self.line_text = LineEdit()
+        self.line_text.setAlignment(Qt.AlignCenter)
+        self.line_text.setReadOnly(True)
+        self.line_text.setMaximumWidth(180)
+        self.line_text.setText(str(cfg.get_value(self.config_name)))
+        current_count = self.hBoxLayout.count()
+        self.hBoxLayout.insertWidget(current_count - 2, self.line_text)
+        self.button.clicked.connect(self.__onclicked)
+
+    def __onclicked(self):
+        current_value = str(cfg.get_value(self.config_name, ""))
+        message_box = MessageBoxEdit(self.tr(self.title), current_value, self.window())
+        if not message_box.exec():
+            return
+
+        new_value = message_box.getText().strip()
+        try:
+            if self.validator is not None:
+                new_value = self.validator(new_value)
+        except ValueError as exc:
+            MessageBox(self.tr("配置无效"), str(exc), self.window()).exec()
+            return
+
+        cfg.set_value(self.config_name, new_value)
+        self.line_text.setText(new_value)
+
+
 class AutoDailyView(FlyoutViewBase):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -944,31 +991,19 @@ class AutoDailyView(FlyoutViewBase):
 
         self.vBoxLayout = QVBoxLayout(self)
         self.line_1_box = QWidget(self)
-        self.line_1 = QHBoxLayout(self.line_1_box)
+        self.line_1 = QGridLayout(self.line_1_box)
         self.label_text = QT_TRANSLATE_NOOP("AutoDailyView", "选择执行的行动")
         self.label = BodyLabel(self.label_text)
-        self.task_name = [
-            "autodaily_daily",
-            "autodaily_get_reward",
-            "autodaily_buy_enkephalin",
-            "autodaily_mirror",
-        ]
-        self.box_daily = BaseCheckBox("autodaily_daily", None, QT_TRANSLATE_NOOP("BaseCheckBox", "自动执行日常"))
-        self.box_get_reward = BaseCheckBox(
-            "autodaily_get_reward",
-            None,
-            QT_TRANSLATE_NOOP("BaseCheckBox", "自动获取奖励"),
-        )
-        self.box_buy_enkephalin = BaseCheckBox(
-            "autodaily_buy_enkephalin",
-            None,
-            QT_TRANSLATE_NOOP("BaseCheckBox", "自动狂气换体"),
-        )
-        self.box_mirror = BaseCheckBox("autodaily_mirror", None, QT_TRANSLATE_NOOP("BaseCheckBox", "自动镜牢"))
-        self.line_1.addWidget(self.box_daily)
-        self.line_1.addWidget(self.box_get_reward)
-        self.line_1.addWidget(self.box_buy_enkephalin)
-        self.line_1.addWidget(self.box_mirror)
+        self.task_boxes = {}
+        for index, task_id in enumerate(cfg.task_order):
+            box = CheckBox(task_title(task_id), self.line_1_box)
+            self.task_boxes[task_id] = box
+            self.line_1.addWidget(box, index // 3, index % 3)
+        self.task_scroll = ScrollArea(self)
+        self.task_scroll.setWidgetResizable(True)
+        self.task_scroll.setWidget(self.line_1_box)
+        self.task_scroll.enableTransparentBackground()
+        self.task_scroll.setFixedHeight(min(180, self.line_1_box.sizeHint().height() + 8))
 
         self.label2_text = QT_TRANSLATE_NOOP("AutoDailyView", "运行结束后")
         self.label2 = BodyLabel(self.label2_text)
@@ -1015,7 +1050,7 @@ class AutoDailyView(FlyoutViewBase):
         self.vBoxLayout.setSpacing(12)
         self.vBoxLayout.setContentsMargins(20, 16, 20, 16)
         self.vBoxLayout.addWidget(self.label)
-        self.vBoxLayout.addWidget(self.line_1_box)
+        self.vBoxLayout.addWidget(self.task_scroll)
         self.vBoxLayout.addWidget(self.label2)
         self.vBoxLayout.addWidget(self.line_2_box)
         self.vBoxLayout.addWidget(self.line_3_box)
@@ -1029,7 +1064,7 @@ class AutoDailyView(FlyoutViewBase):
     def __get_init(self):
         while self.config_name is None:
             self.config_name = self.__search_parent_class().config_name
-        self.setting = cfg.get_value(self.config_name + "_task")
+        selected = cfg.tasks.scheduled(self.config_name)
         self.exit_setting = cfg.get_value(self.config_name + "_task_exit")
         exit_old_len = len(self.exit_setting)
         if exit_old_len < 7:
@@ -1037,14 +1072,8 @@ class AutoDailyView(FlyoutViewBase):
             if exit_old_len > 0 and self.exit_setting[0]:
                 self.exit_setting[6] = True
 
-        task = [
-            self.box_daily,
-            self.box_get_reward,
-            self.box_buy_enkephalin,
-            self.box_mirror,
-        ]
-        for i in range(len(task)):
-            task[i].set_checked(self.setting[i])
+        for task_id, box in self.task_boxes.items():
+            box.setChecked(task_id in selected)
         exit_task = [
             self.box_exit_game,
             self.box_exit_aalc,
@@ -1067,17 +1096,15 @@ class AutoDailyView(FlyoutViewBase):
                 cb.blockSignals(False)
 
     def __autodaily_setting(self, config_name: str):
-        if config_name in self.task_name:
-            index = self.task_name.index(config_name)
-            self.setting[index] = not self.setting[index]
-        elif config_name in self.exit_task_name:
+        if config_name in self.exit_task_name:
             index = self.exit_task_name.index(config_name)
             self.exit_setting[index] = not self.exit_setting[index]
 
     def __save(self):
         if len(self.exit_setting) < 7:
             self.exit_setting = list(self.exit_setting) + [False] * (7 - len(self.exit_setting))
-        cfg.set_value(self.config_name + "_task", self.setting)
+        selected = {task_id for task_id, box in self.task_boxes.items() if box.isChecked()}
+        cfg.tasks.set_schedule(self.config_name, selected)
         cfg.set_value(self.config_name + "_task_exit", self.exit_setting)
         # 关闭弹出窗
         parent_card = self.__search_parent_class("DailySettingCard")
@@ -1100,10 +1127,8 @@ class AutoDailyView(FlyoutViewBase):
         self.label.setText(self.tr(self.label_text))
         self.label2.setText(self.tr(self.label2_text))
         self.save_button.setText(self.tr(self.save_button_text))
-        self.box_daily.retranslateUi()
-        self.box_get_reward.retranslateUi()
-        self.box_buy_enkephalin.retranslateUi()
-        self.box_mirror.retranslateUi()
+        for task_id, box in self.task_boxes.items():
+            box.setText(task_title(task_id))
         self.box_exit_game.retranslateUi()
         self.box_exit_emulator.retranslateUi()
         self.box_exit_aalc.retranslateUi()
@@ -1550,8 +1575,6 @@ class TextProgressBar(ProgressBar):
         return int((self.value() - self.minimum()) * 100 / (self.maximum() - self.minimum()))
 
 
-
-
 class ObserveGiftSelectionRow(QFrame):
     selectionChanged = Signal(int, object)
     removeRequested = Signal(int)
@@ -1568,10 +1591,10 @@ class ObserveGiftSelectionRow(QFrame):
         self.layout_.setSpacing(18)
         self.layout_.setAlignment(Qt.AlignLeft)
 
-        self.system_label = QLabel()
-        self.level_label = QLabel()
-        self.row_label = QLabel()
-        self.col_label = QLabel()
+        self.system_label = BodyLabel()
+        self.level_label = BodyLabel()
+        self.row_label = BodyLabel()
+        self.col_label = BodyLabel()
 
         self.system_combo = ComboBox(self)
         self.level_combo = ComboBox(self)
