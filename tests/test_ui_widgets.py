@@ -4,6 +4,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from app.common.theme import Spacing
@@ -56,6 +57,47 @@ def test_mirror_progress_bar_spans_the_settings_switcher(qapp) -> None:
     assert [span(bar) for bar in bars] == [span(center.mirror.pivot)]
 
 
+def _farming_pages(qapp, width):
+    from app.farming_interface import FarmingInterface
+
+    farming = FarmingInterface()
+    farming.resize(width, 700)
+    farming.show()
+    center = farming.interface_center
+
+    def span(widget, rect=None):
+        rect = rect or widget.rect()
+        left = widget.mapTo(farming, rect.topLeft()).x()
+        return left, left + rect.width()
+
+    track = span(farming.interface_left)[1] + Spacing.L, span(farming.interface_right)[0] - Spacing.L
+    for i in range(center.setting_page.count()):
+        page = center.setting_page.widget(i)
+        center.setting_page.setCurrentWidget(page)
+        QTest.qWait(50)
+        rows = span(page.page_general, page.vbox_general.contentsRect())
+        yield page is center.mirror, span(page), rows, span(center.pivot_stack.currentWidget()), track
+    farming.close()
+
+
+@pytest.mark.parametrize("width", [1032, 760])
+def test_settings_pages_other_than_mirror_share_one_centred_width(qapp, width) -> None:
+    pages = [(page, track) for is_mirror, page, _, _, track in _farming_pages(qapp, width) if not is_mirror]
+
+    assert len({page for page, _ in pages}) == 1
+    (left, right), (track_left, track_right) = pages[0]
+    assert abs((left - track_left) - (track_right - right)) <= 1
+    if width == 1032:
+        assert abs((right - left) - (track_right - track_left) * 10 / 16) <= 1
+
+
+def test_gaps_on_both_sides_of_the_middle_column_match(qapp) -> None:
+    for is_mirror, _, rows, switcher, track in _farming_pages(qapp, 1032):
+        assert abs((switcher[0] - track[0]) - (track[1] - switcher[1])) <= 1
+        if not is_mirror:
+            assert rows == switcher
+
+
 def test_mirror_team_rows_line_up(qapp) -> None:
     from app.base_combination import MirrorTeamCombination
 
@@ -96,8 +138,10 @@ def test_tab_reaches_the_after_run_card_after_the_task_list(qapp) -> None:
 
     stops = _tab_stops(left)
     task_list_end = stops.index(left.clear_all.button)
-    assert task_list_end < stops.index(left.after_completion_selector.edit_button) < stops.index(
-        left.link_start_button.button
+    assert (
+        task_list_end
+        < stops.index(left.after_completion_selector.edit_button)
+        < stops.index(left.link_start_button.button)
     )
 
 
@@ -127,7 +171,10 @@ def test_after_run_dialog_headings_sit_right_above_their_options(qapp) -> None:
     def gap(upper, lower):
         return lower.geometry().top() - upper.geometry().bottom() - 1
 
-    for heading, first_option in ((editor.label_actions, editor.box_exit_game), (editor.label_power, editor.power_combo)):
+    for heading, first_option in (
+        (editor.label_actions, editor.box_exit_game),
+        (editor.label_power, editor.power_combo),
+    ):
         assert heading.height() == heading.sizeHint().height()
         assert gap(heading, first_option) == Spacing.S
     assert gap(editor.box_exit_aalc, editor.label_power) > Spacing.S
