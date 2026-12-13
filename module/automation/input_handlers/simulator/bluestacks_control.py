@@ -117,6 +117,8 @@ class BlueStacksLauncher:
 
     @classmethod
     def discover(cls) -> "BlueStacksLauncher":
+        import winreg
+
         install_dir = ""
         user_data_dir = ""
         registry_access_modes = (winreg.KEY_READ | winreg.KEY_WOW64_64KEY, winreg.KEY_READ)

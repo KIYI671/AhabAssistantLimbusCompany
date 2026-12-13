@@ -1,22 +1,10 @@
-import os
 import time
 
-import pyautogui
 from PIL import Image
 
 from module.controller import get_active_backend
-from module.game_and_screen import screen
 from module.logger import log
 from module.my_error.my_error import withOutGameWinError
-from utils.os_flags import IS_WINDOWS
-
-if IS_WINDOWS:
-    from ctypes import windll
-
-    import pywintypes
-    import win32gui
-    import win32process
-    import win32ui
 
 
 class ScreenShot:
@@ -40,6 +28,12 @@ class ScreenShot:
         Returns:
             PIL.Image: 截图图像
         """
+        from ctypes import windll
+
+        import win32ui
+
+        from module.game_and_screen import screen
+
         # 设置DPI感知，避免缩放影响
         windll.user32.SetProcessDPIAware()
 
@@ -68,7 +62,7 @@ class ScreenShot:
             SRCCOPY,
         )
 
-        # 转换成PIL图像（需要 pywin32）
+        # 转换成PIL图像
         bmp = win32ui.CreateBitmapFromHandle(hbitmap)
         bmpinfo = bmp.GetInfo()
         bmpstr = bmp.GetBitmapBits(True)
@@ -120,6 +114,12 @@ class ScreenShot:
             except:
                 pass"""
 
+        from ctypes import windll
+
+        import pyautogui
+
+        from module.game_and_screen import screen
+
         # 设置进程的DPI感知，以确保截图在不同DPI设置下正确显示
         windll.user32.SetProcessDPIAware()
         # 进行全屏截图
@@ -143,6 +143,14 @@ class ScreenShot:
 
     @staticmethod
     def background_screenshot(gray: bool = True) -> Image.Image:
+        from ctypes import windll
+
+        import pywintypes
+        import win32gui
+        import win32ui
+
+        from module.game_and_screen import screen
+
         # 定义所有需要清理的句柄/对象，以便在任何地方发生异常时可以清理
         hwnd_dc = None
         mfc_dc = None
@@ -202,6 +210,10 @@ class ScreenShot:
 
         except (pywintypes.error, withOutGameWinError) as e:
             log.error(f"后台截图报错: {e}，尝试重启游戏")
+            import os
+
+            import win32process
+
             try:
                 _, pid = win32process.GetWindowThreadProcessId(screen.handle.hwnd)
                 os.system(f"taskkill /F /PID {pid}")
@@ -261,6 +273,8 @@ class ScreenShot:
             - bool: 测试是否成功
             - float: 平均每次截图耗时（毫秒）
         """
+
+        from module.game_and_screen import screen
 
         try:
             screen.handle.init_handle()

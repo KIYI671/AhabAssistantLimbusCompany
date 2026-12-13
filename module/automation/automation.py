@@ -18,10 +18,10 @@ from utils.path_manager import path_manager
 from utils.singletonmeta import SingletonMeta
 
 from ..config import cfg
-from ..controller import get_active_backend
+from ..controller import UnsupportedBackendError, get_active_backend
 from ..logger import log
 from ..ocr import ocr
-from .input_handlers.input import AbstractInput
+from .input_handlers import AbstractInput
 from .screenshot import ScreenShot
 
 # ponytail: 交互门最长关闭时间。监控线程卡在持久弹窗上时,超时放行业务输入,
@@ -64,11 +64,14 @@ class Automation(metaclass=SingletonMeta):
         """初始化输入处理器，将输入操作如点击、拖动等绑定至实例变量"""
         if self.input_handler:
             self.input_handler = None
-        self.input_handler = get_active_backend().create_input_handler()
+        try:
+            self.input_handler = get_active_backend().create_input_handler()
+        except UnsupportedBackendError as e:
+            log.debug(f"当前设置没有可用的游戏控制后端，暂不绑定输入: {e}")
+            self.input_handler = None
+        # 模拟器连接前没有输入处理器，先用不会点击的占位；init_game 连接后会再次调用本方法
         if self.input_handler is None:
-            from .input_handlers.input import BackgroundInput
-
-            self.input_handler = BackgroundInput()
+            self.input_handler = AbstractInput()
         assert isinstance(self.input_handler, AbstractInput), "输入处理器必须是AbstractInput的实例"
         self.set_pause = self.input_handler.set_pause
         self.wait_pause = self.input_handler.wait_pause
