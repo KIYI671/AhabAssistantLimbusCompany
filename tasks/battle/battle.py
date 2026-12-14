@@ -92,7 +92,10 @@ class Battle:
         BATTLE_START_TOTAL_TIMEOUT = 20.0
 
         started = last_progress = time.monotonic()
-        while auto.take_screenshot() is not None:
+        while True:
+            if auto.take_screenshot() is None:
+                continue
+
             now = time.monotonic()
             if now - last_progress >= BATTLE_START_IDLE_TIMEOUT or now - started >= BATTLE_START_TOTAL_TIMEOUT:
                 return False
@@ -110,7 +113,6 @@ class Battle:
             if auto.find_element("base/waiting_assets.png") or auto.find_element("base/waiting_2_assets.png"):
                 last_progress = now
             sleep(0.5)
-        return False
 
     @staticmethod
     def _update_wait_time(time: float = None, fail_flag: bool = False, total_count: int = 1):
