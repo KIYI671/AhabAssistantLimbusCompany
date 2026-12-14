@@ -9,6 +9,7 @@ from PySide6.QtCore import (
     QObject,
     QPropertyAnimation,
     QRect,
+    QRectF,
     QSize,
     Qt,
     QTime,
@@ -23,6 +24,7 @@ from PySide6.QtGui import (
     QKeyEvent,
     QKeySequence,
     QPainter,
+    QPainterPath,
     QPixmap,
 )
 from PySide6.QtWidgets import (
@@ -1619,20 +1621,25 @@ class TextProgressBar(ProgressBar):
         painter.setPen(Qt.NoPen)
         painter.setBrush(self.barColor())
 
-        painter.drawRoundedRect(0, 0, w, self.height(), r, r)
+        fill = QPainterPath()
+        fill.addRoundedRect(0, 0, w, self.height(), r, r)
+        painter.drawPath(fill)
         # 然后绘制文本
         if self.isTextVisible():
             painter.setFont(self.font())
 
             text = self.text()
 
-            # 文字横跨填充色和底色：分两次画，各自只画在自己那一段，填充段用强调色上的前景色
+            # 文字横跨填充色和底色：分两次画，各自只画在自己那一段，填充段用强调色上的前景色。
+            # 两段都按填充的圆角形状裁剪；按直角矩形裁，圆头上下两角外的字会用强调色上的前景色画在底色上，看不清
             painter.save()
-            painter.setClipRect(0, 0, w, self.height())
+            painter.setClipPath(fill)
             painter.setPen(on_accent(self.barColor()))
             painter.drawText(self.rect(), Qt.AlignCenter, text)
             painter.restore()
-            painter.setClipRect(w, 0, self.width() - w, self.height())
+            track = QPainterPath()
+            track.addRect(QRectF(self.rect()))
+            painter.setClipPath(track.subtracted(fill))
             painter.setPen(palette.text_primary)
             painter.drawText(self.rect(), Qt.AlignCenter, text)
 
