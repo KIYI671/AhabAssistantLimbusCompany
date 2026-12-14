@@ -36,3 +36,33 @@ def test_wait_pause_returns_at_once_when_not_paused(monkeypatch, caplog):
 
     assert caplog.records == []
     assert handler.restore_time is None
+
+
+class ClickOnlyInput(AbstractInput):
+    def mouse_click(self, x, y, times=1, move_back=False) -> bool:
+        return True
+
+
+@pytest.mark.parametrize(
+    ("method", "args"),
+    [
+        ("mouse_click_blank", ()),
+        ("mouse_drag", (1, 1)),
+        ("mouse_swipe_for_scroll", (1, 1)),
+        ("mouse_swipe_for_team_scroll", (1, 1)),
+        ("mouse_drag_down", (1, 1)),
+        ("mouse_drag_link", ([(1, 1), (2, 2)],)),
+        ("mouse_scroll", ()),
+        ("mouse_to_blank", ()),
+        ("key_press", ("esc",)),
+        ("input_text", ("abc",)),
+    ],
+)
+def test_input_a_backend_lacks_raises_not_implemented(method, args):
+    with pytest.raises(NotImplementedError, match="ClickOnlyInput"):
+        getattr(ClickOnlyInput(), method)(*args)
+
+
+def test_placeholder_input_before_backend_connects_raises_not_implemented():
+    with pytest.raises(NotImplementedError, match=r"AbstractInput\.mouse_click"):
+        AbstractInput().mouse_click(1, 1)
