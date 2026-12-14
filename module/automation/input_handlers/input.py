@@ -687,8 +687,31 @@ class WindowMoveInput(WinAbstractInput, metaclass=SingletonMeta):
     """基于移动窗口位置改变光标相对位置的输入方式"""
 
     def mouse_to_blank(self, coordinate=(1, 1), move_back=False) -> None:
-        # FIXME: 移动窗口来防止遮蔽不是一个好选择
-        return
+        if not screen.handle.isActive:
+            return
+        current_mouse_position = self.get_mouse_position()
+        rect = screen.handle.rect(True)
+        if (
+            current_mouse_position[0] < rect[0]
+            or current_mouse_position[0] > rect[2]
+            or current_mouse_position[1] < rect[1]
+            or current_mouse_position[1] > rect[3]
+        ):
+            log.debug("当前鼠标位置不在游戏窗口内，取消移动到空白", stacklevel=2)
+            return
+        target = (int(coordinate[0]), int(coordinate[1]))
+        if current_mouse_position == target:
+            return
+        try:
+            win32api.SetCursorPos(target)
+        except PyWinTypesError as e:
+            log.debug(f"鼠标移动失败: {e}")
+            try:
+                pyautogui.moveTo(*target)
+            except Exception as e2:
+                log.error(f"鼠标移动失败: {type(e2)}: {e2}")
+        log.debug("鼠标移动到空白，避免遮挡", stacklevel=2)
+        self.wait_pause()
 
     def mouse_scroll(self, direction: int = 120) -> bool:
         return False
