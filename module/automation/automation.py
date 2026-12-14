@@ -19,10 +19,10 @@ from utils.singletonmeta import SingletonMeta
 
 from ..config import cfg
 from ..controller import UnsupportedBackendError, get_active_backend
+from ..controller.input import AbstractInput
 from ..logger import log
 from ..my_error.my_error import withOutGameWinError
 from ..ocr import ocr
-from .input_handlers import AbstractInput
 
 # ponytail: 交互门最长关闭时间。监控线程卡在持久弹窗上时,超时放行业务输入,
 # 恢复 retry() 等流程的卡死看门狗(kill_game/restart_game)。

@@ -17,11 +17,12 @@ class RunningGame:
 
 @pytest.fixture
 def backend_and_clock(monkeypatch):
-    game = RunningGame()
-    fake = ModuleType("module.game_and_screen")
-    fake.game_process = game
-    fake.screen = SimpleNamespace(init_handle=lambda: True)
-    monkeypatch.setitem(sys.modules, "module.game_and_screen", fake)
+    fake_game = ModuleType("module.controller.win32.game")
+    fake_game.game_process = RunningGame()
+    fake_screen = ModuleType("module.controller.win32.screen")
+    fake_screen.screen = SimpleNamespace(init_handle=lambda: True)
+    monkeypatch.setitem(sys.modules, "module.controller.win32.game", fake_game)
+    monkeypatch.setitem(sys.modules, "module.controller.win32.screen", fake_screen)
 
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr(win32_module, "time", lambda: clock.now)

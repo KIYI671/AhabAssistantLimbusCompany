@@ -1,7 +1,7 @@
 """
 模拟器后端：MuMu、BlueStacks 5 与通用 ADB。
 
-包装 `module/automation/input_handlers/simulator/` 里现有的连接类。这些连接类把唯一连接
+包装本包里的连接类（`mumu`、`adb`）。这些连接类把唯一连接
 存在类属性 `connection_device` 上，后端只负责按设置建立连接，并把操作转发给该连接。
 """
 
@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Any, Final
 from module.logger import log
 from module.my_error.my_error import userStopError
 
-from .backend import BackendCapabilities, GameBackend
-from .registry import ANY_EMULATOR, BackendSpec
+from ..backend import BackendCapabilities, GameBackend
+from ..registry import ANY_EMULATOR, BackendSpec
 
 if TYPE_CHECKING:
     from PIL.Image import Image
@@ -144,12 +144,12 @@ class MumuBackend(_EmulatorBackend):
     capabilities = MUMU_CAPABILITIES
 
     def _device(self) -> Any:
-        from module.automation.input_handlers.simulator.mumu_control import MumuControl
+        from .mumu import MumuControl
 
         return MumuControl.connection_device
 
     def connect(self) -> None:
-        from module.automation.input_handlers.simulator.mumu_control import MumuControl
+        from .mumu import MumuControl
 
         port = int(self._cfg.simulator_port)
         number = int(self._cfg.mumu_instance_number)
@@ -161,7 +161,7 @@ class MumuBackend(_EmulatorBackend):
         MumuControl(instance_number=instance)
 
     def cleanup(self) -> None:
-        from module.automation.input_handlers.simulator.mumu_control import MumuControl
+        from .mumu import MumuControl
 
         MumuControl.clean_connect()
 
@@ -187,26 +187,26 @@ class AdbBackend(_EmulatorBackend):
     capabilities = ADB_CAPABILITIES
 
     def _device(self) -> Any:
-        from module.automation.input_handlers.simulator.simulator_control import SimulatorControl
+        from .adb import SimulatorControl
 
         return SimulatorControl.connection_device
 
     def connect(self) -> None:
-        from module.automation.input_handlers.simulator.simulator_control import SimulatorControl
+        from .adb import SimulatorControl
 
         # 启动时先清理旧连接
         SimulatorControl.clean_connect()
         SimulatorControl()
 
     def cleanup(self) -> None:
-        from module.automation.input_handlers.simulator.simulator_control import SimulatorControl
+        from .adb import SimulatorControl
 
         SimulatorControl.clean_connect()
 
     def _capture(self, gray: bool) -> "Image":
         from PIL import Image
 
-        from module.automation.input_handlers.simulator.simulator_control import SimulatorControl
+        from .adb import SimulatorControl
 
         if SimulatorControl.connection_device is None:
             log.warning("ADB 连接对象已丢失，正在等待或重新初始化模拟器连接")

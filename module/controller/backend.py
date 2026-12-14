@@ -15,7 +15,7 @@ from utils.os_flags import OsName
 if TYPE_CHECKING:
     from PIL.Image import Image
 
-    from module.automation.input_handlers import AbstractInput
+    from .input import AbstractInput
 
 # 滑动手势的实际位移因输入通道而异（窗口消息有惯性、nemu 触控逐像素精确、minitouch 略短），
 # 需要精确翻页的任务按它选用各自校准过的滑动距离。

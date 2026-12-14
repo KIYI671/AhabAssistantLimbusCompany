@@ -9,10 +9,10 @@ from module.config import cfg
 from utils.os_flags import IS_WINDOWS
 from utils.singletonmeta import SingletonMeta
 
-from ...game_and_screen import screen
 from ...logger import log
-from . import AbstractInput
-from .scroll_swipe import build_windows_scroll_swipe_plan
+from ..input import AbstractInput
+from ..scroll_swipe import build_windows_scroll_swipe_plan
+from .screen import screen
 
 if IS_WINDOWS:
     import win32api

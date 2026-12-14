@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import module.automation.automation as automation_module
 from module.automation import auto
-from module.automation.input_handlers import AbstractInput
+from module.controller.input import AbstractInput
 from module.my_error.my_error import withOutGameWinError
 
 
@@ -59,8 +59,8 @@ import os
 from types import SimpleNamespace
 
 from module.automation import auto
-from module.automation.screenshot import background_screenshot
-from module.game_and_screen import screen
+from module.controller.win32.capture import background_screenshot
+from module.controller.win32.screen import screen
 from module.my_error.my_error import withOutGameWinError
 
 side_effects = []

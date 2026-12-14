@@ -13,15 +13,15 @@ from module.config import cfg
 from module.logger import log
 from utils.adb_endpoint import build_adb_endpoint
 
-from .. import AbstractInput
+from ..input import AbstractInput
 from ..scroll_swipe import build_scroll_swipe_plan
-from . import get_foreground_package, parse_foreground_package
-from .bluestacks_control import (
+from .bluestacks import (
     BLUESTACKS_SIMULATOR_TYPE,
     BlueStacksLauncher,
     is_local_adb_host,
 )
 from .pyminitouch import MNTDevice
+from .swipe_path import get_foreground_package, parse_foreground_package
 
 T = TypeVar("T")
 ADB_CONNECT_TIMEOUT = 10.0

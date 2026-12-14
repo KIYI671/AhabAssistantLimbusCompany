@@ -20,8 +20,8 @@ import json
 import sys
 from types import SimpleNamespace
 
-import module.automation.input_handlers.simulator.mumu_control as mumu_module
-from module.automation.input_handlers.simulator.mumu_control import MumuControl, NemuIpcError
+import module.controller.emulator.mumu as mumu_module
+from module.controller.emulator.mumu import MumuControl, NemuIpcError
 from module.controller.emulator import MumuBackend
 
 events = []

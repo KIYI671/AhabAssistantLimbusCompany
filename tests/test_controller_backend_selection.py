@@ -160,7 +160,7 @@ def test_mumu_reconnect_closes_the_previous_nemu_connection_first(monkeypatch):
 
     fake_module = ModuleType("mumu_control")
     monkeypatch.setattr(fake_module, "MumuControl", FakeMumuControl, raising=False)
-    monkeypatch.setitem(sys.modules, "module.automation.input_handlers.simulator.mumu_control", fake_module)
+    monkeypatch.setitem(sys.modules, "module.controller.emulator.mumu", fake_module)
 
     backend = MumuBackend(SimpleNamespace(simulator_port=0, mumu_instance_number=2))
     backend.connect()

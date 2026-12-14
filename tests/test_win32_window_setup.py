@@ -9,7 +9,7 @@ import json
 from types import SimpleNamespace
 
 from module.config import cfg
-from module.game_and_screen import screen
+from module.controller.win32.screen import screen
 from module.my_error.my_error import resolutionSettingError
 
 cfg.set_value("background_click", False)
