@@ -112,6 +112,25 @@ class SchemacraftFrame:
         tab = self.color[top:bottom, left:right].astype(np.int16)
         return np.mean(tab[:, :, 2] - tab[:, :, 0]) > 9
 
+    def _pill_metrics(self, center):
+        cx, cy = center
+        height, width = self.gray.shape
+        left = max(0, (cx - 56) // 2)
+        right = min(width, (cx + 56) // 2)
+        top = max(0, (cy - 18) // 2)
+        bottom = min(height, (cy + 18) // 2)
+        gray = self.gray[top:bottom, left:right]
+        if gray.size == 0:
+            return 0.0, 0.0
+        color = self.color[top:bottom, left:right].astype(np.int16)
+        rim = np.concatenate((gray[:3, :], gray[-3:, :]), axis=0)
+        return float(np.mean(color[:, :, 2] - color[:, :, 0])), float(np.mean(rim))
+
+    def card_tab_selected(self, target, other):
+        target_blue, target_rim = self._pill_metrics(target)
+        other_blue, other_rim = self._pill_metrics(other)
+        return target_blue - other_blue > 9 or target_rim > other_rim + 8
+
     def read_ocr(self, box):
         left, top, right, bottom = (coord // 2 for coord in box)
         crop = Image.fromarray(self.color[top:bottom, left:right])
@@ -194,7 +213,10 @@ class SchemacraftRunner:
         self.reward_picks = set()
         self.missed_reward_picks = set()
         self.pending_reward: RewardChoice | None = None
+        self.pending_sliver_tab: tuple[int, int] | None = None
         self.reward_team_full = False
+        self.keep_existing_team = False
+        self.team_sliver_tab: tuple[int, int] | None = None
         self.keep_existing_ego = False
         self.ego_sliver_tab: tuple[int, int] | None = None
         self.schema = None
@@ -492,6 +514,8 @@ class SchemacraftRunner:
             return None
         if frame.find("team_limit_exceeded_assets"):
             self.reward_team_full = True
+            self.keep_existing_team = True
+            self.team_sliver_tab = None
             self.skip_pending_reward()
             return "保留现有队伍", TEAM_LIMIT_CANCEL
         if frame.find("battle_report_assets"):
@@ -518,26 +542,47 @@ class SchemacraftRunner:
         if boss_reward or frame.find("clear_reward", (240, 27, 840, 89), threshold=0.88):
             if not boss_reward:
                 self.record_regular_win()
-            if full := frame.find("team_full", (300, 1078, 2110, 1164), threshold=0.77):
+            if full := frame.find("team_full", (300, 520, 2110, 720), threshold=0.77):
                 self.reward_team_full = True
+                self.keep_existing_team = False
+                self.team_sliver_tab = None
                 self.skip_pending_reward()
                 x, _ = full[0]
-                return "队伍已满，改领人格碎片", (x + 82, 384)
+                self.pending_sliver_tab = (x + 82, 384)
+                return "队伍已满，改领人格碎片", self.pending_sliver_tab
+            if self.keep_existing_team:
+                # 取消超员弹窗后满员人格仍处于选中态，将同一张卡改为碎片后再确认。
+                if self.team_sliver_tab is None:
+                    id_area = self._id_tab_area(frame)
+                    for x, y in self._id_sliver_tabs(frame, id_area):
+                        if (
+                            frame.blue_fraction((x - 145, 405, x + 45, 427)) > 0.15
+                            and frame.card_tab_selected((x - 144, y), (x, y))
+                        ):
+                            self.team_sliver_tab = (x, y)
+                            break
+                if self.team_sliver_tab is None:
+                    return None
+                x, y = self.team_sliver_tab
+                if not frame.card_tab_selected((x, y), (x - 144, y)):
+                    return "队伍已满，改领人格碎片", self.team_sliver_tab
+                self.keep_existing_team = False
+                self.team_sliver_tab = None
             if self.keep_existing_ego:
                 # 取消弹窗后替换选项仍然选中，将同一张卡改为碎片后再确认。
                 if self.ego_sliver_tab is None:
                     for text, (x, y) in frame.text_positions((1470, 340, 2350, 413)):
                         if (
-                            search(r"sliver|碎片", text, flags=IGNORECASE)
+                            search(r"sliver|残片", text, flags=IGNORECASE)
                             and frame.blue_fraction((x - 145, 405, x + 45, 427)) > 0.15
-                            and frame.selected_tab((x - 194, y - 13, x - 98, y + 13))
+                            and frame.card_tab_selected((x - 144, y), (x, y))
                         ):
                             self.ego_sliver_tab = (x, y)
                             break
                 if self.ego_sliver_tab is None:
                     return None
                 x, y = self.ego_sliver_tab
-                if not frame.selected_tab((x - 48, y - 13, x + 48, y + 13)):
+                if not frame.card_tab_selected((x, y), (x - 144, y)):
                     return "改领 E.G.O. 碎片", self.ego_sliver_tab
                 self.keep_existing_ego = False
                 self.ego_sliver_tab = None
@@ -809,7 +854,10 @@ class SchemacraftRunner:
         self.reward_picks.clear()
         self.missed_reward_picks.clear()
         self.pending_reward = None
+        self.pending_sliver_tab = None
         self.reward_team_full = False
+        self.keep_existing_team = False
+        self.team_sliver_tab = None
         self.keep_existing_ego = False
         self.ego_sliver_tab = None
 
@@ -817,6 +865,39 @@ class SchemacraftRunner:
         if self.pending_reward is not None:
             self.missed_reward_picks.add((self.pending_reward.label, self.pending_reward.position[0]))
             self.pending_reward = None
+
+    @staticmethod
+    def _id_tab_area(frame: SchemacraftFrame, ego_pips: list[tuple[int, int]] | None = None):
+        if ego_pips is None:
+            raw_ego = frame.find("ego_reward_pips", (1100, 410, 2350, 690), threshold=0.83)
+            ego_pips = sorted(raw_ego) if isinstance(raw_ego, list) else []
+        return (280, 340, min((x for x, _ in ego_pips), default=2200), 414)
+
+    def _id_sliver_tabs(self, frame: SchemacraftFrame, id_area) -> list[tuple[int, int]]:
+        raw = frame.find("sliver_tab", id_area, threshold=0.84)
+        tabs: list[tuple[int, int]] = sorted(raw) if isinstance(raw, list) else []
+        if self.pending_sliver_tab is not None:
+            px, py = self.pending_sliver_tab
+            if id_area[0] <= px <= id_area[2] and not any(abs(px - x) < 40 for x, _ in tabs):
+                tabs.insert(0, (px, py))
+        if not tabs:
+            tabs = sorted(
+                pos
+                for text, pos in frame.text_positions(id_area)
+                if search(r"sliver|残片", text, flags=IGNORECASE)
+                and not search(r"e\.?g\.?[o0]", text, flags=IGNORECASE)
+            )
+        return tabs
+
+    def _reward_candidates(self, frame: SchemacraftFrame, label: str, id_area, ego_pips: list[tuple[int, int]]):
+        if label == "招募新的人格":
+            if self.reward_team_full:
+                return []
+            raw = frame.find("team_tab", id_area, threshold=0.82)
+            return sorted(raw) if isinstance(raw, list) else []
+        if label == "选取 E.G.O.":
+            return ego_pips
+        return self._id_sliver_tabs(frame, id_area)
 
     def choose_reward(self, frame: SchemacraftFrame):
         counts = {category: (0, 1) for category in ("ID", "EGO") if frame.has_empty_counter(category.lower())}
@@ -836,18 +917,18 @@ class SchemacraftRunner:
             else:
                 self.skip_pending_reward()
 
-        area = (280, 340, 2200, 414)
-        for label, category, image, box, threshold, x_offset in (
-            ("招募新的人格", "ID", "team_tab", area, 0.89, 83),
-            ("选取 E.G.O.", "EGO", "ego_reward_pips", (1100, 410, 2350, 690), 0.83, 95),
-            ("选取人格碎片", "ID", "sliver_tab", area, 0.91, -83),
+        raw_ego = frame.find("ego_reward_pips", (1100, 410, 2350, 690), threshold=0.83)
+        ego_pips: list[tuple[int, int]] = sorted(raw_ego) if isinstance(raw_ego, list) else []
+        id_area = self._id_tab_area(frame, ego_pips)
+        for label, category, x_offset in (
+            ("招募新的人格", "ID", 83),
+            ("选取 E.G.O.", "EGO", 95),
+            ("选取人格碎片", "ID", -83),
         ):
-            if image == "team_tab" and self.reward_team_full:
-                continue
             count, total = counts.get(category, (0, 0))
             if count >= total:
                 continue
-            for x, y in sorted(frame.find(image, box, threshold=threshold)):
+            for x, y in self._reward_candidates(frame, label, id_area, ego_pips):
                 position = (x + x_offset, 600)
                 if any(abs(position[0] - picked) < 170 for picked in self.reward_picks):
                     continue
@@ -856,8 +937,12 @@ class SchemacraftRunner:
                     for missed_label, missed_x in self.missed_reward_picks
                 ):
                     continue
-                if label == "选取人格碎片" and not frame.selected_tab((x - 54, y - 13, x + 54, y + 13)):
-                    return "切换到碎片奖励", (x, y)
+                if label == "选取人格碎片":
+                    if not frame.card_tab_selected((x, y), (x - 144, y)):
+                        self.pending_sliver_tab = (x, y)
+                        return "切换到碎片奖励", (x, y)
+                    if self.pending_sliver_tab is not None and abs(x - self.pending_sliver_tab[0]) < 40:
+                        self.pending_sliver_tab = None
                 self.pending_reward = RewardChoice(label, position, category, count, monotonic() + 8)
                 return label, position
         return None
