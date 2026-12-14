@@ -35,6 +35,7 @@ dependencies = [
     "adbutils>=2.10.2",
     "windows-toasts>=1.3.1",
     "pydantic>=2.12.5",
+    "pyobjc-framework-Security>=11; sys_platform == 'darwin'",
 ]
 
 [dependency-groups]
