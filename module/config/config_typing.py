@@ -1,4 +1,3 @@
-from typing import List, Optional
 
 from pydantic import BaseModel, field_validator
 
@@ -18,10 +17,10 @@ class TeamSetting(BaseModel):
     sinners_be_select: int = 0
     """有几名罪人被选中"""
 
-    chosen_sinners: List[int] = [0] * 12
+    chosen_sinners: list[int] = [0] * 12
     """有哪几名罪人被选中"""
 
-    sinner_order: List[int] = [0] * 12
+    sinner_order: list[int] = [0] * 12
     """罪人被选中的顺序"""
 
     system_burn: bool = False
@@ -120,7 +119,7 @@ class TeamSetting(BaseModel):
     reward_cards_select: int = 0
     """自定义奖励卡优先度"""
 
-    opening_bonus: List[int] = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+    opening_bonus: list[int] = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
     """开局星光加成：0 未选中，1 基础，2 +，3 ++"""
 
     after_level_IV: bool = False
@@ -153,13 +152,13 @@ class TeamSetting(BaseModel):
     second_system_setting: int = 0
     """第二体系启用时间"""
 
-    second_system_action: List[int] = [0] * 4
+    second_system_action: list[int] = [0] * 4
     """第二体系行动模式"""
 
     observe_ego_gift: bool = False
     """是否启用观测EGO饰品"""
 
-    observe_ego_gift_selected: List[str] = []
+    observe_ego_gift_selected: list[str] = []
     """用户选择的观测EGO饰品列表"""
 
     skill_replacement: bool = False
@@ -171,7 +170,7 @@ class TeamSetting(BaseModel):
     skill_replacement_mode: int = 0
     """技能替换模式：0=1→3，1=2→3，2=1→2，3=全换3（先2→3，再1→3），4=全换3（先1→3，再2→3）"""
 
-    ignore_shop: List[int] = [0] * 5
+    ignore_shop: list[int] = [0] * 5
     """忽略商店楼层"""
 
     max_keyword_refresh: int = 1
@@ -180,7 +179,7 @@ class TeamSetting(BaseModel):
     max_normal_refresh: int = 1
     """每次商店普通刷新最大次数"""
 
-    remark_name: Optional[str] = None
+    remark_name: str | None = None
     """队伍备注名"""
 
     use_custom_theme_pack_weight: bool = False
@@ -192,17 +191,18 @@ class TeamSetting(BaseModel):
     team_code: str = ""
     """编队码字符串"""
 
-    total_mirror_time_hard: List[float] = [0.0, 0.0, 0.0]
+    total_mirror_time_hard: list[float] = [0.0, 0.0, 0.0]
     """困难镜牢总用时"""
 
     mirror_hard_count: int = 0
     """困难镜牢次数"""
 
-    total_mirror_time_normal: List[float] = [0.0, 0.0, 0.0]
+    total_mirror_time_normal: list[float] = [0.0, 0.0, 0.0]
     """普通镜牢总用时"""
 
     mirror_normal_count: int = 0
     """普通镜牢次数"""
+
 
 class ConfigModel(BaseModel):
     """配置模型"""
@@ -219,7 +219,7 @@ class ConfigModel(BaseModel):
     game_path: str
     """游戏启动路径"""
 
-    after_completion_actions: List[str]
+    after_completion_actions: list[str]
     """脚本结束后的前置动作（可多选）：exit_game/exit_emulator/exit_aalc"""
 
     after_completion_power_action: str
@@ -279,10 +279,10 @@ class ConfigModel(BaseModel):
     autodaily: bool
     """启用定时执行"""
 
-    autodaily_task: List[bool]
+    autodaily_task: list[bool]
     """定时任务列表"""
 
-    autodaily_task_exit: List[bool]
+    autodaily_task_exit: list[bool]
     """定时任务退出列表: [exit_game, exit_aalc, sleep, hibernate, shutdown, lock, exit_emulator]"""
 
     autodaily_time: str
@@ -291,10 +291,10 @@ class ConfigModel(BaseModel):
     autodaily2: bool
     """启用定时执行2"""
 
-    autodaily2_task: List[bool]
+    autodaily2_task: list[bool]
     """定时任务2列表"""
 
-    autodaily2_task_exit: List[bool]
+    autodaily2_task_exit: list[bool]
     """定时任务2退出列表: [exit_game, exit_aalc, sleep, hibernate, shutdown, lock, exit_emulator]"""
 
     autodaily_time2: str
@@ -303,10 +303,10 @@ class ConfigModel(BaseModel):
     autodaily3: bool
     """启用定时执行3"""
 
-    autodaily3_task: List[bool]
+    autodaily3_task: list[bool]
     """定时任务3列表"""
 
-    autodaily3_task_exit: List[bool]
+    autodaily3_task_exit: list[bool]
     """定时任务3退出列表: [exit_game, exit_aalc, sleep, hibernate, shutdown, lock, exit_emulator]"""
 
     autodaily_time3: str
@@ -315,10 +315,10 @@ class ConfigModel(BaseModel):
     autodaily4: bool
     """启用定时执行4"""
 
-    autodaily4_task: List[bool]
+    autodaily4_task: list[bool]
     """定时任务4列表"""
 
-    autodaily4_task_exit: List[bool]
+    autodaily4_task_exit: list[bool]
     """定时任务4退出列表: [exit_game, exit_aalc, sleep, hibernate, shutdown, lock, exit_emulator]"""
 
     autodaily_time4: str
@@ -534,13 +534,13 @@ class ConfigModel(BaseModel):
     teams_be_select_num: int
     """被选中的队伍数量"""
 
-    teams_be_select: List[bool]
+    teams_be_select: list[bool]
     """被选中的队伍"""
 
-    teams_order: List[int]
+    teams_order: list[int]
     """队伍的顺序"""
 
-    teams_active_queue: List[int]
+    teams_active_queue: list[int]
     """镜牢启用队伍的执行队列（单一事实源）"""
 
     mirror_keyboard_navigation: bool
