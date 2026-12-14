@@ -156,7 +156,6 @@ import module.controller
 from module.controller.emulator import AdbBackend
 from module.automation.input_handlers.simulator.simulator_control import SimulatorControl
 import module.automation
-from module.automation.screenshot import ScreenShot
 
 print("ok")
 """

@@ -143,7 +143,7 @@ class Win32Backend(GameBackend):
         return BackgroundInput()
 
     def capture_screenshot(self, gray: bool = True) -> "Image | None":
-        from module.automation.screenshot import ScreenShot
+        from module.automation.screenshot import background_screenshot, take_screenshot_gdi, take_screenshot_pyautogui
         from module.game_and_screen import screen
 
         background = self._cfg.background_click
@@ -151,16 +151,16 @@ class Win32Backend(GameBackend):
         screen.handle.bring_window_into_view(not background)
         if background:
             try:
-                return ScreenShot.background_screenshot(gray)
+                return background_screenshot(gray)
             except Exception as e:
                 log.debug(f"后台截图报错 {type(e).__name__}: {e}")
                 return None
         try:
-            return ScreenShot.take_screenshot_gdi(gray)
+            return take_screenshot_gdi(gray)
         except Exception as e:
             log.debug(f"GDI截图失败，尝试使用pyautogui截图，错误信息：{e}")
         try:
-            return ScreenShot.take_screenshot_pyautogui(gray)
+            return take_screenshot_pyautogui(gray)
         except Exception as e:
             log.debug(f"pyautogui截图失败，错误信息：{e}")
             return None
