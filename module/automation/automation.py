@@ -20,6 +20,7 @@ from utils.singletonmeta import SingletonMeta
 from ..config import cfg
 from ..controller import UnsupportedBackendError, get_active_backend
 from ..logger import log
+from ..my_error.my_error import withOutGameWinError
 from ..ocr import ocr
 from .input_handlers import AbstractInput
 from .screenshot import ScreenShot
@@ -171,7 +172,11 @@ class Automation(metaclass=SingletonMeta):
                     return self._latest_screenshot.convert("L")
                 return self._latest_screenshot
 
-            screenshot = ScreenShot.take_screenshot(gray)
+            try:
+                screenshot = ScreenShot.take_screenshot(gray)
+            except withOutGameWinError:
+                # 游戏窗口丢失时由业务线程的 take_screenshot 重启游戏，监控线程不重复重启
+                return None
             self._remember_screenshot(screenshot)
             return screenshot
 
@@ -355,17 +360,24 @@ class Automation(metaclass=SingletonMeta):
                     return result
                 else:
                     return None
+            except withOutGameWinError as e:
+                log.error(f"截图时找不到游戏窗口: {e}，尝试重启游戏")
+                self._restart_game()
+                return None
             except Exception:
                 log.exception("截图失败")
             time.sleep(1)
             if time.time() - start_time > 60:
                 log.error("截图超时，尝试重启游戏")
-                try:
-                    get_active_backend().stop_game()
-                except Exception as e:
-                    log.debug(f"截图超时后结束游戏失败: {e}")
-                self.init_game()
+                self._restart_game()
                 start_time = time.time()
+
+    def _restart_game(self) -> None:
+        try:
+            get_active_backend().stop_game()
+        except Exception as e:
+            log.debug(f"重启前结束游戏失败: {e}")
+        self.init_game()
 
     def get_template_position(
         self, target: str, output: Literal["center", "bbox"] = "center"
