@@ -85,7 +85,7 @@ from app.card.messagebox_custom import (
 )
 from app.common.font_manager import font_manager
 from app.common.icons import AppIcons, LiveColoredIcon
-from app.common.theme import FontSize, Spacing, on_accent, theme_palette
+from app.common.theme import FontSize, Spacing, attention_markup, on_accent, theme_palette
 from app.common.value_store import ValueStore
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
@@ -763,6 +763,9 @@ class ComboBoxSettingCard(SettingCard):
         self.title = title
         self.content = content
         self.texts = texts
+        self.setContent(content or "")
+        # 说明文字里的提醒色跟着主题换
+        qconfig.themeChanged.connect(self.retranslateUi)
 
         self.comboBox = ComboBox(self)
         self.hBoxLayout.addWidget(self.comboBox, 0, Qt.AlignRight)
@@ -780,6 +783,9 @@ class ComboBoxSettingCard(SettingCard):
         cfg.set_value(self.config_name, self.comboBox.itemData(index))
         if self.config_name == "language_in_program":
             LanguageManager().set_language(self.comboBox.itemData(index))
+
+    def setContent(self, content: str):
+        super().setContent(attention_markup(content))
 
     def retranslateUi(self):
         self.setTitle(self.tr(self.title))
@@ -945,6 +951,9 @@ class SwitchSettingCard(SettingCard):
 
         self.title = title
         self.content = content
+        self.setContent(content or "")
+        # 说明文字里的提醒色跟着主题换
+        qconfig.themeChanged.connect(self.retranslateUi)
 
         # add switch button to layout
         self.hBoxLayout.addWidget(self.switchButton, 0, Qt.AlignRight)
@@ -961,10 +970,13 @@ class SwitchSettingCard(SettingCard):
         self.switchButton.setChecked(isChecked)
         self.switchButton.setText(self.tr("开") if isChecked else self.tr("关"))
 
+    def setContent(self, content: str):
+        super().setContent(attention_markup(content))
+
     def retranslateUi(self):
         self.switchButton.setText(self.tr("开") if self.switchButton.checked else self.tr("关"))
         self.titleLabel.setText(self.tr(self.title))
-        self.contentLabel.setText(self.tr(self.content))
+        self.setContent(self.tr(self.content))
 
 
 class PushSettingCardDate(BasePushSettingCard):
