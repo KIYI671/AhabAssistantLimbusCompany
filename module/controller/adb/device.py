@@ -13,14 +13,14 @@ from module.config import cfg
 from module.logger import log
 from utils.adb_endpoint import build_adb_endpoint
 
-from ..gesture import build_scroll_swipe_plan
-from ..input import AbstractInput
-from .bluestacks import (
+from ..bluestacks.launcher import (
     BLUESTACKS_SIMULATOR_TYPE,
     BlueStacksLauncher,
     is_local_adb_host,
 )
-from .foreground import get_foreground_package, parse_foreground_package
+from ..foreground import get_foreground_package, parse_foreground_package
+from ..gesture import build_scroll_swipe_plan
+from ..input import AbstractInput
 from .pyminitouch import MNTDevice
 
 T = TypeVar("T")

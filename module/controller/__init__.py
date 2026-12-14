@@ -5,8 +5,10 @@
 新平台（如 macOS PlayCover）在自己的模块里实现 `GameBackend`，再用 `register_backend()` 登记即可。
 """
 
+from .adb import ADB_SPEC
 from .backend import BackendCapabilities, GameBackend, SwipeProfile
-from .emulator import ADB_SPEC, BLUESTACKS_SPEC, MUMU_SPEC
+from .bluestacks import BLUESTACKS_SPEC
+from .mumu import MUMU_SPEC
 from .registry import (
     ANY_EMULATOR,
     BackendRegistry,

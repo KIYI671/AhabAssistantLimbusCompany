@@ -23,7 +23,7 @@ from utils.utils import run_as_user
 
 from ..gesture import build_scroll_swipe_plan, insert_swipe
 from ..input import AbstractInput
-from .foreground import get_foreground_package
+from ..foreground import get_foreground_package
 
 usual_key_code = {
     "q": 16,

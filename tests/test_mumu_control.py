@@ -20,9 +20,9 @@ import json
 import sys
 from types import SimpleNamespace
 
-import module.controller.emulator.mumu as mumu_module
-from module.controller.emulator.mumu import MumuControl, NemuIpcError
-from module.controller.emulator import MumuBackend
+import module.controller.mumu.device as mumu_module
+from module.controller.mumu.device import MumuControl, NemuIpcError
+from module.controller.mumu import MumuBackend
 
 events = []
 

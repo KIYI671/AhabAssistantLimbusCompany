@@ -14,8 +14,8 @@ LEGACY_RUFF_ALLOWLIST: dict[str, frozenset[str]] = {
     "main.py": frozenset({"E402"}),
     "scripts/match_steam_image.py": frozenset({"E402"}),
     # 历史裸 except（E722），涉及异常捕获与停止信号语义，需逐一确认后再移除。
-    "module/controller/emulator/mumu.py": frozenset({"E722"}),
-    "module/controller/emulator/pyminitouch/actions.py": frozenset({"E722"}),
+    "module/controller/mumu/device.py": frozenset({"E722"}),
+    "module/controller/adb/pyminitouch/actions.py": frozenset({"E722"}),
     "module/config/config.py": frozenset({"E722"}),
     "tasks/base/make_enkephalin_module.py": frozenset({"E722"}),
     "tasks/battle/battle.py": frozenset({"E722"}),

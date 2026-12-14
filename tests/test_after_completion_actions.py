@@ -18,7 +18,7 @@ import json
 from types import SimpleNamespace
 
 import module.system_actions as system_actions
-from module.controller.emulator import MumuBackend
+from module.controller.mumu import MumuBackend
 from module.after_completion_types import (
     ACTION_EXIT_AALC,
     ACTION_EXIT_EMULATOR,
