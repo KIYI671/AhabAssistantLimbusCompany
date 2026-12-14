@@ -68,6 +68,7 @@ from app.card.messagebox_custom import (
 from app.common.font_manager import font_manager
 from app.common.icons import AppIcons, LiveColoredIcon
 from app.common.theme import FontSize, Spacing, attention_markup, on_accent, theme_palette
+from app.common.value_store import ValueStore
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
     OBSERVE_COL_VALUES,
@@ -151,22 +152,26 @@ class CheckBoxWithComboBox(QFrame):
         combo_box_width=None,
         tips=None,
         parent=None,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent)
         # self.setFixedHeight(80)
+        self._store = store
         self.additional_combo_box = None
         self.hBoxLayout = QHBoxLayout(self)
         self.box_text = check_box_title
-        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self, center=False, tips=tips)
+        self.box = BaseCheckBox(
+            check_box_name, check_box_icon, check_box_title, parent=self, center=False, tips=tips, store=store
+        )
         self.box.setFixedWidth(150)
-        self.combo_box = BaseComboBox(combo_box_name, combo_box_width)
+        self.combo_box = BaseComboBox(combo_box_name, combo_box_width, store=store)
         self.combo_box.setFixedWidth(300)
         self.hBoxLayout.addWidget(self.box, Qt.AlignLeft)
         self.hBoxLayout.addWidget(self.combo_box)
         self.hBoxLayout.setAlignment(Qt.AlignCenter)
 
     def add_combobox(self, config_name, combo_box_width=None):
-        self.additional_combo_box = BaseComboBox(config_name, combo_box_width)
+        self.additional_combo_box = BaseComboBox(config_name, combo_box_width, store=self._store)
         self.hBoxLayout.addWidget(self.additional_combo_box)
 
     def add_items(self, items, item_text=None):
@@ -195,6 +200,7 @@ class LabelWithComboBox(QFrame):
         vbox=True,
         parent=None,
         tips: str | None = None,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent)
         self.setObjectName(config_name)
@@ -208,7 +214,7 @@ class LabelWithComboBox(QFrame):
             self.layout_ = QHBoxLayout(self)
         self.layout_.setContentsMargins(0, 0, 0, 0)
         self.label = BaseLabel(label_text)
-        self.combo_box = BaseComboBox(config_name)
+        self.combo_box = BaseComboBox(config_name, store=store)
         self.combo_box.add_items(items)
         self.layout_.addWidget(self.label)
         if vbox is not True:
@@ -239,6 +245,7 @@ class LabelWithSpinBox(QFrame):
         min_value=0.1,
         min_step=0.01,
         tips: str | None = None,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent)
         self.vbox_layout = QVBoxLayout(self)
@@ -246,7 +253,7 @@ class LabelWithSpinBox(QFrame):
         self.tips = tips
         self.text = label_text
         self.label = BaseLabel(label_text)
-        self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step)
+        self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step, store=store)
         self.vbox_layout.addWidget(self.label)
         self.vbox_layout.addWidget(self.box)
         self.vbox_layout.setAlignment(Qt.AlignCenter)
@@ -263,14 +270,23 @@ class LabelWithSpinBox(QFrame):
 
 
 class MirrorSpinBox(QFrame):
-    def __init__(self, label_text, box_name, parent=None, double=False, min_value=0, min_step=1):
+    def __init__(
+        self,
+        label_text,
+        box_name,
+        parent=None,
+        double=False,
+        min_value=0,
+        min_step=1,
+        store: ValueStore | None = None,
+    ):
         super().__init__(parent)
         self.box_layout = QHBoxLayout(self)
         self.box_layout.setContentsMargins(0, 0, 0, 0)
         self.text = label_text
         self.label = BaseLabel(label_text)
         setFont(self.label.label, FontSize.BODY_LARGE)
-        self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step)
+        self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step, store=store)
         self.box_layout.addWidget(self.label, stretch=1)
         self.box_layout.addWidget(self.box, stretch=2)
 
