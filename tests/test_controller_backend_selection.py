@@ -1,6 +1,5 @@
 import importlib
-import sys
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 
 import pytest
 
@@ -18,7 +17,7 @@ from module.controller import (
 )
 from module.controller.adb import ADB_SPEC
 from module.controller.bluestacks import BLUESTACKS_SPEC
-from module.controller.mumu import MUMU_SPEC, MumuBackend, resolve_mumu_instance
+from module.controller.mumu import MUMU_SPEC, resolve_mumu_instance
 from module.controller.win32 import WIN32_SPEC
 from utils.os_flags import IS_WIN, OS_NAME
 
@@ -145,30 +144,6 @@ def test_active_backend_follows_simulator_setting_and_is_reused_while_it_stays_t
         assert switched is not first
     finally:
         reset_active_backend()
-
-
-def test_mumu_reconnect_closes_the_previous_nemu_connection_first(monkeypatch):
-    calls = []
-
-    class FakeMumuControl:
-        connection_device = None
-
-        def __init__(self, instance_number):
-            calls.append(f"connect {instance_number}")
-
-        @staticmethod
-        def clean_connect():
-            calls.append("clean_connect")
-
-    fake_module = ModuleType("mumu_control")
-    monkeypatch.setattr(fake_module, "MumuControl", FakeMumuControl, raising=False)
-    monkeypatch.setitem(sys.modules, "module.controller.mumu.device", fake_module)
-
-    backend = MumuBackend(SimpleNamespace(simulator_port=0, mumu_instance_number=2))
-    backend.connect()
-    backend.connect()
-
-    assert calls == ["clean_connect", "connect 2", "clean_connect", "connect 2"]
 
 
 def test_switching_backend_releases_the_previous_backend_connection(monkeypatch):

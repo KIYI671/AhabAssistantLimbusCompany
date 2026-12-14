@@ -1,7 +1,8 @@
 """
 MuMu 12 后端：通过 nemu IPC 截图和触控，用 MuMuManager 启停模拟器，用 ADB 管理游戏应用。
 
-只支持 Windows 版 MuMu 12。连接类在 `device.py`，导入时才加载 Windows 专用依赖。
+只支持 Windows 版 MuMu 12。MuMuManager 命令行在 `manager.py`，nemu IPC 在 `nemu_ipc.py`，
+设备在 `device.py`，截图在 `capture.py`，输入在 `input.py`；连接时才导入这些模块。
 """
 
 from typing import Any, Final
@@ -51,7 +52,8 @@ class MumuBackend(AndroidBackend):
     capabilities = MUMU_CAPABILITIES
 
     def connect(self) -> None:
-        from .device import MumuControl
+        from .device import MumuDevice
+        from .input import MumuInput
 
         port = int(self._cfg.simulator_port)
         number = int(self._cfg.mumu_instance_number)
@@ -60,16 +62,11 @@ class MumuBackend(AndroidBackend):
             f"init_game: 模拟器类型=Mumu, 实例编号={instance}, simulator_port={port}, mumu_instance_number={number}"
         )
         self.cleanup()
-        device = MumuControl(instance_number=instance)
+        device = MumuDevice(instance)
+        # 连接失败也保留设备：之后的截图和输入会再次尝试连接 nemu IPC，下次 cleanup 断开已建立的连接
         self._device = device
-        self._input = device
-
-    def cleanup(self) -> None:
-        from .device import MumuControl
-
-        MumuControl.clean_connect()
-        self._device = None
-        self._input = None
+        self._input = MumuInput(device.ipc)
+        device.open()
 
     def _capture(self) -> Any:
         device = self._open_device()

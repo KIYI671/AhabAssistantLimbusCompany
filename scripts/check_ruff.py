@@ -20,7 +20,6 @@ LEGACY_RUFF_ALLOWLIST = frozenset(
         "app/theme_pack_setting_interface.py",
         "app/windows_toast.py",
         "module/automation/__init__.py",
-        "module/controller/mumu/device.py",
         "module/controller/adb/pyminitouch/__init__.py",
         "module/controller/adb/pyminitouch/actions.py",
         "module/config/__init__.py",
