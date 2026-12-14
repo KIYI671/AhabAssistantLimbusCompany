@@ -10,8 +10,8 @@ from utils.os_flags import IS_WINDOWS
 from utils.singletonmeta import SingletonMeta
 
 from ...logger import log
+from ..gesture import build_windows_scroll_swipe_plan
 from ..input import AbstractInput
-from ..scroll_swipe import build_windows_scroll_swipe_plan
 from .screen import screen
 
 if IS_WINDOWS:

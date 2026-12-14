@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 from module.logger import log
 
-from ..swipe_path import insert_swipe
+from ...gesture import insert_swipe
 from . import config
 from .connection import MNTConnection, MNTServer
 
