@@ -1352,6 +1352,7 @@ class MumuControl(AbstractInput):
 
     def close_current_app(self):
         log.info("Close Current App")
-        if self.get_current_package() is None:
-            return
-        self.device.app_stop(self.get_current_package())
+        try:
+            self.adb_device().app_stop(self.game_package_name)
+        except Exception as e:
+            log.warning(f"关闭游戏失败: {e}")
