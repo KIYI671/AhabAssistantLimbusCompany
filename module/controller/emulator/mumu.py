@@ -21,9 +21,9 @@ from module.logger import log
 from module.my_error.my_error import userStopError
 from utils.utils import run_as_user
 
-from .. import AbstractInput
+from ..input import AbstractInput
 from ..scroll_swipe import build_scroll_swipe_plan
-from . import insert_swipe
+from .swipe_path import insert_swipe
 
 usual_key_code = {
     "q": 16,

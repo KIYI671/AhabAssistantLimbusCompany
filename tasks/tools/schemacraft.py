@@ -12,7 +12,7 @@ from PIL import Image
 from module.automation import auto
 from module.config import cfg
 from module.controller import get_active_backend
-from module.game_and_screen import screen
+from module.controller.win32.screen import screen
 from module.logger import log
 from module.ocr import ocr
 from tasks.base.retry import get_task_stall_timeout, retry

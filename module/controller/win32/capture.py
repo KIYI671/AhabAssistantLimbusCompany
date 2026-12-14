@@ -18,7 +18,7 @@ def take_screenshot_gdi(gray: bool = True) -> Image.Image:
 
     import win32ui
 
-    from module.game_and_screen import screen
+    from .screen import screen
 
     # 设置DPI感知，避免缩放影响
     windll.user32.SetProcessDPIAware()
@@ -104,7 +104,7 @@ def take_screenshot_pyautogui(gray: bool = True) -> Image.Image:
 
     import pyautogui
 
-    from module.game_and_screen import screen
+    from .screen import screen
 
     # 设置进程的DPI感知，以确保截图在不同DPI设置下正确显示
     windll.user32.SetProcessDPIAware()
@@ -135,7 +135,7 @@ def background_screenshot(gray: bool = True) -> Image.Image:
     import win32gui
     import win32ui
 
-    from module.game_and_screen import screen
+    from .screen import screen
 
     # 定义所有需要清理的句柄/对象，以便在任何地方发生异常时可以清理
     hwnd_dc = None
@@ -249,7 +249,8 @@ def screenshot_benchmark(test_time: int = 10) -> tuple[bool, float]:
     """
 
     from module.controller import get_active_backend
-    from module.game_and_screen import screen
+
+    from .screen import screen
 
     try:
         screen.handle.init_handle()

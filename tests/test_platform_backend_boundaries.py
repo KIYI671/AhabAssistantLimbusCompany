@@ -154,7 +154,7 @@ os_flags.OS_NAME = "linux"
 
 import module.controller
 from module.controller.emulator import AdbBackend
-from module.automation.input_handlers.simulator.simulator_control import SimulatorControl
+from module.controller.emulator.adb import SimulatorControl
 import module.automation
 
 print("ok")

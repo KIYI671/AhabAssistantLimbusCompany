@@ -676,7 +676,7 @@ class SettingInterface(QWidget):
         os.startfile(os.path.abspath("./logs"))
 
     def __onScreenshotBenchmarkCardClicked(self):
-        from module.automation.screenshot import screenshot_benchmark
+        from module.controller.win32.capture import screenshot_benchmark
 
         flag, time = screenshot_benchmark()
         if flag:

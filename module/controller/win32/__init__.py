@@ -1,8 +1,8 @@
 """
 Windows 本机游戏客户端后端。
 
-包装现有的 `module/game_and_screen`（窗口与进程）、`module/automation`（Win32 截图与键鼠输入）
-和 DXGI HDR 检测。Windows 专属依赖全部在方法内导入，其他平台导入本模块不会失败。
+窗口与进程在 `screen` / `game`，截图在 `capture`，键鼠输入在 `input`，DXGI HDR 检测在 `hdr`。
+Windows 专属依赖全部在方法内导入，其他平台导入本模块不会失败。
 """
 
 import json
@@ -12,13 +12,13 @@ from typing import TYPE_CHECKING, Any
 from module.logger import log
 from module.system.shell import run_command
 
-from .backend import BackendCapabilities, GameBackend
-from .registry import BackendSpec
+from ..backend import BackendCapabilities, GameBackend
+from ..registry import BackendSpec
 
 if TYPE_CHECKING:
     from PIL.Image import Image
 
-    from module.automation.input_handlers import AbstractInput
+    from ..input import AbstractInput
 
 WIN32_CAPABILITIES = BackendCapabilities(
     backend_id="win32",
@@ -65,7 +65,8 @@ class Win32Backend(GameBackend):
         return True
 
     def start_game(self) -> None:
-        from module.game_and_screen import game_process, screen
+        from .game import game_process
+        from .screen import screen
 
         if game_process.check_game_alive():
             now = time()
@@ -82,7 +83,7 @@ class Win32Backend(GameBackend):
             sleep(10)
 
     def stop_game(self) -> bool:
-        from module.game_and_screen import screen
+        from .screen import screen
 
         if not self.is_game_running():
             return False
@@ -130,7 +131,7 @@ class Win32Backend(GameBackend):
         return None
 
     def create_input_handler(self) -> "AbstractInput":
-        from module.automation.input_handlers.input import BackgroundInput, Input, WindowMoveInput
+        from .input import BackgroundInput, Input, WindowMoveInput
 
         input_type = self._cfg.win_input_type
         if input_type == "foreground":
@@ -143,8 +144,8 @@ class Win32Backend(GameBackend):
         return BackgroundInput()
 
     def capture_screenshot(self, gray: bool = True) -> "Image | None":
-        from module.automation.screenshot import background_screenshot, take_screenshot_gdi, take_screenshot_pyautogui
-        from module.game_and_screen import screen
+        from .capture import background_screenshot, take_screenshot_gdi, take_screenshot_pyautogui
+        from .screen import screen
 
         background = self._cfg.background_click
         # 将窗口移动到屏幕可见区域，确保获取到完整的内容
@@ -166,13 +167,13 @@ class Win32Backend(GameBackend):
             return None
 
     def prepare_window(self) -> None:
-        from module.game_and_screen import screen
+        from .screen import screen
 
         if self._cfg.set_windows:
             screen.set_win()
 
     def reset_window(self, activate: bool = False) -> None:
-        from module.game_and_screen import screen
+        from .screen import screen
 
         if self._cfg.set_reduce_miscontact:
             screen.reset_win(activate=activate)
@@ -181,7 +182,7 @@ class Win32Backend(GameBackend):
         import win32con
         import win32gui
 
-        from module.game_and_screen import screen
+        from .screen import screen
 
         hwnd = screen.handle.hwnd
         if hwnd == 0 or not win32gui.IsWindow(hwnd):
@@ -192,7 +193,7 @@ class Win32Backend(GameBackend):
     def focus_window(self) -> bool:
         import pywintypes
 
-        from module.game_and_screen import screen
+        from .screen import screen
 
         try:
             screen.handle.setForeground()
@@ -201,7 +202,7 @@ class Win32Backend(GameBackend):
         return True
 
     def get_window_id(self) -> int | None:
-        from module.game_and_screen import screen
+        from .screen import screen
 
         return screen.handle.hwnd or None
 
@@ -209,8 +210,8 @@ class Win32Backend(GameBackend):
         import win32api
         import win32con
 
-        from module.game_and_screen import screen
-        from module.game_and_screen.hdr import get_monitor_hdr_info
+        from .hdr import get_monitor_hdr_info
+        from .screen import screen
 
         hwnd = screen.handle.hwnd
         if not hwnd:

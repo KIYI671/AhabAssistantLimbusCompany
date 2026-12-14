@@ -40,7 +40,8 @@ from PIL import Image
 
 from module.config import cfg
 from module.controller import get_active_backend
-from module.game_and_screen import game_process, screen
+from module.controller.win32.game import game_process
+from module.controller.win32.screen import screen
 from utils.image_utils import ImageUtils
 
 game_process.start_game()

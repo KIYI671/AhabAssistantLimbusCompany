@@ -6,6 +6,7 @@ import psutil
 import win32gui
 
 from module.config import cfg
+from module.logger import log
 from utils.singletonmeta import SingletonMeta
 
 
@@ -65,3 +66,6 @@ class Game(metaclass=SingletonMeta):
         except Exception as e:
             self.log.error(f"启动游戏时发生错误：{e}")
         return False
+
+
+game_process = Game(logger=log)

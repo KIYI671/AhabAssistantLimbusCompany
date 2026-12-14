@@ -1,5 +1,5 @@
 from time import sleep
-from typing import TYPE_CHECKING, Callable, overload
+from typing import Callable, overload
 
 import win32api
 import win32con
@@ -10,8 +10,7 @@ from module.logger import log
 from module.my_error.my_error import resolutionSettingError
 from utils.singletonmeta import SingletonMeta
 
-if TYPE_CHECKING:
-    from .game import Game
+from .game import Game, game_process
 
 
 class Handle:
@@ -593,3 +592,6 @@ class Screen(metaclass=SingletonMeta):
         else:
             log.debug("重置游戏窗口完成")
             return True
+
+
+screen = Screen(title=cfg.game_title_name, game=game_process)
