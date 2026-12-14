@@ -206,7 +206,8 @@ class MainWindow(FramelessWindow):
             self.dev_watermark.raise_()
 
         self.connect_mediator()
-
+        # 更新弹窗可能暂停后续启动流程，显示主窗口前就要准备好托盘入口。
+        self.init_system_tray()
         self.show()
         self.ensure_window_visible()
 
@@ -280,7 +281,6 @@ class MainWindow(FramelessWindow):
 
         self.show_announcement_board()
         self.command_start(argv)
-        self.init_system_tray()
 
     def _has_running_script(self) -> bool:
         """判断当前是否存在正在运行的主脚本任务。
@@ -554,16 +554,17 @@ class MainWindow(FramelessWindow):
         return super().closeEvent(e)
 
     def changeEvent(self, event):
-        # 监听窗口状态改变事件
-        if event.type() == QEvent.WindowStateChange:
-            # 如果窗口被最小化
-            if self.windowState() & Qt.WindowMinimized:
-                # 检查是否启用了“最小化到托盘”选项
-                if cfg.get_value("minimize_to_tray", False):
-                    # 为了确保最小化到托盘的效果，延迟调用 hide()
-                    QTimer.singleShot(0, self.hide)
-                    self.tray_icon.show()
+        if event.type() == QEvent.WindowStateChange and self.isMinimized() and cfg.get_value("minimize_to_tray", False):
+            QTimer.singleShot(0, self._hide_to_tray_if_available)
         super().changeEvent(event)
+
+    def _hide_to_tray_if_available(self) -> None:
+        # 延迟执行时窗口可能已恢复。没有可用的托盘入口时，保留任务栏图标。
+        tray_icon = getattr(self, "tray_icon", None)
+        if not self.isMinimized() or tray_icon is None:
+            return
+        if QSystemTrayIcon.isSystemTrayAvailable() and tray_icon.isVisible():
+            self.hide()
 
     def addSubInterface(self, widget: QLabel, objectName, text):
         widget.setObjectName(objectName)
