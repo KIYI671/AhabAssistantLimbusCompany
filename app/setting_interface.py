@@ -676,9 +676,9 @@ class SettingInterface(QWidget):
         os.startfile(os.path.abspath("./logs"))
 
     def __onScreenshotBenchmarkCardClicked(self):
-        from module.automation.screenshot import ScreenShot
+        from module.automation.screenshot import screenshot_benchmark
 
-        flag, time = ScreenShot.screenshot_benchmark()
+        flag, time = screenshot_benchmark()
         if flag:
             msg = QT_TRANSLATE_NOOP("BaseInfoBar", "10次截图平均耗时 {time:.2f} ms")
             BaseInfoBar.success(

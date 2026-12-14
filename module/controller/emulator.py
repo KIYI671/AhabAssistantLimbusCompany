@@ -166,9 +166,14 @@ class MumuBackend(_EmulatorBackend):
         MumuControl.clean_connect()
 
     def _capture(self, gray: bool) -> "Image":
-        from module.automation.screenshot import ScreenShot
+        from PIL import Image
 
-        return ScreenShot.mumu_screenshot(gray)
+        device = self._device()
+        if device is None:
+            log.error("未连接到MuMu模拟器")
+            raise ConnectionError("未连接到MuMu模拟器")
+        image = Image.fromarray(device.screenshot())
+        return image.convert("L") if gray else image
 
 
 class AdbBackend(_EmulatorBackend):
@@ -199,9 +204,14 @@ class AdbBackend(_EmulatorBackend):
         SimulatorControl.clean_connect()
 
     def _capture(self, gray: bool) -> "Image":
-        from module.automation.screenshot import ScreenShot
+        from PIL import Image
 
-        return ScreenShot.adb_screenshot(gray)
+        from module.automation.input_handlers.simulator.simulator_control import SimulatorControl
+
+        if SimulatorControl.connection_device is None:
+            log.warning("ADB 连接对象已丢失，正在等待或重新初始化模拟器连接")
+        image = Image.fromarray(SimulatorControl.get_connection().screenshot())
+        return image.convert("L") if gray else image
 
 
 class BlueStacksBackend(AdbBackend):

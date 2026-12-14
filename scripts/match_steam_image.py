@@ -38,8 +38,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from module.automation.screenshot import ScreenShot
 from module.config import cfg
+from module.controller import get_active_backend
 from module.game_and_screen import game_process, screen
 from utils.image_utils import ImageUtils
 
@@ -50,7 +50,7 @@ while not screen.init_handle():
         raise RuntimeError("120 秒内未识别到 Steam 端游戏窗口")
     time.sleep(3)
 
-screenshot = ScreenShot.take_screenshot(gray=False)
+screenshot = get_active_backend().capture_screenshot(gray=False)
 if screenshot is None:
     raise RuntimeError("截图失败")
 

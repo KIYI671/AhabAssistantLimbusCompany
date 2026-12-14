@@ -23,7 +23,6 @@ from ..logger import log
 from ..my_error.my_error import withOutGameWinError
 from ..ocr import ocr
 from .input_handlers import AbstractInput
-from .screenshot import ScreenShot
 
 # ponytail: 交互门最长关闭时间。监控线程卡在持久弹窗上时,超时放行业务输入,
 # 恢复 retry() 等流程的卡死看门狗(kill_game/restart_game)。
@@ -173,7 +172,7 @@ class Automation(metaclass=SingletonMeta):
                 return self._latest_screenshot
 
             try:
-                screenshot = ScreenShot.take_screenshot(gray)
+                screenshot = get_active_backend().capture_screenshot(gray)
             except withOutGameWinError:
                 # 游戏窗口丢失时由业务线程的 take_screenshot 重启游戏，监控线程不重复重启
                 return None
@@ -352,7 +351,7 @@ class Automation(metaclass=SingletonMeta):
                     time.sleep(wait_time)
 
                 with self._screenshot_lock:
-                    result = ScreenShot.take_screenshot(gray)
+                    result = get_active_backend().capture_screenshot(gray)
                     self._remember_screenshot(result)
                 if result:
                     self.screenshot = result

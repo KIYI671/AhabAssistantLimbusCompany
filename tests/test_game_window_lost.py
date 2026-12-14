@@ -7,7 +7,6 @@ import json
 from types import SimpleNamespace
 
 import module.automation.automation as automation_module
-import module.automation.screenshot as screenshot_module
 from module.automation import auto
 from module.automation.input_handlers import AbstractInput
 from module.my_error.my_error import withOutGameWinError
@@ -43,7 +42,6 @@ class LostWindowBackend:
 
 backend = LostWindowBackend()
 automation_module.get_active_backend = lambda: backend
-screenshot_module.get_active_backend = lambda: backend
 
 monitor_frame = auto.take_monitor_screenshot()
 monitor_calls = list(backend.calls)
@@ -61,7 +59,7 @@ import os
 from types import SimpleNamespace
 
 from module.automation import auto
-from module.automation.screenshot import ScreenShot
+from module.automation.screenshot import background_screenshot
 from module.game_and_screen import screen
 from module.my_error.my_error import withOutGameWinError
 
@@ -71,7 +69,7 @@ auto.init_game = lambda: side_effects.append("init_game")
 screen.handle = SimpleNamespace(hwnd=0, isMinimized=False)
 
 try:
-    ScreenShot.background_screenshot()
+    background_screenshot()
     outcome = "returned"
 except withOutGameWinError:
     outcome = "raised"
