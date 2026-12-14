@@ -30,7 +30,7 @@ class AbstractInput:
         """
         pause_identity = False
         while self.is_pause:
-            if pause_identity is not False:
+            if not pause_identity:
                 log.info("AALC 已暂停")
                 pause_identity = True
             sleep(1)
