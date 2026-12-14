@@ -220,11 +220,10 @@ class Automation(metaclass=SingletonMeta):
         dy=0,
         model=None,
         my_crop=None,
-        click=True,
         drag_time=None,
         interval=0.5,
-    ):
-        """查找并点击屏幕上的元素"""
+    ) -> bool:
+        """查找元素并执行鼠标操作，未找到时返回 False。"""
         if model is None:
             model = self.model
         coordinates = self.find_element(
@@ -237,21 +236,19 @@ class Automation(metaclass=SingletonMeta):
             my_crop=my_crop,
             additional_stack=1,
         )
-        if coordinates:
-            if click:
-                return self.mouse_action_with_pos(
-                    coordinates,
-                    offset,
-                    action,
-                    times,
-                    drag_time,
-                    dx,
-                    dy,
-                    find_type,
-                    interval,
-                )
-            return coordinates
-        return False
+        if not coordinates:
+            return False
+        return self.mouse_action_with_pos(
+            coordinates,
+            offset,
+            action,
+            times,
+            drag_time,
+            dx,
+            dy,
+            find_type,
+            interval,
+        )
 
     def calculate_click_position(self, coordinates, offset=True):
         """

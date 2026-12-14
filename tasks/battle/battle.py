@@ -488,7 +488,7 @@ class Battle:
                 sleep(0.15)
 
             # 战斗结束，进入结算页面
-            if auto.click_element("battle/battle_finish_confirm_assets.png", click=False) or auto.find_element(
+            if auto.find_element("battle/battle_finish_confirm_assets.png") or auto.find_element(
                 "mirror/claim_reward/battle_statistics_assets.png"
             ):
                 sleep(1)

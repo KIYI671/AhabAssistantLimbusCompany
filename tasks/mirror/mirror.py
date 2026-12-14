@@ -639,8 +639,17 @@ class Mirror:
                         bonuses = sorted(bonuses, key=lambda x: x[0])
                         if len(bonuses) > 1:
                             for _ in range(len(bonuses) - 1):
-                                position = bonuses.pop(-1)
+                                if len(bonuses) <= 1:
+                                    break
+                                position = bonuses[-1]
                                 auto.mouse_click(position[0], position[1])
+                                sleep(0.5)
+                                bonuses = auto.find_element(
+                                    "mirror/claim_reward/weekly_bonuses.png",
+                                    find_type="image_with_multiple_targets",
+                                    take_screenshot=True,
+                                )
+                                bonuses = sorted(bonuses or [], key=lambda x: x[0])
 
                     auto.take_screenshot()
                     coins_bbox = ImageUtils.get_bbox(ImageUtils.load_image("mirror/claim_reward/coins_bbox.png"))
@@ -1645,8 +1654,17 @@ class Mirror:
                     bonuses = sorted(bonuses, key=lambda x: x[0])
                     if len(bonuses) > 1:
                         for _ in range(len(bonuses) - 1):
-                            position = bonuses.pop(-1)
+                            if len(bonuses) <= 1:
+                                break
+                            position = bonuses[-1]
                             auto.mouse_click(position[0], position[1])
+                            sleep(cfg.mouse_action_interval)
+                            bonuses = auto.find_element(
+                                "mirror/claim_reward/weekly_bonuses.png",
+                                find_type="image_with_multiple_targets",
+                                take_screenshot=True,
+                            )
+                            bonuses = sorted(bonuses or [], key=lambda x: x[0])
                 if auto.click_element(
                     "mirror/claim_reward/use_enkephalin_assets.png",
                     take_screenshot=True,
