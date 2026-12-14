@@ -13,8 +13,8 @@ from module.config import cfg
 from module.logger import log
 from utils.adb_endpoint import build_adb_endpoint
 
+from ..gesture import build_scroll_swipe_plan
 from ..input import AbstractInput
-from ..scroll_swipe import build_scroll_swipe_plan
 from .bluestacks import (
     BLUESTACKS_SIMULATOR_TYPE,
     BlueStacksLauncher,
