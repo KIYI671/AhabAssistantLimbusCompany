@@ -219,9 +219,9 @@ class ScreenShot:
                 os.system(f"taskkill /F /PID {pid}")
             except:
                 pass
-            from tasks.base.script_task_scheme import init_game
+            from module.automation import auto
 
-            init_game()
+            auto.init_game()
 
         except ValueError:
             if screen.handle.isMinimized:

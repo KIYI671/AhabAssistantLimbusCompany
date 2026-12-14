@@ -42,7 +42,7 @@ def stopped_by_user():
     raise userStopError("用户停止")
 
 
-scheme.init_game = stopped_by_user
+scheme.auto.init_game = stopped_by_user
 try:
     scheme.script_task()
     outcome = "returned"

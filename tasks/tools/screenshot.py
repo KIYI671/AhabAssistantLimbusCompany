@@ -11,9 +11,7 @@ from module.logger import log
 def capture_game_screenshot() -> str | None:
     """初始化游戏画面并截取保存一张 PNG，成功时返回时间戳字符串。"""
     try:
-        from tasks.base.script_task_scheme import init_game
-
-        init_game()
+        auto.init_game()
         should_reset_window = cfg.set_windows
     except Exception as e:
         log.error(f"初始化游戏失败: {str(e)}")

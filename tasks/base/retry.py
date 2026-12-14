@@ -139,9 +139,7 @@ def retry():
             sleep(5)
             if not get_active_backend().is_game_running():
                 log.debug("检测到游戏未运行，调用 init_game() 重新初始化")
-                from tasks.base.script_task_scheme import init_game
-
-                init_game()
+                auto.init_game()
             continue
         break
 
@@ -149,8 +147,7 @@ def retry():
 def restart_game():
     """重启游戏"""
     from tasks.base.back_init_menu import back_init_menu
-    from tasks.base.script_task_scheme import init_game
 
-    init_game()
+    auto.init_game()
     sleep(3)
     back_init_menu()

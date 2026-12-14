@@ -94,6 +94,16 @@ class Automation(metaclass=SingletonMeta):
                 setattr(self, name, method)
         self.memory_protection = cfg.memory_protection
 
+    def init_game(self) -> None:
+        """连接当前后端，按它重建输入处理器，启动游戏并设置窗口。"""
+        log.debug("初始化游戏")
+        backend = get_active_backend()
+        log.debug(f"使用游戏控制后端: {backend.capabilities.display_name}")
+        backend.connect()
+        self.init_input()
+        backend.start_game()
+        backend.prepare_window()
+
     def suspend_interactions(self) -> None:
         """暂时阻止业务线程继续点击。"""
         self._interaction_gate.clear()
@@ -354,9 +364,7 @@ class Automation(metaclass=SingletonMeta):
                     get_active_backend().stop_game()
                 except Exception as e:
                     log.debug(f"截图超时后结束游戏失败: {e}")
-                from tasks.base.script_task_scheme import init_game
-
-                init_game()
+                self.init_game()
                 start_time = time.time()
 
     def get_template_position(
