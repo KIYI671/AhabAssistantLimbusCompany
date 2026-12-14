@@ -50,7 +50,7 @@ class AbstractInput:
         Extra:<br>
             输出日志: "点击位置:(x,y)"
         """
-        raise InterruptedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_click")
+        raise NotImplementedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_click")
 
     def mouse_click_blank(self, coordinate=(1, 1), times=1, move_back=False) -> bool:
         """在空白位置点击鼠标
@@ -64,7 +64,7 @@ class AbstractInput:
         Extra:<br>
             输出日志: "点击（1，1）空白位置"
         """
-        raise InterruptedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_click_blank")
+        raise NotImplementedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_click_blank")
 
     # 普通拖拽会在终点停留后再抬起，用于确实需要“拖住”的场景。
     def mouse_drag(self, x, y, drag_time=0.1, dx=0, dy=0, move_back=True) -> None:
@@ -77,7 +77,7 @@ class AbstractInput:
             dy (int): y方向拖动距离
             move_back (bool): 是否在拖动后将鼠标移动回原位置
         """
-        raise InterruptedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_drag")
+        raise NotImplementedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_drag")
 
     def mouse_swipe_for_scroll(self, x, y, duration=0.3, dx=0, dy=0, move_back=True) -> None:
         """各输入适配器必须实现的列表滚动手势。
@@ -85,13 +85,9 @@ class AbstractInput:
         手势按下后快速脱离长按判定区域，并在到达终点后立即抬起。
         此处是接口占位；实际输入由具体适配器实现。
         """
-        raise InterruptedError(
-            f"输入适配器 {self.__class__.__name__} 未实现 mouse_swipe_for_scroll"
-        )
+        raise NotImplementedError(f"输入适配器 {self.__class__.__name__} 未实现 mouse_swipe_for_scroll")
 
-    def mouse_swipe_for_team_scroll(
-        self, x, y, duration=0.3, dx=0, dy=0, move_back=True
-    ) -> None:
+    def mouse_swipe_for_team_scroll(self, x, y, duration=0.3, dx=0, dy=0, move_back=True) -> None:
         """滚动编队列表；适配器可覆盖以规避队伍拖拽判定。"""
         self.mouse_swipe_for_scroll(x, y, duration, dx, dy, move_back)
 
@@ -104,7 +100,7 @@ class AbstractInput:
             reverse (int): 拖动方向，1表示向下，-1表示向上
             move_back (bool): 是否在拖动后将鼠标移动回原位置
         """
-        raise InterruptedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_drag_down")
+        raise NotImplementedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_drag_down")
 
     def mouse_drag_link(self, position: list, drag_time=0.1, move_back=False) -> None:
         """鼠标从指定位置拖动到指定位置
@@ -114,7 +110,7 @@ class AbstractInput:
             position (list): 目标位置列表
             drag_time (float): 拖动时间
         """
-        raise InterruptedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_drag_link")
+        raise NotImplementedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_drag_link")
 
     def mouse_scroll(self, direction: int = -3) -> bool:
         """
@@ -128,7 +124,7 @@ class AbstractInput:
             如果`direction`为负数, 输出日志: "鼠标滚动滚轮，远离界面"<br>
             如果`direction`为正数, 输出日志: "鼠标滚动滚轮，拉近界面"
         """
-        raise InterruptedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_scroll")
+        raise NotImplementedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_scroll")
 
     def mouse_to_blank(self, coordinate=(1, 1), move_back=False) -> None:
         """鼠标移动到空白位置，避免遮挡
@@ -139,10 +135,10 @@ class AbstractInput:
         Extra:<br>
             输出日志: "鼠标移动到空白，避免遮挡"
         """
-        raise InterruptedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_to_blank")
+        raise NotImplementedError(f"未实现的输入方法 {self.__class__.__name__}.mouse_to_blank")
 
     def key_press(self, key: str) -> None:
-        raise InterruptedError(f"未实现的输入方法 {self.__class__.__name__}.key_press")
+        raise NotImplementedError(f"未实现的输入方法 {self.__class__.__name__}.key_press")
 
     def input_text(self, text: str) -> None:
-        raise InterruptedError(f"未实现的输入方法 {self.__class__.__name__}.input_text")
+        raise NotImplementedError(f"未实现的输入方法 {self.__class__.__name__}.input_text")
