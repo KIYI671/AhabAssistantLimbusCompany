@@ -169,7 +169,7 @@ def test_tab_goes_from_the_task_list_to_the_after_run_card_then_link_start(farmi
     stops = tab_stops(left)
 
     assert (
-        stops.index(left.clear_all.button)
+        stops.index(left.task_panel.clear_all)
         < stops.index(left.after_completion_selector.edit_button)
         < stops.index(left.link_start_button.button)
     )

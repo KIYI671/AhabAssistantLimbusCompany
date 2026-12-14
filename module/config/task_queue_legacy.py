@@ -1,3 +1,8 @@
+from module.after_completion_types import (
+    POWER_ACTION_NONE,
+    serialize_power_action,
+)
+
 _LEGACY_DEFAULTS: dict = {
     "daily_task": False,
     "set_EXP_count": 1,
@@ -34,6 +39,7 @@ _LEGACY_DEFAULTS: dict = {
 }
 _LEGACY_DEFAULTS.update({f"thread_day_{i}": 1 for i in range(1, 8)})
 
+LEGACY_TASK_KEYS: tuple[str, ...] = tuple(_LEGACY_DEFAULTS)
 LEGACY_PAGE_TO_SELECTION = ("set_windows", "daily", "reward", "enkephalin", "mirror")
 
 
@@ -106,12 +112,21 @@ def legacy_tasks(old: dict) -> list[dict]:
 
 
 def migrate_legacy_config(old: dict) -> None:
-    """第一步迁移：由旧版主界面平铺任务键生成 task_queue；旧键暂时保留，主界面仍在读。"""
+    """第一步迁移：旧版主界面平铺任务键 → task_queue；保留 autodaily* 供第二步迁移。"""
     if "task_queue" not in old:
         old["task_queue"] = legacy_tasks(old)
 
+    page = old.pop("default_page", None)
     if "last_selected_task" not in old:
         try:
-            old["last_selected_task"] = LEGACY_PAGE_TO_SELECTION[int(old.get("default_page"))]
+            old["last_selected_task"] = LEGACY_PAGE_TO_SELECTION[int(page)]
         except (TypeError, ValueError, IndexError):
             old["last_selected_task"] = "set_windows"
+
+    # 旧版 keep_after_completion=False 时启动会清空收尾动作，因此默认收尾是空动作
+    if old.pop("keep_after_completion", True) is False:
+        old["after_completion_actions"] = []
+        old["after_completion_power_action"] = serialize_power_action(POWER_ACTION_NONE)
+
+    for key in LEGACY_TASK_KEYS:
+        old.pop(key, None)
