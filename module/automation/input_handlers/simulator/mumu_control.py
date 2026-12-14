@@ -916,9 +916,6 @@ class MumuControl(AbstractInput):
         if int(cfg.set_win_size) != int(self.height):
             if self.height in (720, 900, 1080, 1440, 1800, 2160):
                 cfg.set_value("set_win_size", self.height)
-                from module.automation import auto
-
-                auto.clear_img_cache()
                 log.debug(f"自动将AALC识别的分辨率适配模拟器设置: {self.width} x {self.height}")
 
     def _get_screenshot_executor(self):

@@ -733,7 +733,8 @@ class Automation(metaclass=SingletonMeta):
         log.debug("图片缓存已清除", stacklevel=2)
 
     def _load_template_for_path(self, target: str, target_path: str, cacheable: bool):
-        cache_key = (target, target_path)
+        # 模板按当前分辨率缩放，分辨率变了要重新加载
+        cache_key = (target, target_path, cfg.set_win_size)
         if cacheable and cache_key in self.img_cache:
             cached = self.img_cache[cache_key]
             return cached["template"], cached["bbox"]
