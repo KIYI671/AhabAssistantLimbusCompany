@@ -16,7 +16,9 @@ from module.controller import (
     reset_active_backend,
     select_backend,
 )
-from module.controller.emulator import ADB_SPEC, BLUESTACKS_SPEC, MUMU_SPEC, MumuBackend, resolve_mumu_instance
+from module.controller.adb import ADB_SPEC
+from module.controller.bluestacks import BLUESTACKS_SPEC
+from module.controller.mumu import MUMU_SPEC, MumuBackend, resolve_mumu_instance
 from module.controller.win32 import WIN32_SPEC
 from utils.os_flags import IS_WIN, OS_NAME
 
@@ -160,7 +162,7 @@ def test_mumu_reconnect_closes_the_previous_nemu_connection_first(monkeypatch):
 
     fake_module = ModuleType("mumu_control")
     monkeypatch.setattr(fake_module, "MumuControl", FakeMumuControl, raising=False)
-    monkeypatch.setitem(sys.modules, "module.controller.emulator.mumu", fake_module)
+    monkeypatch.setitem(sys.modules, "module.controller.mumu.device", fake_module)
 
     backend = MumuBackend(SimpleNamespace(simulator_port=0, mumu_instance_number=2))
     backend.connect()
