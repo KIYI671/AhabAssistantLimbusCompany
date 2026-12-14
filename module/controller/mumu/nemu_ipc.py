@@ -370,42 +370,30 @@ class NemuIpc:
         cv2.flip(image, 0, dst=image)
         return image
 
+    def _input_event(self, name: str, *args: int) -> None:
+        if self.connect_id == 0:
+            self.connect()
+
+        ret = self.run(getattr(self.lib, name), self.connect_id, self.display_id, *args)
+        if ret > 0:
+            raise NemuIpcError(f"{name} failed")
+
     def down(self, x: float, y: float) -> None:
         """
         Contact down, continuous contact down will be considered as swipe
         """
-        if self.connect_id == 0:
-            self.connect()
         if self.height == 0:
             self.read_resolution()
-
-        ret = self.run(self.lib.nemu_input_event_touch_down, self.connect_id, self.display_id, int(x), int(y))
-        if ret > 0:
-            raise NemuIpcError("nemu_input_event_touch_down failed")
+        self._input_event("nemu_input_event_touch_down", int(x), int(y))
 
     def up(self) -> None:
-        if self.connect_id == 0:
-            self.connect()
-
-        ret = self.run(self.lib.nemu_input_event_touch_up, self.connect_id, self.display_id)
-        if ret > 0:
-            raise NemuIpcError("nemu_input_event_touch_up failed")
+        self._input_event("nemu_input_event_touch_up")
 
     def key_down(self, key_code: int) -> None:
-        if self.connect_id == 0:
-            self.connect()
-
-        ret = self.run(self.lib.nemu_input_event_key_down, self.connect_id, self.display_id, key_code)
-        if ret > 0:
-            raise NemuIpcError("nemu_input_event_key_down failed")
+        self._input_event("nemu_input_event_key_down", key_code)
 
     def key_up(self, key_code: int) -> None:
-        if self.connect_id == 0:
-            self.connect()
-
-        ret = self.run(self.lib.nemu_input_event_key_up, self.connect_id, self.display_id, key_code)
-        if ret > 0:
-            raise NemuIpcError("nemu_input_event_key_up failed")
+        self._input_event("nemu_input_event_key_up", key_code)
 
     def input_text(self, text: str) -> int:
         text_bytes = text.encode("utf-8")
