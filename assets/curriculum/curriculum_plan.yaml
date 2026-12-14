@@ -1,0 +1,44 @@
+# 边狱公司「切砌琢春 复刻」课程事件 — 30 天选课计划
+# ------------------------------------------------------------------
+# type: courses = 该天 3 个时间段各选一门课程
+#                courses 列表顺序 = 界面从左到右 3 个时间段(槽位 1/2/3)
+# type: exam    = 考试日, 脚本只推进对话/结算, 不选课
+# 课程名 = 罪人/角色名, 需与游戏内“课程卡”OCR 文本一致
+# 注意: 第21/22/27/28天的“醉手夜客”为真实老师卡(第二排第6列)
+# preset: [槽号] = 该槽游戏会自动预填，脚本不点也不校验（第25天 ZZZ 固定在槽1）
+# ------------------------------------------------------------------
+
+version: 1
+event: "切砌琢春 复刻"
+
+days:
+  1:  {type: courses, courses: [李箱, 李箱, 李箱]}
+  2:  {type: courses, courses: [堂吉诃德, 堂吉诃德, 李箱]}
+  3:  {type: courses, courses: [浮士德, 李箱, 堂吉诃德]}
+  4:  {type: courses, courses: [格里高尔, 浮士德, 李箱]}
+  5:  {type: courses, courses: [鸿璐, 李箱, 浮士德]}
+  6:  {type: exam, note: "期中考试"}
+  7:  {type: courses, courses: [以实玛利, 堂吉诃德, 浮士德]}
+  8:  {type: courses, courses: [浮士德, 鸿璐, 堂吉诃德]}
+  9:  {type: courses, courses: [默尔索, 以实玛利, 格里高尔]}
+  10: {type: courses, courses: [浮士德, 默尔索, 堂吉诃德]}
+  11: {type: courses, courses: [奥提斯, 格里高尔, 默尔索]}
+  12: {type: exam, note: "期中考试"}
+  13: {type: courses, courses: [良秀, 堂吉诃德, 格里高尔]}
+  14: {type: courses, courses: [以实玛利, 浮士德, 奥提斯]}
+  15: {type: courses, courses: [罗佳, 鸿璐, 格里高尔]}
+  16: {type: courses, courses: [默尔索, 格里高尔, 奥提斯]}
+  17: {type: courses, courses: [格里高尔, 良秀, 罗佳]}
+  18: {type: exam, note: "期中考试, 按锣拼点就行"}
+  19: {type: courses, courses: [希斯克利夫, 李箱, 良秀]}
+  20: {type: courses, courses: [希斯克利夫, 浮士德, 以实玛利]}
+  21: {type: courses, courses: [醉手夜客, 鸿璐, 良秀]}
+  22: {type: courses, courses: [罗佳, 醉手夜客, 鸿璐]}
+  23: {type: courses, courses: [希斯克利夫, 以实玛利, 奥提斯]}
+  24: {type: exam, note: "期中考试"}
+  25: {type: courses, courses: [ZZZ, 浮士德, 希斯克利夫], preset: [1]}
+  26: {type: courses, courses: [希斯克利夫, 浮士德, 以实玛利]}
+  27: {type: courses, courses: [罗佳, 醉手夜客, 鸿璐]}
+  28: {type: courses, courses: [醉手夜客, 鸿璐, 罗佳]}
+  29: {type: courses, courses: [希斯克利夫, 浮士德, 以实玛利]}
+  30: {type: courses, courses: [希斯克利夫, 浮士德, 以实玛利]}

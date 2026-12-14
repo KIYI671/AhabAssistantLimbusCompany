@@ -12,7 +12,7 @@ from tasks.tools.production_module import ProductionModule
 from tasks.tools.schemacraft import SchemacraftTool
 from tasks.tools.screenshot_module import ScreenshotGet
 
-ToolName = Literal["battle", "production", "schemacraft", "screenshot"]
+ToolName = Literal["battle", "production", "schemacraft", "screenshot", "curriculum"]
 
 
 class ToolManager:
@@ -47,6 +47,10 @@ class ToolManager:
                     self.w = SchemacraftTool()
                 elif self.tool == "screenshot":
                     self.w = ScreenshotGet()
+                elif self.tool == "curriculum":
+                    from tasks.event.curriculum.tool_ui import CurriculumTool
+
+                    self.w = CurriculumTool()
                 if self.w is None:
                     log.error(f"工具 {self.tool} 未能成功启动")
                     self.initialized = None  # 失败返回
