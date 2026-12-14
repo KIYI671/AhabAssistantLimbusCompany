@@ -45,8 +45,8 @@ from app.theme_pack_setting_interface import ThemePackSettingDialog
 from app.widget.setting_nav import SettingNav
 from app.workers.update import check_update
 from module.config import cfg, theme_list
+from module.system.scheduler import ScheduleHelper
 from utils.adb_endpoint import normalize_adb_host
-from utils.schedule_helper import ScheduleHelper
 
 
 class SettingInterface(QWidget):
