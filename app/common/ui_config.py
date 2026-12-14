@@ -1,24 +1,13 @@
 # 应用 UI 配置
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QApplication, QFrame
-from qfluentwidgets import isDarkTheme, qconfig
+from PySide6.QtWidgets import QFrame
+from qfluentwidgets import isDarkTheme
 
 BORDER_STYLE = {
     "dark": """border: 1px solid #545454; border-radius: {radius}px;""",
     "light": """border: 1px solid #c0c0c0; border-radius: {radius}px;""",
 }
-
-# 全局字体配置
-FONT_FAMILIES = [
-    "Segoe UI",  # Windows 现代UI字体
-    "Microsoft YaHei",  # 微软雅黑
-    "微软雅黑",  # 微软雅黑中文名
-    "Noto Sans CJK SC",  # 跨平台中文字体
-    "sans-serif",  # 最后回退到无衬线字体
-    "SansSerif",  # 无衬线字体另一个名称
-    "SimSun",  # 宋体
-]
 
 # 主窗口样式配置
 MAIN_WINDOW_STYLES = {
@@ -31,17 +20,6 @@ TITLE_BAR_STYLES = {
     "dark": {"text_color": "white", "btn_color": Qt.white},
     "light": {"text_color": "black", "btn_color": Qt.black},
 }
-
-
-def apply_font_config():
-    """应用全局字体配置"""
-    qconfig.fontFamilies.value = FONT_FAMILIES
-    # 普通 Qt 控件用应用默认字体，Windows 上默认只有 Segoe UI，汉字会回退成日文字形，所以也加上中文字体
-    app = QApplication.instance()
-    if app is not None:
-        font = app.font()
-        font.setFamilies(FONT_FAMILIES)
-        app.setFont(font)
 
 
 def get_main_window_style(is_dark: bool) -> dict:
@@ -153,7 +131,6 @@ PIVOT_ITEM_STYLES = {
             background-color: transparent;
             border: none;
             padding: 8px 16px;
-            font-family: 'Segoe UI', 'Microsoft YaHei', 'PingFang SC';
             font-size: 14px;
             font-weight: 400;
             text-align: center;
@@ -171,7 +148,6 @@ PIVOT_ITEM_STYLES = {
             background-color: transparent;
             border: none;
             padding: 8px 16px;
-            font-family: 'Segoe UI', 'Microsoft YaHei', 'PingFang SC';
             font-size: 14px;
             font-weight: 400;
             text-align: center;

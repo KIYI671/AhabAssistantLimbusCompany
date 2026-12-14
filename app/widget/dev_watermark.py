@@ -3,6 +3,8 @@ from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRect, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QRegion, QTransform
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
+from module.font_manager import FONT_FAMILIES
+
 
 class DevWatermark(QWidget):
     """开发模式水印，显示在窗口左上角的斜带"""
@@ -70,6 +72,6 @@ class DevWatermark(QWidget):
         painter.drawRect(rect)
 
         # 绘制文字
-        painter.setFont(QFont("Microsoft YaHei", 9, QFont.Bold))
+        painter.setFont(QFont(FONT_FAMILIES, 9, QFont.Bold))
         painter.setPen(QColor("white"))
         painter.drawText(rect, Qt.AlignCenter, "DEV")

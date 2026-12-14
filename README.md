@@ -180,7 +180,7 @@ AALC的项目离不开以下开源项目的帮助
 | 三月七小助手  | [March7thAssistant](https://github.com/moesnow/March7thAssistant)                 | 从大佬这里学到了挺多                                |
 | BAAS    | [blue_archive_auto_script](https://github.com/pur1fying/blue_archive_auto_script) | 从大佬这里学习了模拟器相关代码                           |
 
-[ChineseFont.ttf](./assets/app/fonts/ChineseFont.ttf)文件来源于[更纱黑体](https://github.com/be5invis/Sarasa-Gothic)，该部分代码遵循 **SIL Open Font License** 许可证。
+[assets/app/fonts/](./assets/app/fonts/) 目录下的字体文件（`AALCSarasaUISC-Regular.ttf`、`AALCSarasaUISC-Bold.ttf`）裁剪自[更纱黑体（Sarasa UI SC）](https://github.com/be5invis/Sarasa-Gothic)，遵循 **SIL Open Font License 1.1** 许可证（见 [OFL.txt](./assets/app/fonts/OFL.txt)）。
 
 ### 统一致谢
 

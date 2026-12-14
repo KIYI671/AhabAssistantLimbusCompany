@@ -64,7 +64,7 @@ from app.observe_ego_gift_selection import (
     OBSERVE_ROW_VALUES,
     ObserveGiftSelection,
 )
-from module.font_manager import font_manager
+from module.font_manager import FONT_FAMILIES
 from module.logger import log
 from module.my_error.my_error import settingsTypeError
 from module.update.check_update import check_update
@@ -485,10 +485,7 @@ class SinnerSelect(QFrame):
 
         self.main_layout.addWidget(self.name_label)
         self.main_layout.setAlignment(self.name_label, Qt.AlignBottom | Qt.AlignRight)
-        # Load chinese font
-        family = font_manager.load_font("./assets/app/fonts/ChineseFont.ttf")
-        name_font = QFont(family, 16)
-        self.name_label.setFont(name_font)
+        self.name_label.setFont(QFont(FONT_FAMILIES, 16, QFont.Bold))
         self.name_label.setStyleSheet(
             """
             color: rgb(251, 197, 0);

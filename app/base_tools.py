@@ -35,6 +35,7 @@ from qfluentwidgets.components.settings.setting_card import SettingIconWidget
 from app import *
 from app.common.ui_config import get_setting_layout_style
 from module.config import cfg
+from module.font_manager import FONT_FAMILIES
 
 
 class BaseLayout(QFrame):
@@ -334,7 +335,7 @@ class BaseLabel(BaseLayout):
         self.config_name = config_name
         self.label = BodyLabel(config_name)
         self.text = config_name
-        self.label.setFont(QFont("Microsoft YaHei UI", 12))
+        self.label.setFont(QFont(FONT_FAMILIES, 12))
         if cfg.zoom_scale != 0:
             self.label.setStyleSheet("font-size: 16px;")
         self.hBoxLayout.addWidget(self.label, Qt.AlignLeft)

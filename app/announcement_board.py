@@ -31,6 +31,7 @@ from app.common.ui_config import (
     get_announcement_sidebar_qss,
 )
 from module.config import cfg
+from module.font_manager import FONT_FAMILIES
 from module.logger import log
 
 
@@ -198,7 +199,7 @@ class AnnouncementBoard(FramelessDialog):
         self.setLayout(self.main_layout)
         self.resize(800, 580)
         self.setMinimumSize(700, 500)
-        self.setFont(QFont("Microsoft YaHei", 13))
+        self.setFont(QFont(FONT_FAMILIES, 13))
         self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
         self.setWindowTitle(self.tr("公告"))
 

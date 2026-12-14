@@ -71,7 +71,6 @@ class Language(Enum):
 
 
 from app.common.ui_config import (
-    apply_font_config,
     get_main_window_style,
     get_title_bar_style,
 )
@@ -97,7 +96,7 @@ class MainWindow(FramelessWindow):
         self._scheduled_start_command: list[str] | None = None
 
         # 应用全局字体配置
-        apply_font_config()
+        font_manager.apply_global_font()
 
         self.setTitleBar(StandardTitleBar(self))
         self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
@@ -605,7 +604,6 @@ class MainWindow(FramelessWindow):
             page.deleteLater()
             del page
             self.pivot.removeWidget("team_setting")
-            font_manager.unload_font("./assets/app/fonts/ChineseFont.ttf")
         except Exception as e:
             log.error(f"delete_team 出错：{e}")
 
