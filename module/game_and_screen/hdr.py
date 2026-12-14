@@ -4,6 +4,7 @@ import ctypes
 from dataclasses import dataclass
 
 from module.logger import log
+from utils.os_flags import IS_WINDOWS
 
 HDR_COLOR_SPACE = 12  # DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020
 
@@ -77,50 +78,51 @@ IID_IDXGIOutput6 = GUID(
     (ctypes.c_ubyte * 8)(0xAD, 0xD7, 0x13, 0x7F, 0x51, 0x3F, 0x77, 0xA1),
 )
 
-_QueryInterface = ctypes.WINFUNCTYPE(
-    ctypes.c_long,
-    ctypes.c_void_p,
-    ctypes.POINTER(GUID),
-    ctypes.POINTER(ctypes.c_void_p),
-)
+if IS_WINDOWS:
+    _QueryInterface = ctypes.WINFUNCTYPE(
+        ctypes.c_long,
+        ctypes.c_void_p,
+        ctypes.POINTER(GUID),
+        ctypes.POINTER(ctypes.c_void_p),
+    )
 
-_Release = ctypes.WINFUNCTYPE(
-    ctypes.c_ulong,
-    ctypes.c_void_p,
-)
+    _Release = ctypes.WINFUNCTYPE(
+        ctypes.c_ulong,
+        ctypes.c_void_p,
+    )
 
-_EnumAdapters1 = ctypes.WINFUNCTYPE(
-    ctypes.c_long,
-    ctypes.c_void_p,
-    ctypes.c_uint,
-    ctypes.POINTER(ctypes.c_void_p),
-)
+    _EnumAdapters1 = ctypes.WINFUNCTYPE(
+        ctypes.c_long,
+        ctypes.c_void_p,
+        ctypes.c_uint,
+        ctypes.POINTER(ctypes.c_void_p),
+    )
 
-_EnumOutputs = ctypes.WINFUNCTYPE(
-    ctypes.c_long,
-    ctypes.c_void_p,
-    ctypes.c_uint,
-    ctypes.POINTER(ctypes.c_void_p),
-)
+    _EnumOutputs = ctypes.WINFUNCTYPE(
+        ctypes.c_long,
+        ctypes.c_void_p,
+        ctypes.c_uint,
+        ctypes.POINTER(ctypes.c_void_p),
+    )
 
-_GetDesc1 = ctypes.WINFUNCTYPE(
-    ctypes.c_long,
-    ctypes.c_void_p,
-    ctypes.POINTER(DXGI_OUTPUT_DESC1),
-)
+    _GetDesc1 = ctypes.WINFUNCTYPE(
+        ctypes.c_long,
+        ctypes.c_void_p,
+        ctypes.POINTER(DXGI_OUTPUT_DESC1),
+    )
 
-_ole32 = ctypes.windll.ole32
-_ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
-_ole32.CoInitializeEx.restype = ctypes.c_long
-_ole32.CoUninitialize.argtypes = []
-_ole32.CoUninitialize.restype = None
+    _ole32 = ctypes.windll.ole32
+    _ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    _ole32.CoInitializeEx.restype = ctypes.c_long
+    _ole32.CoUninitialize.argtypes = []
+    _ole32.CoUninitialize.restype = None
 
-_dxgi = ctypes.windll.dxgi
-_dxgi.CreateDXGIFactory1.argtypes = [
-    ctypes.POINTER(GUID),
-    ctypes.POINTER(ctypes.c_void_p),
-]
-_dxgi.CreateDXGIFactory1.restype = ctypes.c_long
+    _dxgi = ctypes.windll.dxgi
+    _dxgi.CreateDXGIFactory1.argtypes = [
+        ctypes.POINTER(GUID),
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    _dxgi.CreateDXGIFactory1.restype = ctypes.c_long
 
 
 def _vtable_func(com_ptr: int, index: int, prototype):
