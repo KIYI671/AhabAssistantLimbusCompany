@@ -474,13 +474,14 @@ class Config(metaclass=SingletonMeta):
         self._sync_legacy_team_state(self._normalize_team_queue(queue))
         self.save()
 
-    def set_value(self, key: str, value: Any, *, config_obj: Optional[BaseModel | dict] = None) -> None:
+    def set_value(self, key: str, value: Any, *, config_obj: Optional[BaseModel | dict] = None) -> bool:
         """设置配置项的值并延迟保存"""
         with self._lock:
             self.unsaved_set_value(key, value, config_obj=config_obj, stacklevel=3)
 
             # 安排一次延迟保存
             self._schedule_save()
+        return True
 
     def _schedule_save(self) -> None:
         """在时间窗口内合并多次修改，只触发一次写盘。"""
