@@ -4,7 +4,6 @@ import math
 import random
 import threading
 import time
-from ast import List
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -466,7 +465,7 @@ class Automation(metaclass=SingletonMeta):
 
     def find_image_with_multiple_targets(
         self, target: str, threshold, my_crop=None, min_dist=10, additional_stack=0
-    ) -> List:
+    ) -> list[tuple[int, int]]:
         """
         在当前截图中查找多个目标图像的位置
         """
