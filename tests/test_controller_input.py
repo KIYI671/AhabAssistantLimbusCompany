@@ -38,6 +38,36 @@ def test_wait_pause_returns_at_once_when_not_paused(monkeypatch, caplog):
     assert handler.restore_time is None
 
 
+def test_pause_button_pauses_then_resumes(caplog):
+    handler = AbstractInput()
+
+    with caplog.at_level(logging.INFO, logger="AALC"):
+        handler.set_pause()
+        paused_after_first_press = handler.is_pause
+        handler.set_pause()
+
+    assert paused_after_first_press is True
+    assert handler.is_pause is False
+    assert [record.getMessage() for record in caplog.records] == ["操作将在下一次点击时暂停", "继续操作"]
+
+
+class ScrollRecordingInput(AbstractInput):
+    def __init__(self) -> None:
+        super().__init__()
+        self.scrolls = []
+
+    def mouse_swipe_for_scroll(self, x, y, duration=0.3, dx=0, dy=0, move_back=True) -> None:
+        self.scrolls.append((x, y, duration, dx, dy, move_back))
+
+
+def test_team_list_scroll_falls_back_to_the_backends_list_scroll():
+    handler = ScrollRecordingInput()
+
+    handler.mouse_swipe_for_team_scroll(400, 500, dy=-300)
+
+    assert handler.scrolls == [(400, 500, 0.3, 0, -300, True)]
+
+
 class ClickOnlyInput(AbstractInput):
     def mouse_click(self, x, y, times=1, move_back=False) -> bool:
         return True
