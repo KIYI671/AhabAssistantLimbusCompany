@@ -20,9 +20,6 @@ def take_screenshot_gdi(gray: bool = True) -> Image.Image:
 
     from .screen import screen
 
-    # 设置DPI感知，避免缩放影响
-    windll.user32.SetProcessDPIAware()
-
     # 获取屏幕尺寸
     hdc_screen = windll.user32.GetDC(0)
     screen_x, screen_y, right, bottom = screen.handle.monitor_info["Monitor"]
@@ -100,14 +97,11 @@ def take_screenshot_pyautogui(gray: bool = True) -> Image.Image:
         except:
             pass"""
 
-    from ctypes import windll
 
     import pyautogui
 
     from .screen import screen
 
-    # 设置进程的DPI感知，以确保截图在不同DPI设置下正确显示
-    windll.user32.SetProcessDPIAware()
     # 进行全屏截图
     screenshot_temp = pyautogui.screenshot()
     if gray:
