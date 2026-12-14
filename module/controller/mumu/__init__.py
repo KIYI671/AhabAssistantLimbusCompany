@@ -4,16 +4,13 @@ MuMu 12 后端：通过 nemu IPC 截图和触控，用 MuMuManager 启停模拟�
 只支持 Windows 版 MuMu 12。连接类在 `device.py`，导入时才加载 Windows 专用依赖。
 """
 
-from typing import TYPE_CHECKING, Any, Final
+from typing import Any, Final
 
 from module.logger import log
 
 from ..android import AndroidBackend
 from ..backend import BackendCapabilities
 from ..registry import BackendSpec
-
-if TYPE_CHECKING:
-    from PIL.Image import Image
 
 SIMULATOR_TYPE_MUMU: Final = 0
 
@@ -53,11 +50,6 @@ def resolve_mumu_instance(simulator_port: int, mumu_instance_number: int) -> int
 class MumuBackend(AndroidBackend):
     capabilities = MUMU_CAPABILITIES
 
-    def _device(self) -> Any:
-        from .device import MumuControl
-
-        return MumuControl.connection_device
-
     def connect(self) -> None:
         from .device import MumuControl
 
@@ -67,23 +59,24 @@ class MumuBackend(AndroidBackend):
         log.debug(
             f"init_game: 模拟器类型=Mumu, 实例编号={instance}, simulator_port={port}, mumu_instance_number={number}"
         )
-        MumuControl.clean_connect()
-        MumuControl(instance_number=instance)
+        self.cleanup()
+        device = MumuControl(instance_number=instance)
+        self._device = device
+        self._input = device
 
     def cleanup(self) -> None:
         from .device import MumuControl
 
         MumuControl.clean_connect()
+        self._device = None
+        self._input = None
 
-    def _capture(self, gray: bool) -> "Image":
-        from PIL import Image
-
-        device = self._device()
+    def _capture(self) -> Any:
+        device = self._open_device()
         if device is None:
             log.error("未连接到MuMu模拟器")
             raise ConnectionError("未连接到MuMu模拟器")
-        image = Image.fromarray(device.screenshot())
-        return image.convert("L") if gray else image
+        return device.screenshot()
 
 
 MUMU_SPEC = BackendSpec(capabilities=MUMU_CAPABILITIES, factory=MumuBackend, simulator_type=SIMULATOR_TYPE_MUMU)

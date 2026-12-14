@@ -237,6 +237,14 @@ class MumuControl(AbstractInput):
     # 截图在途超过该时长视为卡死（正常截图远小于此值），届时弃用旧调用链并换新重试
     _SCREENSHOT_STUCK_DEADLINE = 10.0
 
+    @property
+    def is_open(self) -> bool:
+        return MumuControl.connection_device is self
+
+    def close(self) -> None:
+        if self.is_open:
+            MumuControl.clean_connect()
+
     @staticmethod
     def clean_connect():
         device = MumuControl.connection_device
@@ -308,7 +316,7 @@ class MumuControl(AbstractInput):
                 log.debug(f"ADB 连接尝试异常 (轮次{_depth + 1}, 尝试{attempt + 1}): {type(e).__name__}: {e}")
                 continue
         log.warning(f"ADB 连接全部3次尝试失败 (轮次{_depth + 1}/{_ADB_MAX_DEPTH})，关闭模拟器并重试启动")
-        self.close_simulator()
+        self.close_emulator()
         self.start()
         self.adb_connect(_depth + 1)
 
@@ -365,7 +373,7 @@ class MumuControl(AbstractInput):
                 log.debug(f"获取到的应用列表列表：{result.stdout}")
             sleep(5)
             if self.start_game_times > 0 and self.start_game_times % 5 == 0:
-                self.close_simulator()
+                self.close_emulator()
                 self.start()
             self.start_game_times += 1
             self.start_game()
@@ -514,7 +522,7 @@ class MumuControl(AbstractInput):
             self.mumu_control_api_backend()
             self.start()
 
-    def close_simulator(self):
+    def close_emulator(self):
         command = [
             self.exe_path,
             "control",
@@ -1342,7 +1350,7 @@ class MumuControl(AbstractInput):
         self.up()
         time.sleep(0.050)
 
-    def check_game_alive(self) -> bool:
+    def is_game_running(self) -> bool:
         """检查游戏是否在模拟器前台。"""
         return self.get_current_package() == self.game_package_name
 
@@ -1357,7 +1365,7 @@ class MumuControl(AbstractInput):
                 continue
         return ""
 
-    def close_current_app(self) -> bool:
+    def stop_game(self) -> bool:
         # 停止游戏包而不是前台应用：游戏在后台时前台可能是桌面启动器
         try:
             self.adb_device().app_stop(self.game_package_name)
