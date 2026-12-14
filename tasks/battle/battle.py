@@ -87,6 +87,35 @@ class Battle:
                 break
 
     @staticmethod
+    def wait_battle_start(on_battle_start: Callable[[], None]) -> bool:
+        """点击进战后等待战斗或结算，超时后交回调用方。"""
+        BATTLE_START_IDLE_TIMEOUT = 5.0
+        BATTLE_START_TOTAL_TIMEOUT = 20.0
+
+        started = last_progress = time.monotonic()
+        while True:
+            if auto.take_screenshot() is None:
+                continue
+
+            now = time.monotonic()
+            if now - last_progress >= BATTLE_START_IDLE_TIMEOUT or now - started >= BATTLE_START_TOTAL_TIMEOUT:
+                return False
+
+            if (
+                auto.find_element("battle/more_information_assets.png")
+                or auto.find_element("battle/in_mirror_assets.png")
+                or auto.find_element("battle/turn_assets.png")
+                or (auto.find_element("battle/win_rate_card.png") and auto.find_element("battle/gear_right.png"))
+            ):
+                on_battle_start()
+                return True
+            if auto.click_element("battle/battle_finish_confirm_assets.png"):
+                return True
+            if auto.find_element("base/waiting_assets.png") or auto.find_element("base/waiting_2_assets.png"):
+                last_progress = now
+            sleep(0.5)
+
+    @staticmethod
     def _update_wait_time(time: float = None, fail_flag: bool = False, total_count: int = 1):
         MAX_WAITING = 3.0  # 最大等待时间
         MIN_WAITING = 0.5  # 最小等待时间

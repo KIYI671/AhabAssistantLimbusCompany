@@ -409,6 +409,7 @@ class Mirror:
                 if auto.click_element("battle/chaim_to_battle_assets.png") or auto.click_element(
                     "battle/normal_to_battle_assets.png"
                 ):
+                    battle.wait_battle_start(self._fight)
                     retry()
                     continue
 
