@@ -208,36 +208,7 @@ class MainWindow(FramelessWindow):
         self.connect_mediator()
 
         self.show()
-
-        # 最后调整 将右下角作为可见标识 确保完整窗口在屏幕内
-        # 选择右下角是考虑更新弹窗出现会导致无法移动窗口且确认按钮在下方 见 #1072
-        geometry = self.geometry()
-        screen = QApplication.screenAt(geometry.center())
-        if screen is None:
-            screen = QApplication.primaryScreen()
-        if screen is not None:
-            available = screen.availableGeometry()
-            new_x = geometry.x()
-            new_y = geometry.y()
-
-            # 右下角超出屏幕右/下边界时，整体左移/上移
-            right = geometry.x() + geometry.width()
-            bottom = geometry.y() + geometry.height()
-            if right > available.right() + 1:
-                new_x -= right - (available.right() + 1)
-            if bottom > available.bottom() + 1:
-                new_y -= bottom - (available.bottom() + 1)
-
-            # 左上角不能越界 防止无法移动窗口
-            if new_x < available.left():
-                new_x = available.left()
-            if new_y < available.top():
-                new_y = available.top()
-
-            if new_x != geometry.x() or new_y != geometry.y():
-                self.move(new_x, new_y)
-        else:
-            log.warning("获取屏幕信息失败，无法确保窗口在屏幕内")
+        self.ensure_window_visible()
 
         # 初始化进度环
         self.set_ring()
@@ -275,6 +246,23 @@ class MainWindow(FramelessWindow):
                 scale_factor = 200
                 log.warning("计算得到的缩放因子大于最高预设值，调整为200%")
             cfg.set_value("zoom_scale", scale_factor)
+
+    def ensure_window_visible(self) -> None:
+        """将主窗口移回当前屏幕的可用区域，避免弹窗按钮被遮挡。"""
+        geometry = self.geometry()
+        screen = QApplication.screenAt(geometry.center()) or QApplication.primaryScreen()
+        if screen is None:
+            log.warning("获取屏幕信息失败，无法确保窗口在屏幕内")
+            return
+
+        available = screen.availableGeometry()
+        max_x = available.x() + available.width() - geometry.width()
+        max_y = available.y() + available.height() - geometry.height()
+        # 窗口比可用区域大时，优先保留左上角，方便拖动标题栏。
+        new_x = max(available.left(), min(geometry.x(), max_x))
+        new_y = max(available.top(), min(geometry.y(), max_y))
+        if new_x != geometry.x() or new_y != geometry.y():
+            self.move(new_x, new_y)
 
     def init_system_tray(self):
         """初始化系统托盘图标与点击事件。"""
