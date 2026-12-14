@@ -50,28 +50,27 @@ class FakeBackend:
 
 # 模拟器已连接，但前台应用不是游戏
 class GameInBackgroundDevice:
+    is_open = True
+
     def __init__(self):
         self.calls = []
 
-    def check_game_alive(self):
+    def is_game_running(self):
         return False
 
-    def close_current_app(self):
-        self.calls.append("close_current_app")
+    def stop_game(self):
+        self.calls.append("stop_game")
         return True
 
-    def close_simulator(self):
-        self.calls.append("close_simulator")
+    def close_emulator(self):
+        self.calls.append("close_emulator")
 
 
 class ConnectedMumu(MumuBackend):
     def __init__(self, device):
         super().__init__(SimpleNamespace())
-        self.device = device
+        self._device = device
         self.calls = device.calls
-
-    def _device(self):
-        return self.device
 
 
 def run(backend, suspended=False):
@@ -113,6 +112,6 @@ def test_after_completion_exits_game_and_emulator_according_to_backend_capabilit
         "pc": {"calls": ["stop_game"], "exit_aalc": True},
         "mumu": {"calls": ["stop_game", "close_emulator"], "exit_aalc": True},
         "adb": {"calls": ["stop_game"], "exit_aalc": True},
-        "mumu_game_in_background": {"calls": ["close_current_app", "close_simulator"], "exit_aalc": True},
+        "mumu_game_in_background": {"calls": ["stop_game", "close_emulator"], "exit_aalc": True},
         "queued": {"calls": [], "exit_aalc": False},
     }

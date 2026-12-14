@@ -154,7 +154,8 @@ os_flags.OS_NAME = "linux"
 
 import module.controller
 from module.controller.adb import AdbBackend
-from module.controller.adb.device import SimulatorControl
+from module.controller.adb.input import AdbInput
+from module.controller.bluestacks.device import BlueStacksDevice
 import module.automation
 
 print("ok")
