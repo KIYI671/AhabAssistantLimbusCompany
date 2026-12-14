@@ -101,16 +101,6 @@ def to_get_reward():
         back_init_menu()
 
 
-def init_game():
-    log.debug("初始化游戏")
-    backend = get_active_backend()
-    log.debug(f"使用游戏控制后端: {backend.capabilities.display_name}")
-    backend.connect()
-    auto.init_input()
-    backend.start_game()
-    backend.prepare_window()
-
-
 def _warn_if_game_monitor_hdr_enabled(hooks: TaskHooks | None = None) -> None:
     backend = get_active_backend()
     if not backend.capabilities.supports_hdr_check or not bool(cfg.get_value("experimental_hdr_warning", True)):
@@ -268,7 +258,7 @@ def script_task(hooks: TaskHooks | None = None) -> None | int:
 def _run_script_tasks(backend: GameBackend, active_hooks: TaskHooks) -> None | int:
     start_time = time()
     # 获取（启动）游戏对游戏窗口进行设置
-    init_game()
+    auto.init_game()
     _warn_if_game_monitor_hdr_enabled(active_hooks)
 
     if cfg.skip_enkephalin:

@@ -235,10 +235,8 @@ class SchemacraftRunner:
         hwnd = None
         backend = get_active_backend()
         if backend.capabilities.is_emulator:
-            from tasks.base.script_task_scheme import init_game
-
             self._emit_status("正在连接模拟器")
-            init_game()
+            auto.init_game()
             require_foreground = False
             log.info("图式构筑：已连接模拟器，使用截图和触控")
         else:

@@ -43,9 +43,7 @@ class ProductionRunner:
     ) -> None:
         while self.production_running:
             try:
-                from tasks.base.script_task_scheme import init_game
-
-                init_game()
+                auto.init_game()
                 self._init_retry_count = 0
                 self._set_win(on_error)
                 path_manager.initialize_paths(reset_eliminations=False)
@@ -135,9 +133,7 @@ class ProductionRunner:
             self._last_back_init_restart_time = now
             try:
                 kill_game()
-                from tasks.base.script_task_scheme import init_game
-
-                init_game()
+                auto.init_game()
                 self._set_win(on_error)
             except userStopError:
                 raise

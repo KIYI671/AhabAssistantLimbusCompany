@@ -41,9 +41,7 @@ class InfiniteBattleRunner:
     ) -> None:
         if not self.initialized:
             try:
-                from tasks.base.script_task_scheme import init_game
-
-                init_game()
+                auto.init_game()
                 self._set_win(on_error)
                 path_manager.initialize_paths(reset_eliminations=False)
                 auto.clear_img_cache()
