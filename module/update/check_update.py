@@ -320,7 +320,13 @@ def handle_update_status(
         if not show_update_dialog:
             return
 
-        messages_box = MessageBoxUpdate(update_thread.title, update_thread.content, self.window())
+        # 联网检查期间用户可能移动了窗口，创建模态弹窗前再校正一次位置。
+        window = self.window()
+        ensure_visible = getattr(window, "ensure_window_visible", None)
+        if callable(ensure_visible):
+            ensure_visible()
+
+        messages_box = MessageBoxUpdate(update_thread.title, update_thread.content, window)
         if messages_box.exec():
             # 如果用户确认更新，则从指定的URL下载更新资源
             assets_url = update_thread.get_assets_url()
