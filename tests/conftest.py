@@ -24,7 +24,13 @@ def run_scenario(tmp_path: Path) -> Callable[[str], Any]:
         result = subprocess.run(
             [sys.executable, "-c", code],
             cwd=tmp_path,
-            env={**os.environ, "PYTHONPATH": str(REPO_ROOT), "QT_QPA_PLATFORM": "offscreen"},
+            # 子进程默认按系统区域编码输出（英文 Windows 上是 cp1252，写不了中文），这里和下面的解码统一成 UTF-8
+            env={
+                **os.environ,
+                "PYTHONPATH": str(REPO_ROOT),
+                "QT_QPA_PLATFORM": "offscreen",
+                "PYTHONIOENCODING": "utf-8",
+            },
             capture_output=True,
             text=True,
             encoding="utf-8",
