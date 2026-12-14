@@ -2,7 +2,11 @@
 游戏控制后端：窗口、截图、键鼠输入、游戏启停与模拟器连接。
 
 业务层通过 `get_active_backend()` 拿到当前后端，只读 `capabilities`、只调 `GameBackend` 的方法。
-新平台（如 macOS PlayCover）在自己的模块里实现 `GameBackend`，再用 `register_backend()` 登记即可。
+
+一个后端一个包：`__init__.py` 放 `GameBackend` 子类和登记用的 `BackendSpec`，`capture.py` 截图，
+`input.py` 放 `AbstractInput` 子类，连接放在 `device.py`（安卓）或 `screen.py` / `game.py`（窗口和进程）。
+游戏跑在安卓里的后端继承 `android.AndroidBackend`。平台专属依赖只在方法里导入，任何系统都能导入本包。
+新平台（如 macOS PlayCover）照这个布局建包，再用 `register_backend()` 登记。
 """
 
 from .adb import ADB_SPEC
