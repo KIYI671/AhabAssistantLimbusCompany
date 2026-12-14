@@ -96,6 +96,12 @@ def theme_palette(is_dark: bool | None = None) -> ThemePalette:
     return _dark_palette() if is_dark else _light_palette()
 
 
+def attention_markup(text: str) -> str:
+    # 文案和翻译里用 <font color=red> 标出要提醒的字。纯红只点亮红色子像素，ClearType 下比白字糊，
+    # 深色底上对比度也只有 3.5:1，所以显示时换成当前主题的 attention 色
+    return text.replace("color=red", f"color={theme_palette().attention.name()}")
+
+
 # 强调色
 class AccentTone(IntEnum):
     """强调色的深浅档，值是强调色所占的百分比，其余部分混白色；越往后越浅"""
