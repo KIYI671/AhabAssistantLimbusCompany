@@ -16,8 +16,6 @@ class Game(metaclass=SingletonMeta):
         self.log = logger
         self.process_name = cfg.game_process_name
         self.game_path_exists = True
-        self.last_check_time = None
-        self.check_in_short_time = 0
 
     def check_game_alive(self):
         """检查游戏是否存活：进程与主窗口都在才算存活。
@@ -49,18 +47,7 @@ class Game(metaclass=SingletonMeta):
     def start_game(self) -> bool:
         """启动游戏"""
         if self.check_game_alive():
-            if self.last_check_time is None or time() - self.last_check_time > 60:
-                self.last_check_time = time()
-                self.check_in_short_time = 0
-            else:
-                self.check_in_short_time += 1
-            if self.check_in_short_time > 5:
-                from tasks.base.retry import kill_game
-
-                kill_game()
-                self.check_in_short_time = 0
-            else:
-                return True
+            return True
 
         if not os.path.exists(self.game_path):
             self.log.error(f"游戏路径不存在：{self.game_path}，使用steam命令启动...")

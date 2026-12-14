@@ -36,6 +36,9 @@ _RENDER_SCALE_VALUE = "LocalSave.LocalGameOptionData_h467498167"
 # 结束游戏后先等 Steam 和进程收尾，再轮询确认进程消失
 _STOP_SETTLE_SECONDS = 10
 _STOP_WAIT_TIMEOUT = 30
+# 一分钟内被要求启动一个仍在运行的游戏超过 5 次，视为游戏卡住，先关掉再启动
+_RESTART_WINDOW_SECONDS = 60
+_MAX_STARTS_WHILE_RUNNING = 5
 
 
 class Win32Backend(GameBackend):
@@ -49,6 +52,8 @@ class Win32Backend(GameBackend):
         self._cfg = cfg
         # 缓存上次找到的游戏 PID，加快 is_game_running 的轮询
         self._game_pid: int | None = None
+        self._running_starts_since: float | None = None
+        self._running_starts = 0
 
     def connect(self) -> None:
         pass
@@ -62,6 +67,16 @@ class Win32Backend(GameBackend):
     def start_game(self) -> None:
         from module.game_and_screen import game_process, screen
 
+        if game_process.check_game_alive():
+            now = time()
+            if self._running_starts_since is None or now - self._running_starts_since > _RESTART_WINDOW_SECONDS:
+                self._running_starts_since = now
+                self._running_starts = 0
+            else:
+                self._running_starts += 1
+            if self._running_starts > _MAX_STARTS_WHILE_RUNNING:
+                self._running_starts = 0
+                self.stop_game()
         game_process.start_game()
         while not screen.init_handle():
             sleep(10)
