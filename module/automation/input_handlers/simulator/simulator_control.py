@@ -21,6 +21,7 @@ from .bluestacks_control import (
     is_local_adb_host,
 )
 from .pyminitouch import MNTDevice
+from .touch_geometry import TouchDeviceError
 
 T = TypeVar("T")
 ADB_CONNECT_TIMEOUT = 10.0
@@ -138,6 +139,8 @@ class SimulatorControl(AbstractInput):
 
     @staticmethod
     def _is_recoverable_connection_error(error: Exception) -> bool:
+        if isinstance(error, TouchDeviceError):
+            return False
         message = str(error).casefold()
         return isinstance(error, (AdbError, TimeoutError, BlueStacksAdbUnresponsiveError)) or any(
             marker.casefold() in message
@@ -443,6 +446,9 @@ class SimulatorControl(AbstractInput):
                 log.debug("连接成功，已将模拟器实例记录至 SimulatorControl.connection_device")
 
                 return self.simulator_device
+            except TouchDeviceError:
+                self.simulator_device = None
+                raise
             except AdbError as e:
                 last_error = e
                 adb_error_attempts += 1
