@@ -27,7 +27,6 @@ LEGACY_RUFF_ALLOWLIST = frozenset(
         "module/automation/input_handlers/simulator/pyminitouch/actions.py",
         "module/automation/screenshot.py",
         "module/config/__init__.py",
-        "module/config/config.py",
         "module/ocr/__init__.py",
         "module/resource_sync/__init__.py",
         "module/resource_sync/manifest.py",

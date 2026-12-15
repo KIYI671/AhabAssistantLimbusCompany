@@ -1,25 +1,27 @@
 from enum import Enum
 
-from PySide6.QtCore import QT_TRANSLATE_NOOP
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
 
 from app.mediator import Mediator
 from module.config import cfg
 
 mediator = Mediator()
 
-toggle_button_group = {}
-
 team_toggle_button_group = []
 
-task_check_box = []
-
-page_name_and_index = {
-    "set_windows": 0,
-    "daily_task": 1,
-    "get_reward": 2,
-    "buy_enkephalin": 3,
-    "mirror": 4,
+TASK_TITLES = {
+    "daily_task": QT_TRANSLATE_NOOP("CheckBoxWithButton", "日常任务"),
+    "get_reward": QT_TRANSLATE_NOOP("CheckBoxWithButton", "领取奖励"),
+    "buy_enkephalin": QT_TRANSLATE_NOOP("CheckBoxWithButton", "狂气换体"),
+    "mirror": QT_TRANSLATE_NOOP("CheckBoxWithButton", "坐牢设置"),
 }
+
+
+def task_title(task_id: str) -> str:
+    kind, separator, number = task_id.partition("#")
+    title = QCoreApplication.translate("CheckBoxWithButton", TASK_TITLES[kind])
+    return f"#{number} {title}" if separator else title
+
 
 set_win_size_options = {
     "1920*1080": 1080,

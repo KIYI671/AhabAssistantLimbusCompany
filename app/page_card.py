@@ -3,7 +3,7 @@ import os
 from markdown_it import MarkdownIt
 from markdown_it.common.utils import escapeHtml
 from mdit_py_plugins.anchors import anchors_plugin
-from PySide6.QtCore import QCoreApplication, Qt, QUrl
+from PySide6.QtCore import QCoreApplication, QSignalBlocker, Qt, QUrl
 from PySide6.QtGui import (
     QColor,
     QDesktopServices,
@@ -38,7 +38,7 @@ from app.base_combination import (
     MirrorTeamCombination,
     TextProgressBar,
 )
-from app.base_tools import BaseCheckBox, BaseComboBox
+from app.base_tools import BaseCheckBox, BaseComboBox, BaseSpinBox
 from app.common.ui_config import get_theme_aware_text_browser_qss
 from app.language_manager import LanguageManager
 from app.widget.custom_segmented_widget import CustomSegmentedWidget
@@ -52,6 +52,8 @@ from .markdown_it_imgdiv import imgdiv_plugin, render_div_close, render_div_open
 
 
 class PageCard(QFrame):
+    task_id: str | None = None
+
     def __init__(self, parent=None):
         super().__init__(parent=parent)
 
@@ -85,6 +87,30 @@ class PageCard(QFrame):
         self.scroll_advanced.enableTransparentBackground()
 
         self.__init_widget()
+
+    def bind_task(self, task_id: str):
+        self.task_id = task_id
+        with cfg.task_scope(task_id):
+            self.reload_task()
+
+    def reload_task(self):
+        """同类任务复用设置页，切换时阻断信号，避免把前一个实例的值写入新实例。"""
+        for box in self.findChildren(BaseCheckBox):
+            box.task_id = self.task_id
+            value = cfg.get_value(box.config_name)
+            if value is not None:
+                with QSignalBlocker(box.check_box):
+                    box.check_box.setChecked(bool(value))
+        for box in self.findChildren(BaseSpinBox):
+            box.task_id = self.task_id
+            with QSignalBlocker(box.spin_box):
+                box.spin_box.setValue(cfg.get_value(box.config_name))
+        for box in self.findChildren(BaseComboBox):
+            box.task_id = self.task_id
+            value = cfg.get_value(box.config_name)
+            with QSignalBlocker(box.combo_box):
+                index = next((i for i, option in enumerate(box.items.values()) if option == value), 0)
+                box.combo_box.setCurrentIndex(index)
 
     def set_pivot(self):
         self.pivot = CustomSegmentedWidget(self)
@@ -377,7 +403,7 @@ class PageLunacyToEnkephalin(PageCard):
         self.skip_enkephalin = BaseCheckBox(
             "skip_enkephalin",
             None,
-            QT_TRANSLATE_NOOP("BaseCheckBox", "不自动兑换脑啡肽 (?)"),
+            QT_TRANSLATE_NOOP("BaseCheckBox", "不自动兑换脑啡肽（全局）"),
             tips=QT_TRANSLATE_NOOP("BaseCheckBox", "勾选后除狂气换体以外不执行兑换脑啡肽的操作"),
             center=False,
         )
@@ -521,8 +547,14 @@ class PageMirror(PageCard):
         )
         self._on_keyboard_navigation_toggled(cfg.mirror_keyboard_navigation)
 
+    def reload_task(self):
+        cfg.normalize_and_sync_team_state(persist=False)
+        super().reload_task()
+        self._on_keyboard_navigation_toggled(cfg.mirror_keyboard_navigation)
+        self.refresh()
+
     def _on_keyboard_navigation_toggled(self, checked: bool):
-        if not checked and cfg.mirror_keyboard_simple_pathfinding:
+        if not checked and self.mirror_keyboard_simple_pathfinding.check_box.isChecked():
             self.mirror_keyboard_simple_pathfinding.set_check_false()
         self.mirror_keyboard_simple_pathfinding.set_box_enabled(checked)
 
@@ -548,7 +580,7 @@ class PageMirror(PageCard):
 
         self.card_layout.insertWidget(self.card_layout.count() - 1, self.mirror_count)
 
-    def _create_mirror_bar(self, current: int, total: int) -> TextProgressBar:
+    def _create_mirror_bar(self) -> TextProgressBar:
         """创建进度条"""
         bar = TextProgressBar(self)
         self.bar_layout = QVBoxLayout()
@@ -562,54 +594,30 @@ class PageMirror(PageCard):
         self.bar_layout.setContentsMargins(0, 0, 32, 0)
         self.card_layout.insertLayout(1, self.bar_layout)
 
-        QT_TRANSLATE_NOOP("PageCard", "镜 牢 进 度 ")
-        if cfg.hard_mirror:
-            text = self.tr("镜 牢 进 度 ( 困 难 ) ")
-        else:
-            text = self.tr("镜 牢 进 度 ( 普 通 ) ")
-
-        if total >= 9000:
-            bar.setFormat(f"{text}: %v / ∞")
-        else:
-            bar.setFormat(f"{text}: %v / %m")
-
-        bar.show()
-        bar.setRange(0, total)
-        bar.setValue(current)
-
         return bar
 
-    def update_mirror_bar(self, current: int, total: int):
-        """更新进度条 若不存在则新建"""
-        if self.bar is not None:
-            if cfg.hard_mirror:
-                text = self.tr("镜 牢 进 度 ( 困 难 ) ")
-            else:
-                text = self.tr("镜 牢 进 度 ( 普 通 ) ")
-            if total > self.bar.maximum() and total > 0:
-                self.bar.setRange(0, total)
-            self.bar.setValue(current)
-            if total >= 9000:
-                self.bar.specialValue = current
-                self.bar.setFormat(f"{text}: %raw / ∞")
-                self.bar.setValue(total)
-                self.bar.setUseAni(False)
-            elif total <= 0:
-                self.bar.hide()
-                self.bar.setFormat(f"{text}: %v / %m")
-            else:
-                if self.bar.isHidden():
-                    self.bar.show()
-                self.bar.setUseAni(True)
-                self.bar.setFormat(f"{text}: %v / %m")
+    def update_mirror_bar(self, current: int, total: int, hard: bool):
+        """显示执行中的实例进度，不读取界面正在编辑的镜牢配置。"""
+        if self.bar is None:
+            self.bar = self._create_mirror_bar()
+        self._running_hard = hard
+        text = self.tr("镜 牢 进 度 ( 困 难 ) ") if hard else self.tr("镜 牢 进 度 ( 普 通 ) ")
+        self.bar.setRange(0, total)
+        if total >= 9000:
+            self.bar.specialValue = current
+            self.bar.setFormat(f"{text}: %raw / ∞")
+            self.bar.setUseAni(False)
+            self.bar.setValue(total)
         else:
-            self.bar = self._create_mirror_bar(current, total)
+            self.bar.setFormat(f"{text}: %v / %m")
+            self.bar.setValue(current)
+        self.bar.show()
 
     def destroy_mirror_bar(self):
         """销毁进度条"""
         if self.bar is not None:
             log.info(
-                f"已完成{'困难镜牢' if cfg.hard_mirror else '普通镜牢'}进度 {self.bar.value() if self.bar.maximum() < 9000 else self.bar.specialValue} / {self.bar.maximum()}"
+                f"已完成{'困难镜牢' if self._running_hard else '普通镜牢'}进度 {self.bar.value() if self.bar.maximum() < 9000 else self.bar.specialValue} / {self.bar.maximum()}"
             )
             self.bar.deleteLater()
             self.bar = None
@@ -657,6 +665,7 @@ class PageMirror(PageCard):
                 cfg.config.teams[f"{number}"] = TeamSetting()
                 cfg.normalize_and_sync_team_state()
                 theme_list.create_team_weight_config(number)
+                self.refresh()
 
     def show_team_creation_menu(self):
         """显示菜单，提供从头创建队伍或从文件创建的选项"""
@@ -718,12 +727,6 @@ class PageMirror(PageCard):
         # 应用导入的设置
         try:
             apply_team_settings(team_num, team_setting, theme_pack_weight)
-
-            # 添加到 teams_be_select 和 teams_order
-            while len(cfg.config.teams_be_select) < team_num:
-                cfg.config.teams_be_select.append(False)
-            while len(cfg.config.teams_order) < team_num:
-                cfg.config.teams_order.append(0)
 
             # 刷新界面
             self.get_setting()
@@ -791,10 +794,14 @@ class PageMirror(PageCard):
 
     def refresh(self):
         mirror_teams = self.findChildren(MirrorTeamCombination)
-        teams_order = cfg.config.teams_order
+        with cfg.task_scope(self.task_id or "mirror"):
+            teams_order = cfg.teams_order
+            queue = cfg.teams_active_queue
         for team in mirror_teams:
+            team.box.task_id = self.task_id
             number = team.team_number
             idx = number - 1
+            team.box.set_checked(number in queue)
             if idx < len(teams_order) and teams_order[idx] != 0:
                 team.order.setText(str(teams_order[idx]))
             else:

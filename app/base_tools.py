@@ -22,7 +22,6 @@ from qfluentwidgets import (
     RoundMenu,
     SpinBox,
     SplitToolButton,
-    ToggleToolButton,
     ToolButton,
     ToolTipFilter,
     ToolTipPosition,
@@ -38,6 +37,16 @@ from module.config import cfg
 
 
 class BaseLayout(QFrame):
+    task_id: str | None = None
+
+    def save_option(self, value):
+        """设置页复用控件时，写入当前绑定的实例，其他界面仍使用原配置。"""
+        if self.task_id is None:
+            cfg.set_value(self.config_name, value)
+        else:
+            with cfg.task_scope(self.task_id):
+                cfg.set_value(self.config_name, value)
+
     def __init__(self, parent=None):
         super().__init__(parent=parent)
         self.hBoxLayout = QHBoxLayout(self)
@@ -174,10 +183,11 @@ class BaseCheckBox(BaseLayout):
         if cfg.get_value(self.config_name) is not None:
             if self.temporary and right_clicked is True:
                 checked = 2 * checked
-            cfg.set_value(self.config_name, checked)
+            self.save_option(checked)
         elif self.config_name.startswith("the_team_"):
             team_num = int(self.config_name.split("_")[-1])
-            cfg.set_team_enabled(team_num, checked)
+            with cfg.task_scope(self.task_id or "mirror"):
+                cfg.set_team_enabled(team_num, checked)
             mediator.refresh_teams_order.emit()
         elif self.config_name.startswith("autodaily"):
             mediator.autodaily_setting.emit(self.config_name)
@@ -275,36 +285,6 @@ class ToSettingButton(BaseButton):
         self.del_action.setText(self.tr("删除"))
         self.copy_settings.setText(self.tr("复制"))
         self.paste_settings.setText(self.tr("粘贴"))
-
-
-class ChangePageButton(BaseButton):
-    def __init__(
-        self,
-        config_name,
-        icon: Union[str, QIcon, FluentIconBase, None] = FIF.SETTING,
-        parent=None,
-    ):
-        super().__init__(config_name, parent=parent)
-
-        self.setFixedHeight(30)
-        self.setFixedWidth(50)
-
-        self.button = ToggleToolButton(icon, self)
-        toggle_button_group[config_name] = self.button
-        self.button.clicked.connect(self.on_click)
-
-        self.hBoxLayout.addWidget(self.button)
-
-    def on_click(self):
-        for d, button in toggle_button_group.items():
-            if button == self.button:
-                button.setChecked(True)
-                self.send_switch_signal(self.config_name)
-            else:
-                button.setChecked(False)
-
-    def send_switch_signal(self, target: str):
-        mediator.switch_page.emit(target)
 
 
 class SettingTeamsButton(BaseButton):
@@ -431,7 +411,7 @@ class BaseComboBox(BaseLayout):
         items_list = list(self.items.items())
         value = items_list[index][1]
         if cfg.get_value(self.config_name) is not None:
-            cfg.set_value(self.config_name, value)
+            self.save_option(value)
         else:
             self.send_switch_signal({self.config_name: value})
 
@@ -476,7 +456,7 @@ class BaseSpinBox(BaseLayout):
 
     def value_changed(self):
         if cfg.get_value(self.config_name) is not None:
-            cfg.set_value(self.config_name, self.spin_box.value())
+            self.save_option(self.spin_box.value())
 
 
 class BaseLineEdit(BaseLayout):

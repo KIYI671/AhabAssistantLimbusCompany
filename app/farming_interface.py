@@ -1,14 +1,16 @@
 import sys
 from typing import Callable
 
-from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, QTimer, Signal
 from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import QApplication, QDialog, QTextEdit
+from PySide6.QtWidgets import QApplication, QButtonGroup, QDialog, QTextEdit
 from qfluentwidgets import (
     BodyLabel,
     CheckBox,
     ComboBox,
     FlyoutViewBase,
+    MessageBox,
+    ScrollArea,
     PopUpAniStackedWidget,
     PrimaryPushButton,
     PushButton,
@@ -20,7 +22,7 @@ from qfluentwidgets import (
     setCustomStyleSheet,
 )
 
-from app import mediator
+from app import TASK_TITLES, mediator, task_title
 from app.base_combination import *
 from app.base_tools import *
 from app.common.ui_config import get_log_text_edit_qss, set_border_style
@@ -33,6 +35,7 @@ from app.page_card import (
     PageSetWindows,
 )
 from app.team_setting_card import TeamSettingCard
+from app.widget.draggable_task_list import DraggableTaskList
 from module.after_completion_types import (
     ACTION_EXIT_AALC,
     ACTION_EXIT_EMULATOR,
@@ -45,7 +48,8 @@ from module.after_completion_types import (
     normalize_after_completion_config,
 )
 from module.automation import auto
-from module.config import TeamSetting, cfg
+from module.config import cfg
+from module.config.task_queue import TASK_KINDS, task_kind
 from module.game_and_screen import screen
 from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
@@ -54,7 +58,7 @@ from module.system_actions import (
     get_after_completion_config,
     set_after_completion_config,
 )
-from tasks.base.script_task_scheme import my_script_task
+from tasks.base.script_task_scheme import mirror_run_counts, my_script_task, team_supports_mode
 from utils.utils import check_hard_mirror_time
 
 
@@ -376,6 +380,8 @@ class FarmingInterface(QWidget):
 
         self.interface_left = FarmingInterfaceLeft()
         self.interface_center = FarmingInterfaceCenter()
+        self.interface_left.page_selected.connect(self.interface_center.switch_to_page)
+        self.interface_left.restore_page()
         self.interface_right = FarmingInterfaceRight()
         self.listener = None
         self.hbox_layout_left.addWidget(self.interface_left)
@@ -418,7 +424,13 @@ class FarmingInterface(QWidget):
         super().resizeEvent(event)
 
 
+# 保持旧配置的页码稳定，与 Qt 页面插入顺序和用户排序无关。
+TASK_PAGES = ("set_windows", *TASK_KINDS)
+
+
 class FarmingInterfaceLeft(QWidget):
+    page_selected = Signal(str)
+
     def __init__(self, parent=None):
         super().__init__(parent=parent)
 
@@ -448,48 +460,38 @@ class FarmingInterfaceLeft(QWidget):
             "set_windows",
             QT_TRANSLATE_NOOP("CheckBoxWithButton", "窗口设置"),
             None,
-            "set_windows",
         )
         self.set_windows.set_box_enabled(False)
+        self.page_buttons = QButtonGroup(self)
+        self.page_buttons.addButton(self.set_windows.button)
+        self.set_windows.button.clicked.connect(lambda: self.page_selected.emit("set_windows"))
 
-        self.daily_task = CheckBoxWithButton(
-            "daily_task",
-            QT_TRANSLATE_NOOP("CheckBoxWithButton", "日常任务"),
-            None,
-            "daily_task",
-        )
+        self.task_scroll = ScrollArea(self)
+        self.task_scroll.setWidgetResizable(True)
+        self.task_scroll.enableTransparentBackground()
+        self.task_scroll.setMinimumHeight(168)
+        self.task_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.task_list = DraggableTaskList(self.task_scroll)
+        self.task_scroll.setWidget(self.task_list)
+        for task_id in cfg.task_order:
+            self._add_row(task_id)
+        self.task_list.order_changed.connect(lambda order: cfg.tasks.reorder(order))
+        self.task_list.remove_requested.connect(self._confirm_remove_task)
+        self.add_task_button = PushButton(FIF.ADD, self.tr("添加任务"), self)
+        self.add_task_button.clicked.connect(self._show_add_task_menu)
 
-        self.get_reward = CheckBoxWithButton(
-            "get_reward",
-            QT_TRANSLATE_NOOP("CheckBoxWithButton", "领取奖励"),
-            None,
-            "get_reward",
-        )
-        self.buy_enkephalin = CheckBoxWithButton(
-            "buy_enkephalin",
-            QT_TRANSLATE_NOOP("CheckBoxWithButton", "狂气换体"),
-            None,
-            "buy_enkephalin",
-        )
-        self.mirror = CheckBoxWithButton(
-            "mirror",
-            QT_TRANSLATE_NOOP("CheckBoxWithButton", "坐牢设置"),
-            None,
-            "mirror",
-        )
         self.resonate_with_Ahab = CheckBoxWithButton(
             "resonate_with_Ahab",
             QT_TRANSLATE_NOOP("CheckBoxWithButton", "亚哈共鸣"),
             None,
-            "resonate_with_Ahab",
         )
 
         self.resonate_with_Ahab.button.setEnabled(False)
 
-        self.select_all = NormalTextButton(QT_TRANSLATE_NOOP("NormalTextButton", "全选"), "select_all")
+        self.select_all = PushButton(self.tr("全选"), self)
         self.select_all.clicked.connect(self.select_all_function)
 
-        self.clear_all = NormalTextButton(QT_TRANSLATE_NOOP("NormalTextButton", "清空"), "clear_all")
+        self.clear_all = PushButton(self.tr("清空"), self)
         self.clear_all.clicked.connect(self.clear_all_function)
 
         self.then = BaseLabel(QT_TRANSLATE_NOOP("BaseLabel", "之后"))
@@ -512,14 +514,12 @@ class FarmingInterfaceLeft(QWidget):
 
     def __init_layout(self):
         self.setting_options.addWidget(self.set_windows)
-        self.setting_options.addWidget(self.daily_task)
-        self.setting_options.addWidget(self.get_reward)
-        self.setting_options.addWidget(self.buy_enkephalin)
-        self.setting_options.addWidget(self.mirror)
+        self.setting_options.addWidget(self.task_scroll, 1)
         self.setting_options.addWidget(self.resonate_with_Ahab)
         self.setting_layout.addLayout(self.setting_options)
 
         self.hbox_button = QHBoxLayout()
+        self.hbox_button.addWidget(self.add_task_button)
         self.hbox_button.addWidget(self.select_all)
         self.hbox_button.addWidget(self.clear_all)
 
@@ -533,15 +533,73 @@ class FarmingInterfaceLeft(QWidget):
         self.action_button_layout.addWidget(self.pause_resume_button)
         self.hbox_layout.addLayout(self.action_button_layout)
 
-    @staticmethod
-    def select_all_function():
-        for check_box in task_check_box[:5]:
-            check_box.setChecked(True)
+    def restore_page(self):
+        saved = cfg.default_page
+        if isinstance(saved, int) and 0 <= saved < len(TASK_PAGES):
+            saved = TASK_PAGES[saved]
+        row = self.task_list.rows.get(saved)
+        button = row.settings if row else self.set_windows.button
+        button.click()
+        if row:
+            QTimer.singleShot(0, row, lambda: self.task_scroll.ensureWidgetVisible(row, 0, 4))
 
-    @staticmethod
-    def clear_all_function():
-        for check_box in task_check_box[1:5]:
-            check_box.setChecked(False)
+    def _add_row(self, task_id: str):
+        row = self.task_list.add_task(task_id, task_title(task_id), cfg.tasks.enabled(task_id))
+        row.check_box.toggled.connect(lambda enabled: cfg.tasks.set_enabled(task_id, enabled))
+        self.page_buttons.addButton(row.settings)
+        row.settings.clicked.connect(lambda: self.page_selected.emit(task_id))
+        return row
+
+    def _show_add_task_menu(self):
+        menu = RoundMenu(parent=self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        for kind in TASK_TITLES:
+            action = Action(task_title(kind), menu)
+            action.triggered.connect(lambda checked=False, name=kind: self.add_task(name))
+            menu.addAction(action)
+        menu.exec(self.add_task_button.mapToGlobal(self.add_task_button.rect().bottomLeft()))
+
+    def add_task(self, kind: str):
+        if not self.add_task_button.isEnabled():
+            return
+        task_id = cfg.tasks.add(kind)
+        row = self._add_row(task_id)
+        row.show()
+        row.settings.click()
+        QTimer.singleShot(0, self.task_scroll, self._scroll_to_last_task)
+
+    def _scroll_to_last_task(self):
+        bar = self.task_scroll.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
+    def _confirm_remove_task(self, task_id: str):
+        question = self.tr("从任务列表中删除「{0}」？").format(task_title(task_id))
+        if MessageBox(self.tr("删除任务"), question, self.window()).exec():
+            self.remove_task(task_id)
+
+    def remove_task(self, task_id: str):
+        if not self.add_task_button.isEnabled() or task_id not in self.task_list.rows:
+            return
+        button = self.task_list.rows[task_id].settings
+        if button.isChecked():
+            self.set_windows.button.click()
+        self.page_buttons.removeButton(button)
+        self.task_list.remove_task(task_id)
+        cfg.tasks.remove(task_id)
+
+    def select_schedule(self, schedule: str):
+        selected = cfg.tasks.scheduled(schedule)
+        for task_id, row in self.task_list.rows.items():
+            row.check_box.setChecked(task_id in selected)
+
+    def select_all_function(self):
+        self.set_windows.box.set_check_true()
+        for row in self.task_list.rows.values():
+            row.check_box.setChecked(True)
+
+    def clear_all_function(self):
+        for row in self.task_list.rows.values():
+            row.check_box.setChecked(False)
 
     def stop_AALC(self):
         log.debug("即将关闭AALC")
@@ -558,71 +616,53 @@ class FarmingInterfaceLeft(QWidget):
             mediator.save_warning.emit()
             return False
 
-        if cfg.mirror:
-            # 判断是否启用了自动切换困牢
-            if cfg.auto_hard_mirror:
-                from datetime import datetime
-
-                if cfg.last_auto_change == 1715990400:
-                    cfg.set_value("last_auto_change", datetime.now().timestamp())
-                    cfg.flush()
-                if check_hard_mirror_time():
-                    log.info("识别到新的困牢周期，自动切换困难镜牢，设置困牢次数为3")
-                    cfg.set_value("last_auto_change", datetime.now().timestamp())
-                    cfg.set_value("hard_mirror", True)
-                    cfg.set_value("hard_mirror_chance", 3)
-                    cfg.flush()
-                # 自动切换到困难模式时，同步保留困难模式开关状态
-                if cfg.hard_mirror_chance > 0:
-                    cfg.set_value("hard_mirror", True)
-                    log.debug(f"困难镜牢模式启用中，剩余次数：{cfg.hard_mirror_chance}")
-
-            # 检查队伍配置状况
-            teams_be_select = sum(1 for team in cfg.teams_be_select if team)
-            if teams_be_select != cfg.teams_be_select_num:
-                cfg.normalize_and_sync_team_state()
-                cfg.flush()
-
-            if cfg.teams_be_select_num == 0:
-                message = self.tr("没有启用任何队伍，请选择一个队伍进行镜牢任务")
-                mediator.warning.emit(message)
-                return False
-
-            # 检测是否有未配置角色选择的队伍
-            teams_be_select = cfg.get_value("teams_be_select")
-            for index in (i for i, t in enumerate(teams_be_select) if t is True):
-                team_setting: TeamSetting = cfg.config.teams[f"{index + 1}"]
-                if team_setting.sinners_be_select == 0:
-                    message = self.tr("存在未配置角色选择的队伍：TEAM_{0}")
-                    mediator.warning.emit(message.format(index + 1))
-                    return False
-
-            # 检测配置的队伍能否顺利执行
-            useful = False
-            hard = bool(cfg.hard_mirror)
-            teams_be_select = cfg.get_value("teams_be_select")
-            for index in (i for i, t in enumerate(teams_be_select) if t is True):
-                team_setting: TeamSetting = cfg.config.teams[f"{index + 1}"]
-                if team_setting.fixed_team_use is False:
-                    useful = True
-                    break
-                if team_setting.fixed_team_use_select == 1 and hard is False:
-                    useful = True
-                    break
-                if team_setting.fixed_team_use_select == 0 and hard is True:
-                    useful = True
-                    break
-            if useful is False:
-                if hard:
-                    message = self.tr("启用了困牢，但是无可用于困牢的队伍")
-                else:
-                    message = self.tr("启用了普牢，但是无可用于普牢的队伍")
-                mediator.warning.emit(message)
-                return False
-
-        if cfg.daily_task is False and cfg.get_reward is False and cfg.buy_enkephalin is False and cfg.mirror is False:
+        selected = cfg.tasks.selected()
+        if not selected:
             mediator.tasks_warning.emit()
             return False
+        return self._check_mirrors([key for key in selected if task_kind(key) == "mirror"])
+
+    def _check_mirrors(self, mirrors: list[str]) -> bool:
+        if mirrors and cfg.auto_hard_mirror:
+            from datetime import datetime
+
+            if cfg.last_auto_change == 1715990400:
+                cfg.set_value("last_auto_change", datetime.now().timestamp())
+                cfg.flush()
+            if check_hard_mirror_time():
+                log.info("识别到新的困牢周期，自动切换困难镜牢，设置困牢次数为3")
+                cfg.set_value("last_auto_change", datetime.now().timestamp())
+                cfg.set_value("hard_mirror_chance", 3)
+                cfg.flush()
+
+        # 预检只模拟周次数的消耗。实际次数由执行线程在每次成功后扣除。
+        remaining = cfg.hard_mirror_chance
+        for task_id in mirrors:
+            with cfg.task_scope(task_id):
+                hard, normal = mirror_run_counts(remaining)
+                remaining -= hard
+                warning = self._mirror_warning(hard, normal)
+            if warning:
+                self.task_list.rows[task_id].settings.click()
+                mediator.warning.emit(f"{task_title(task_id)} · {warning}")
+                return False
+        return True
+
+    def _mirror_warning(self, hard: int, normal: int) -> str | None:
+        if not (hard or normal):
+            return None
+        cfg.normalize_and_sync_team_state(persist=False)
+        teams = {n: cfg.config.teams[str(n)] for n in cfg.teams_active_queue}
+        if not teams:
+            return self.tr("没有启用任何队伍，请选择一个队伍进行镜牢任务")
+        for number, team in teams.items():
+            if team.sinners_be_select == 0:
+                return self.tr("存在未配置角色选择的队伍：TEAM_{0}").format(number)
+        if hard and not any(team_supports_mode(team, True) for team in teams.values()):
+            return self.tr("启用了困牢，但是无可用于困牢的队伍")
+        if normal and not any(team_supports_mode(team, False) for team in teams.values()):
+            return self.tr("启用了普牢，但是无可用于普牢的队伍")
+        return None
 
     def start_and_stop_tasks(self):
         # 设置按下启动与停止按钮时，其他模块的启用与停用
@@ -707,6 +747,7 @@ class FarmingInterfaceLeft(QWidget):
             if isinstance(
                 child,
                 (
+                    DraggableTaskList,
                     ToSettingButton,
                     CheckBox,
                     PushButton,
@@ -731,6 +772,7 @@ class FarmingInterfaceLeft(QWidget):
             if isinstance(
                 child,
                 (
+                    DraggableTaskList,
                     ToSettingButton,
                     CheckBox,
                     PushButton,
@@ -809,78 +851,49 @@ class FarmingInterfaceLeft(QWidget):
 
     def retranslateUi(self):
         self.set_windows.retranslateUi()
-        self.daily_task.retranslateUi()
-        self.get_reward.retranslateUi()
-        self.buy_enkephalin.retranslateUi()
-        self.mirror.retranslateUi()
+        self.add_task_button.setText(self.tr("添加任务"))
         self.resonate_with_Ahab.retranslateUi()
+        for task_id in self.task_list.rows:
+            self.task_list.set_title(task_id, task_title(task_id))
 
         self.then.retranslateUi()
         self.after_completion_selector.retranslateUi()
-        self.select_all.retranslateUi()
-        self.clear_all.retranslateUi()
+        self.select_all.setText(self.tr("全选"))
+        self.clear_all.setText(self.tr("清空"))
         self.sync_pause_resume_button()
 
 
 class FarmingInterfaceCenter(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
-
         self.setObjectName("FarmingInterfaceCenter")
-        self.__init_widget()
-        self.__init_card()
-        self.__init_layout()
-        self.__init_setting()
-
-        self.connect_mediator()
-
+        self.setting_page = PopUpAniStackedWidget(self)
+        self.pages = {
+            "set_windows": PageSetWindows(self),
+            "daily_task": PageDailyTask(self),
+            "get_reward": PageGetPrize(self),
+            "buy_enkephalin": PageLunacyToEnkephalin(self),
+            "mirror": PageMirror(self),
+        }
+        for page in self.pages.values():
+            self.setting_page.addWidget(page)
+        QVBoxLayout(self).addWidget(self.setting_page)
         LanguageManager().register_component(self)
 
-    def __init_widget(self):
-        # self.setting_box = CardWidget()
-        self.vbox = QVBoxLayout(self)
-
-        self.setting_page = PopUpAniStackedWidget(self)
-
-    def __init_card(self):
-        self.set_windows = PageSetWindows(self)
-        self.daily_task = PageDailyTask(self)
-        self.get_reward = PageGetPrize(self)
-        self.buy_enkephalin = PageLunacyToEnkephalin(self)
-        self.mirror = PageMirror(self)
-
-    def __init_layout(self):
-        self.setting_page.addWidget(self.set_windows)
-        self.setting_page.addWidget(self.daily_task)
-        self.setting_page.addWidget(self.get_reward)
-        self.setting_page.addWidget(self.buy_enkephalin)
-        self.setting_page.addWidget(self.mirror)
-        self.vbox.addWidget(self.setting_page)
-        # self.setting_box.setLayout(self.vbox)
-
-    def __init_setting(self):
-        self.setting_page.setCurrentIndex(cfg.get_value("default_page"))
-        list(toggle_button_group.items())[cfg.get_value("default_page")][1].setChecked(True)
-
-    def switch_to_page(self, target: str):
-        try:
-            """切换页面（带越界保护）"""
-            page_index = page_name_and_index[target]
-            self.setting_page.setCurrentIndex(page_index)  # 当调用 setCurrentIndex 时，StackedWidget 会自动播放过渡动画
-            cfg.set_value("default_page", page_index)
-        except Exception as e:
-            log.error(f"【异常】switch_to_page 出错：{type(e).__name__}:{e}")
-
-    def connect_mediator(self):
-        # 连接所有可能信号
-        mediator.switch_page.connect(self.switch_to_page)
+    def switch_to_page(self, task_id: str):
+        kind = task_kind(task_id)
+        page = self.pages[kind]
+        if kind != "set_windows":
+            page.bind_task(task_id)
+        self.setting_page.setCurrentWidget(page)
+        # 原有任务继续使用固定页面编号，额外实例保存稳定的任务 ID。
+        saved = TASK_PAGES.index(task_id) if task_id in TASK_PAGES else task_id
+        if cfg.default_page != saved:
+            cfg.set_value("default_page", saved)
 
     def retranslateUi(self):
-        self.set_windows.retranslateUi()
-        self.daily_task.retranslateUi()
-        self.get_reward.retranslateUi()
-        self.buy_enkephalin.retranslateUi()
-        self.mirror.retranslateUi()
+        for page in self.pages.values():
+            page.retranslateUi()
 
 
 class FarmingInterfaceRight(QWidget):

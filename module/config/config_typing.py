@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 
 class TeamSetting(BaseModel):
@@ -204,6 +204,14 @@ class TeamSetting(BaseModel):
     mirror_normal_count: int = 0
     """普通镜牢次数"""
 
+class TaskInstance(BaseModel):
+    """额外的任务实例。原有四项仍直接使用顶层配置。"""
+
+    enabled: bool = False
+    options: dict[str, bool | int | list[int] | list[bool]] = Field(default_factory=dict)
+    schedules: list[str] = Field(default_factory=list)
+
+
 class ConfigModel(BaseModel):
     """配置模型"""
 
@@ -393,7 +401,7 @@ class ConfigModel(BaseModel):
     image_resource_source: str
     """图片资源同步源"""
 
-    default_page: int
+    default_page: int | str
     """保存启动后的页面"""
 
     set_windows: bool
@@ -410,6 +418,12 @@ class ConfigModel(BaseModel):
 
     select_team_by_order: bool
     """是否按顺序（而非名称）选择队伍"""
+
+    task_order: List[str]
+    """长草页主任务的显示和执行顺序"""
+
+    task_settings: dict[str, TaskInstance]
+    """额外任务实例的独立设置和定时计划"""
 
     daily_task: bool
     """是否进行日常本"""

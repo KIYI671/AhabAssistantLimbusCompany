@@ -40,6 +40,15 @@ For additional support regarding external scripts, please refer to [Third-Party 
 
 #### ⑥ Select the tasks to run on start (Win-Settings always runs; Ahab-Res currently has nothing to configure)
 
+Use **Add Task** to add another copy of any task. For example, run EXP, collect mail, then run Thread with a different team. Each copy starts unchecked with its own settings copied from the original. Click its gear to edit it. The number stays with the task when you move it.
+
+- Drag a handle or focus it and press ↑ / ↓ to reorder tasks while idle. Press Esc or release outside the list to cancel.
+- **Clear** unchecks tasks. The trash button removes a task after confirmation. Removing a copy also deletes its settings and schedule selections. Adding an original task back restores its settings.
+- Manual and scheduled runs follow the saved order. Select copies separately in each schedule. Existing schedules skip new copies.
+- Each Mirror Dungeon task has its own team selection and rotation. Team definitions, the weekly hard-mode allowance and the global skip auto assembly option are shared.
+
+Keep infinite Mirror Dungeon runs last so other tasks can finish. The dungeon option to claim rewards again still applies independently.
+
 #### ⑦ Click a gear to open that task's settings page (each page is explained below)
 
 #### ⑧ Select or clear all tasks

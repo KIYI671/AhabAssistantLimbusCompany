@@ -262,8 +262,8 @@
     </message>
     <message>
         <location filename="../app/page_card.py" line="379"/>
-        <source>不自动兑换脑啡肽 (?)</source>
-        <translation>Skip Auto Enkephalin Module Assembly (?)</translation>
+        <source>不自动兑换脑啡肽（全局）</source>
+        <translation>Skip Auto Module Assembly (Global)</translation>
     </message>
     <message>
         <location filename="../app/page_card.py" line="380"/>
@@ -1203,17 +1203,17 @@ Right-click to save this setting as the default.</translation>
     <message>
         <location filename="../app/farming_interface.py" line="464"/>
         <source>领取奖励</source>
-        <translation>Claim Rewards</translation>
+        <translation>Rewards</translation>
     </message>
     <message>
         <location filename="../app/farming_interface.py" line="470"/>
         <source>狂气换体</source>
-        <translation>Refill Enkephalin</translation>
+        <translation>Refill</translation>
     </message>
     <message>
         <location filename="../app/farming_interface.py" line="476"/>
         <source>坐牢设置</source>
-        <translation>Mirror Dungeon Config</translation>
+        <translation>Dungeon</translation>
     </message>
     <message>
         <location filename="../app/farming_interface.py" line="482"/>
@@ -1683,7 +1683,42 @@ The code will overwrite your current team settings.</translation>
     </message>
 </context>
 <context>
+    <name>DraggableTaskList</name>
+    <message>
+        <source>删除任务：{0}</source>
+        <translation>Remove {0}</translation>
+    </message>
+    <message>
+        <source>调整顺序：{0}</source>
+        <translation>Reorder {0}</translation>
+    </message>
+    <message>
+        <source>拖动或按 ↑ / ↓ 调整执行顺序，按 Esc 取消拖动</source>
+        <translation>Drag or press ↑ / ↓ to reorder tasks. Press Esc to cancel dragging.</translation>
+    </message>
+</context>
+<context>
     <name>FarmingInterfaceLeft</name>
+    <message>
+        <source>添加任务</source>
+        <translation>Add Task</translation>
+    </message>
+    <message>
+        <source>删除任务</source>
+        <translation>Remove Task</translation>
+    </message>
+    <message>
+        <source>从任务列表中删除「{0}」？</source>
+        <translation>Remove “{0}” from the task list?</translation>
+    </message>
+    <message>
+        <source>全选</source>
+        <translation>All</translation>
+    </message>
+    <message>
+        <source>清空</source>
+        <translation>Clear</translation>
+    </message>
     <message>
         <location filename="../app/farming_interface.py" line="597"/>
         <source>存在未配置角色选择的队伍：TEAM_{0}</source>

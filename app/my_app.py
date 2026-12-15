@@ -392,23 +392,7 @@ class MainWindow(FramelessWindow):
                         parsed_actions = actions
                         parsed_power_action = power_action
                         exit_type = 0
-                        autodaily_task = cfg.get_value(argv[index + 1] + "_task")
-                        if autodaily_task[0]:
-                            self.farming_interface.interface_left.daily_task.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.daily_task.box.set_check_false()
-                        if autodaily_task[1]:
-                            self.farming_interface.interface_left.get_reward.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.get_reward.box.set_check_false()
-                        if autodaily_task[2]:
-                            self.farming_interface.interface_left.buy_enkephalin.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.buy_enkephalin.box.set_check_false()
-                        if autodaily_task[3]:
-                            self.farming_interface.interface_left.mirror.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.mirror.box.set_check_false()
+                        self.farming_interface.interface_left.select_schedule(argv[index + 1])
                     else:
                         exit_type = int(argv[index + 1])
                         if exit_type < 0 or exit_type > 8:

@@ -92,6 +92,10 @@ set_reduce_miscontact: True # 是否防止误触
 
 select_team_by_order: False # 是否按顺序(而非名称)选择队伍
 
+# 长草页从上到下的执行顺序，未勾选的任务会跳过
+task_order: [daily_task, get_reward, buy_enkephalin, mirror]
+task_settings: {} # 同类任务的额外实例，如 daily_task#2，编号不随排序变化
+
 # 是否进行日常本
 daily_task: False # 是否进行日常本
 set_EXP_count: 1 # 设置经验本的次数

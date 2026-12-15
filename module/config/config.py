@@ -2,6 +2,8 @@ import atexit
 import copy
 import sys
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from time import localtime, strftime, time
 from typing import Any, Optional
@@ -19,10 +21,12 @@ from module.logger import log
 from utils.singletonmeta import SingletonMeta
 
 from .config_typing import ConfigModel, TeamSetting
+from .task_queue import TaskQueue, load_task_queue, task_kind
 
 
 class Config(metaclass=SingletonMeta):
     def __init__(self, version_path, example_path, config_path, backup_path: str = "config_backup"):
+        self._task_options = ContextVar("task_options", default=None)
         self.yaml = YAML()
         # 并发与延迟写控制
         self._lock = threading.RLock()
@@ -44,7 +48,7 @@ class Config(metaclass=SingletonMeta):
 
         # 默认值全部来自 example.yaml（单一来源）；ConfigModel 只负责类型与校验，不再硬编码默认值
         self._defaults: dict = self._load_default_config()
-        self.config = ConfigModel(**self._defaults)
+        self._set_model(ConfigModel(**self._defaults))
 
         # 加载实际配置，此方法会根据实际配置覆盖默认配置
         self._load_config()
@@ -210,6 +214,23 @@ class Config(metaclass=SingletonMeta):
         except FileNotFoundError:
             sys.exit("默认配置文件未找到")
 
+    def _set_model(self, model: ConfigModel) -> None:
+        self.config = model
+        self.tasks = TaskQueue(model, self._lock, self.save)
+
+    @contextmanager
+    def task_scope(self, task_id: str):
+        """仅在当前调用链内读写实例选项。退出、异常或切换线程不影响其他任务。"""
+        token = self._task_options.set(self.tasks.options(task_id))
+        try:
+            yield
+        finally:
+            self._task_options.reset(token)
+
+    def _options_for(self, key: str) -> dict | None:
+        options = self._task_options.get()
+        return options if options and key in options else None
+
     def _load_config(self, path: str | Path | None = None) -> None:
         """加载用户配置文件，如未找到则保存默认配置"""
         if isinstance(path, str):
@@ -254,7 +275,7 @@ class Config(metaclass=SingletonMeta):
                     loaded_config["config_version"] = self.config.config_version
                     self._old_version_cfg_upgrade(saved_version, loaded_config)
                 # 使用更新后的配置初始化 Config 对象
-                self.config = ConfigModel(**{**self._defaults, **loaded_config})
+                self._set_model(load_task_queue(self._defaults, loaded_config))
                 queue_in_loaded_config = loaded_config.get("teams_active_queue")
                 if queue_in_loaded_config is None:
                     normalized_queue = self._normalize_team_queue(self.migrate_legacy_team_queue())
@@ -345,14 +366,12 @@ class Config(metaclass=SingletonMeta):
 
     def get_value(self, key: str, default: Any = None, *, config_obj: Optional[BaseModel] = None) -> Any:
         """获取配置项的值, 如果是可变对象，则返回其指针"""
-        if config_obj is not None:
-            value = getattr(config_obj, key, default)
-        else:
-            try:
-                value = getattr(self.config, key, default)
-            except:
-                value = default
-        return value
+        if config_obj is None:
+            options = self._options_for(key)
+            if options is not None:
+                return options[key]
+            config_obj = self.config
+        return getattr(config_obj, key, default)
 
     def get_team_numbers(self) -> list[int]:
         """获取所有已配置的队伍编号，返回排序后的列表"""
@@ -441,12 +460,11 @@ class Config(metaclass=SingletonMeta):
 
     def reindex_team_queue(self, old_to_new: dict[int, int]) -> None:
         """根据 old_to_new 映射重新索引队列（队伍编号压缩后调用）"""
-        queue = []
-        for team_num in self.get_value("teams_active_queue", []) or []:
-            new_team_num = old_to_new.get(team_num)
-            if isinstance(new_team_num, int):
-                queue.append(new_team_num)
-        self._sync_legacy_team_state(self._normalize_team_queue(queue))
+        # 编队库共享，删除或重编号时必须同步所有镜牢实例。
+        for task_id in ["mirror", *(key for key in self.task_settings if task_kind(key) == "mirror")]:
+            with self.task_scope(task_id):
+                queue = [old_to_new[n] for n in self.teams_active_queue if n in old_to_new]
+                self._sync_legacy_team_state(self._normalize_team_queue(queue))
         self.save()
 
     def rotate_team_queue(self) -> None:
@@ -549,7 +567,7 @@ class Config(metaclass=SingletonMeta):
             with open(path, "r", encoding="utf-8") as file:
                 loaded_config = self.yaml.load(file)
             if loaded_config:
-                self.config = ConfigModel(**{**self._defaults, **loaded_config})
+                self._set_model(load_task_queue(self._defaults, loaded_config))
                 queue_in_loaded_config = loaded_config.get("teams_active_queue")
                 if queue_in_loaded_config is None:
                     normalized_queue = self._normalize_team_queue(self.migrate_legacy_team_queue())
@@ -569,6 +587,8 @@ class Config(metaclass=SingletonMeta):
             self.just_load_config()
         if isinstance(value, (list, dict, set)):
             value = copy.deepcopy(value)
+        if config_obj is None:
+            config_obj = self._options_for(key)
         if isinstance(config_obj, BaseModel):
             setattr(config_obj, key, value)
         elif isinstance(config_obj, dict):

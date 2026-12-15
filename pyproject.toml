@@ -63,6 +63,7 @@ files = [
     "app/page_card.py",
     "app/setting_interface.py",
     "app/farming_interface.py",
+    "app/widget/draggable_task_list.py",
     "app/tools_interface.py",
     "app/team_setting_card.py",
     "app/common/ui_config.py",
