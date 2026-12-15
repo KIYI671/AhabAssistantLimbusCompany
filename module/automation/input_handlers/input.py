@@ -7,7 +7,6 @@ import pyperclip
 
 from module.config import cfg
 from utils.os_flags import IS_WINDOWS
-from utils.singletonmeta import SingletonMeta
 
 from ...game_and_screen import screen
 from ...logger import log
@@ -141,7 +140,7 @@ class WinAbstractInput(AbstractInput):
         return MESSAGE_KEY_WPARAMS.get(vk, vk)
 
 
-class Input(WinAbstractInput, metaclass=SingletonMeta):
+class Input(WinAbstractInput):
     """基于 `pyautogui` 的输入类, 仅支持前台操作"""
 
     # 禁用pyautogui的失败安全特性，防止意外中断
@@ -317,7 +316,7 @@ class Input(WinAbstractInput, metaclass=SingletonMeta):
         pyautogui.hotkey("ctrl", "v")
 
 
-class BackgroundInput(WinAbstractInput, metaclass=SingletonMeta):
+class BackgroundInput(WinAbstractInput):
     """基于 `pywin32` 的输入类, 支持后台操作
     \n 除了不支持滚轮事件, 其余同 `Input` 类
     """
@@ -686,7 +685,7 @@ class BackgroundInput(WinAbstractInput, metaclass=SingletonMeta):
                 log.error(f"鼠标移动失败: {type(e)}: {e}")
 
 
-class WindowMoveInput(WinAbstractInput, metaclass=SingletonMeta):
+class WindowMoveInput(WinAbstractInput):
     """基于移动窗口位置改变光标相对位置的输入方式"""
 
     def mouse_to_blank(self, coordinate=(1, 1), move_back=False) -> None:
