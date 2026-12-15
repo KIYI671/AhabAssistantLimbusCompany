@@ -21,7 +21,7 @@ from .bluestacks_control import (
     is_local_adb_host,
 )
 from .pyminitouch import MNTDevice
-from .touch_geometry import TouchDeviceError
+from .touch_geometry import TouchDeviceError, TouchGeometry, parse_wm_size, select_display_touchscreen
 
 T = TypeVar("T")
 ADB_CONNECT_TIMEOUT = 10.0
@@ -171,6 +171,9 @@ class SimulatorControl(AbstractInput):
         self.simulator_device = None
         self.simulator_control = None
         self.simulator_port = None
+        self.simulator_max_x = None
+        self.simulator_max_y = None
+        self.simulator_bluestacks = False
         SimulatorControl.connection_device = None
 
     def _restart_unresponsive_local_bluestacks(self, reason: Exception) -> None:
@@ -398,10 +401,7 @@ class SimulatorControl(AbstractInput):
                 log.debug(f"关闭蓝叠前停止 minitouch 失败: {exc}")
         self.adb_disconnect()
         launcher.close(instance)
-        self.simulator_device = None
-        self.simulator_control = None
-        self.simulator_port = None
-        SimulatorControl.connection_device = None
+        self._clear_connection_state()
 
     def get_simulator(self):
         if self.simulator_device is not None:
@@ -416,8 +416,9 @@ class SimulatorControl(AbstractInput):
                     self.adb_connect()
 
                 self.simulator_device = adb.device(self.simulator_port)
+                self.simulator_bluestacks = getattr(cfg, "simulator_type", 10) == BLUESTACKS_SIMULATOR_TYPE
 
-                if getattr(cfg, "simulator_type", 10) == BLUESTACKS_SIMULATOR_TYPE:
+                if self.simulator_bluestacks:
                     self._wait_for_android_boot()
                     self._start_game_via_adb()
 
@@ -427,19 +428,10 @@ class SimulatorControl(AbstractInput):
                 # 通过序列号获取设备对象
                 self.simulator_control = MNTDevice(target_serial)
 
-                # 提取分辨率（如 1080x1920）
-                size_output = self.simulator_device.shell(["wm", "size"])
-                match = re.search(r"(\d+)x(\d+)", size_output)
-                if match:
-                    height = int(match.group(2))  # Y: 高度
-                    self.simulator_max_y = height
-                    width = int(match.group(1))  # X: 宽度
-                    self.simulator_max_x = width
-
-                    self.simulator_control.real_width = width
-                    self.simulator_control.real_height = height
-                    if int(self.simulator_control.connection.max_x) > 1440:
-                        self.simulator_bluestacks = True
+                # 自然方向的分辨率（如 1080x1920），旋转方向在每次手势前读取
+                self.simulator_max_x, self.simulator_max_y = parse_wm_size(
+                    self.simulator_device.shell(["wm", "size"])
+                )
 
                 SimulatorControl.connection_device = self
 
@@ -557,8 +549,6 @@ class SimulatorControl(AbstractInput):
         if self.simulator_device is None:
             self.get_simulator()
 
-        pos_x, pos_y = self._scale(x, y)
-
         msg = f"点击位置:({x},{y})"
         log.debug(msg)
         def _tap():
@@ -643,12 +633,19 @@ class SimulatorControl(AbstractInput):
         except Exception as e:
             log.error(f"输入文本失败：{e}")
 
-    def _scale(self, x, y):
-        pos_x = self.simulator_max_x - y
-        pos_y = x
-        if pos_x <= 0:
-            pos_x = 1
-        return pos_x, pos_y
+    def _touch_geometry(self) -> TouchGeometry:
+        """按当前画面方向生成坐标换算；在每次手势（含重连后的重试）里重新读取。"""
+        screen = select_display_touchscreen(self.simulator_device.shell(["dumpsys", "input"]))
+        selected = self.simulator_control.server.touch_screen
+        if screen.path != selected.path:
+            raise RuntimeError(f"minitouch 使用的 {selected.path} 已不是主屏触控设备，当前为 {screen.path}")
+        return TouchGeometry(
+            self.simulator_max_x,
+            self.simulator_max_y,
+            screen.orientation,
+            int(self.simulator_control.connection.max_x),
+            int(self.simulator_control.connection.max_y),
+        )
 
     def clear_mnt(self):
         self.simulator_control.stop()
@@ -666,20 +663,10 @@ class SimulatorControl(AbstractInput):
         if self.simulator_device is None:
             self.get_simulator()
 
-        if self.simulator_bluestacks:
-            if x + dx > self.simulator_max_x:
-                dx = self.simulator_max_x - x - 1
-            if y + dy > self.simulator_max_y:
-                dy = self.simulator_max_y - y - 1
-            pos_x, pos_y = x, y
-            pos_x_2, pos_y_2 = x + dx, y + dy
-        else:
-            pos_x, pos_y = self._scale(x, y)
-            pos_x_2, pos_y_2 = self._scale(x + dx, y + dy)
-
         def _drag():
             self.simulator_control.ext_smooth_swipe(
-                [(pos_x, pos_y), (pos_x_2, pos_y_2)],
+                [(x, y), (x + dx, y + dy)],
+                self._touch_geometry(),
                 duration=drag_time * 1000 / 10,
                 part=50,
                 no_up=True,
@@ -698,40 +685,20 @@ class SimulatorControl(AbstractInput):
         if self.simulator_device is None:
             self.get_simulator()
 
-        if self.simulator_bluestacks:
-            end_x = max(1, min(x + dx, self.simulator_max_x - 1))
-            end_y = max(1, min(y + dy, self.simulator_max_y - 1))
-            duration_ms = max(1, round(duration * 1000))
-            command = [
-                "input",
-                "swipe",
-                str(round(x)),
-                str(round(y)),
-                str(round(end_x)),
-                str(round(end_y)),
-                str(duration_ms),
-            ]
-
-            self._call_with_reconnect(
-                "蓝叠原生快速滑动",
-                lambda: self.simulator_device.shell(command),
-            )
-            return
-        else:
-            plan = [
-                (self._scale(*point), move_duration)
-                for point, move_duration in build_scroll_swipe_plan(
-                    x, y, dx, dy, duration
-                )
-            ]
-
         def _swipe():
-            self.simulator_control._send_swipe_plan_in_one_batch(plan)
+            geometry = self._touch_geometry()
+            if not self.simulator_bluestacks:
+                plan = build_scroll_swipe_plan(x, y, dx, dy, duration)
+                self.simulator_control._send_swipe_plan_in_one_batch(plan, geometry)
+                return
+            # 蓝叠编队列表经 minitouch 滑动会误触发拖拽排序，改用原生 input swipe (4a827f51)
+            end_x, end_y = geometry.clamp(x + dx, y + dy)
+            duration_ms = max(1, round(duration * 1000))
+            self.simulator_device.shell(
+                ["input", "swipe", str(round(x)), str(round(y)), str(round(end_x)), str(round(end_y)), str(duration_ms)]
+            )
 
-        self._call_with_reconnect(
-            "快速滑动并立即抬起",
-            _swipe,
-        )
+        self._call_with_reconnect("快速滑动并立即抬起", _swipe)
 
     def close_current_app(self):
         if self.simulator_device is None:
@@ -759,11 +726,7 @@ class SimulatorControl(AbstractInput):
         msg = f"开始拉链，列表{position}"
         log.debug(msg)
 
-        position_conversion = []
-        for pos in position:
-            position_conversion.append((self.simulator_max_x - pos[1], pos[0]))
-
         self._call_with_reconnect(
             "链式滑动",
-            lambda: self.simulator_control.swipe(position_conversion, duration=drag_time * 1000),
+            lambda: self.simulator_control.swipe(position, self._touch_geometry(), duration=drag_time * 1000),
         )
