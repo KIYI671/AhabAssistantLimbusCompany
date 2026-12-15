@@ -68,14 +68,14 @@ def test_portrait_avd_is_scaled_without_rotation():
     assert portrait.to_touch(540, 1000) == (16384, 17067)
 
 
-def test_luxcavation_drag_up_past_the_top_edge_stops_at_the_top_row():
-    # mouse_drag_down(940, 500, reverse=-2) ends at y = -100
+def test_luxcavation_drag_up_past_the_top_edge_keeps_going_off_screen():
+    # mouse_drag_down(940, 500, reverse=-2) ends at y = -100; main 和 MuMu 后端都不裁剪，设备照收
     assert AVD_ROTATION_90.to_touch(940, 500) == (17597, 16043)
-    assert AVD_ROTATION_90.to_touch(940, -100) == (32767, 16043)
-    assert AVD_ROTATION_270.to_touch(940, -100) == (0, 16724)
+    assert AVD_ROTATION_90.to_touch(940, -100) == (35801, 16043)
+    assert AVD_ROTATION_270.to_touch(940, -100) == (-3034, 16724)
 
 
-def test_shop_drag_down_past_the_bottom_edge_stops_at_the_bottom_row():
+def test_shop_drag_down_past_the_bottom_edge_keeps_going_off_screen():
     # mouse_drag(940, 700, dy=500) ends at y = 1200
     assert AVD_ROTATION_90.to_touch(940, 700) == (11528, 16043)
-    assert AVD_ROTATION_90.to_touch(940, 1200) == (29, 16043)
+    assert AVD_ROTATION_90.to_touch(940, 1200) == (-3642, 16043)
