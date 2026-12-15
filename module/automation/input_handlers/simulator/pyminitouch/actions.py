@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from module.logger import log
 
 from .. import insert_swipe
+from ..touch_geometry import TouchDeviceError
 from . import config
 from .connection import MNTConnection, MNTServer
 
@@ -137,6 +138,8 @@ class MNTDevice(object):
         # prepare for connection
         try:
             self.server = MNTServer(self.device_id)
+        except TouchDeviceError:
+            raise
         except AssertionError:
             import adbutils
 
