@@ -1,15 +1,17 @@
 import re
 from dataclasses import dataclass
 
+__all__ = ["TouchDeviceError", "TouchGeometry", "TouchScreen", "parse_wm_size", "select_display_touchscreen"]
+
 DEFAULT_DISPLAY_ID = 0
 
-_READER_DEVICE = re.compile(r"^  Device -?\d+: (.+?)\s*$")
-_EVENT_HUB_DEVICE = re.compile(r"^    -?\d+: (.+?)(?: \(aka device .*\))?\s*$")
-_EVENT_HUB_PATH = re.compile(r"^      Path: (\S+)")
+READER_DEVICE = re.compile(r"^  Device -?\d+: (.+?)\s*$")
+EVENT_HUB_DEVICE = re.compile(r"^    -?\d+: (.+?)(?: \(aka device .*\))?\s*$")
+EVENT_HUB_PATH = re.compile(r"^      Path: (\S+)")
 # Android 11 及以前写 touchScreen，Android 12 起 TouchInputMapper 用 enum_string 写 TOUCH_SCREEN
-_TOUCH_SCREEN = re.compile(r"DeviceType: (?:touchScreen|TOUCH_SCREEN)$", re.MULTILINE)
-_VIEWPORT = re.compile(r"Viewport(?: \w+)?: displayId=(-?\d+),.*?orientation=(\d)")
-_WM_SIZE = re.compile(r"(Physical|Override) size: (\d+)x(\d+)")
+TOUCH_SCREEN = re.compile(r"DeviceType: (?:touchScreen|TOUCH_SCREEN)$", re.MULTILINE)
+VIEWPORT = re.compile(r"Viewport(?: \w+)?: displayId=(-?\d+),.*?orientation=(\d)")
+WM_SIZE = re.compile(r"(Physical|Override) size: (\d+)x(\d+)")
 
 
 class TouchDeviceError(RuntimeError):
@@ -24,13 +26,13 @@ class TouchScreen:
 
 
 @dataclass(frozen=True)
-class _ReaderTouchScreen:
+class ReaderTouchScreen:
     name: str
     display_id: int | None
     orientation: int | None
 
 
-def _section(dumpsys_input: str, title: str) -> list[str]:
+def section(dumpsys_input: str, title: str) -> list[str]:
     lines = dumpsys_input.replace("\r\n", "\n").split("\n")
     start = next((i + 1 for i, line in enumerate(lines) if line.startswith(title)), None)
     if start is None:
@@ -39,31 +41,31 @@ def _section(dumpsys_input: str, title: str) -> list[str]:
     return lines[start:end]
 
 
-def _reader_touchscreens(dumpsys_input: str) -> list[_ReaderTouchScreen]:
+def reader_touchscreens(dumpsys_input: str) -> list[ReaderTouchScreen]:
     screens = []
     block: list[str] = []
-    for line in [*_section(dumpsys_input, "Input Reader State"), "  Device end:"]:
+    for line in [*section(dumpsys_input, "Input Reader State"), "  Device end:"]:
         if block and not line.startswith("    "):
             text = "\n".join(block)
-            if _TOUCH_SCREEN.search(text):
-                viewport = _VIEWPORT.search(text)
+            if TOUCH_SCREEN.search(text):
+                viewport = VIEWPORT.search(text)
                 display_id, orientation = map(int, viewport.groups()) if viewport else (None, None)
-                screens.append(_ReaderTouchScreen(block[0], display_id, orientation))
+                screens.append(ReaderTouchScreen(block[0], display_id, orientation))
             block = []
-        if match := _READER_DEVICE.match(line):
+        if match := READER_DEVICE.match(line):
             block = [match[1]]
         elif block:
             block.append(line)
     return screens
 
 
-def _event_paths(dumpsys_input: str) -> dict[str, list[str]]:
+def event_paths(dumpsys_input: str) -> dict[str, list[str]]:
     paths: dict[str, list[str]] = {}
     name = None
-    for line in _section(dumpsys_input, "Event Hub State"):
-        if match := _EVENT_HUB_DEVICE.match(line):
+    for line in section(dumpsys_input, "Event Hub State"):
+        if match := EVENT_HUB_DEVICE.match(line):
             name = match[1]
-        elif name is not None and (match := _EVENT_HUB_PATH.match(line)):
+        elif name is not None and (match := EVENT_HUB_PATH.match(line)):
             paths.setdefault(name, []).append(match[1])
             name = None
     return paths
@@ -71,7 +73,7 @@ def _event_paths(dumpsys_input: str) -> dict[str, list[str]]:
 
 def select_display_touchscreen(dumpsys_input: str, display_id: int = DEFAULT_DISPLAY_ID) -> TouchScreen:
     """从 ``dumpsys input`` 中找出绑定到指定显示的唯一触控屏及其 ``/dev/input`` 路径。"""
-    screens = _reader_touchscreens(dumpsys_input)
+    screens = reader_touchscreens(dumpsys_input)
     bound = [screen for screen in screens if screen.display_id == display_id]
     found = ", ".join(f"{screen.name}(displayId={screen.display_id})" for screen in screens) or "无"
     if len(bound) != 1:
@@ -79,7 +81,7 @@ def select_display_touchscreen(dumpsys_input: str, display_id: int = DEFAULT_DIS
             f"无法确定显示 {display_id} 对应的触控设备：找到 {len(bound)} 个绑定的触控屏，全部触控屏为 {found}"
         )
     screen = bound[0]
-    paths = _event_paths(dumpsys_input).get(screen.name, [])
+    paths = event_paths(dumpsys_input).get(screen.name, [])
     if len(paths) != 1:
         raise TouchDeviceError(f"无法确定触控设备 {screen.name} 的输入路径，dumpsys input 中找到 {paths or '无'}")
     return TouchScreen(screen.name, paths[0], screen.orientation)
@@ -87,7 +89,7 @@ def select_display_touchscreen(dumpsys_input: str, display_id: int = DEFAULT_DIS
 
 def parse_wm_size(output: str) -> tuple[int, int]:
     """解析 ``wm size``，有 Override 时以它为准。"""
-    sizes = {kind: (int(width), int(height)) for kind, width, height in _WM_SIZE.findall(output)}
+    sizes = {kind: (int(width), int(height)) for kind, width, height in WM_SIZE.findall(output)}
     size = sizes.get("Override") or sizes.get("Physical")
     if size is None:
         raise TouchDeviceError(f"无法解析 wm size 输出: {output.strip()!r}")
