@@ -122,18 +122,9 @@ class SimulatorControl(AbstractInput):
     def __init__(self) -> None:
         self.is_pause = False
         self.restore_time = None
-        self.simulator_device = None
-        # self.simulator_control = None
-        self.simulator_max_x = None
-        self.simulator_max_y = None
-        self.simulator_port = None
-        self.simulator_bluestacks = False
-        self.bluestacks_launcher = None
-        self.bluestacks_instance = None
-
         self.game_package_name = "com.ProjectMoon.LimbusCompany"
-
         with SimulatorControl._connection_lock:
+            self._clear_connection_state()
             if SimulatorControl.connection_device is None:
                 self.get_simulator()
 
@@ -162,10 +153,7 @@ class SimulatorControl(AbstractInput):
         )
 
     def _is_local_bluestacks(self) -> bool:
-        return (
-            getattr(cfg, "simulator_type", 10) == BLUESTACKS_SIMULATOR_TYPE
-            and is_local_adb_host(cfg.simulator_host)
-        )
+        return self.is_bluestacks and is_local_adb_host(cfg.simulator_host)
 
     def _clear_connection_state(self) -> None:
         self.simulator_device = None
@@ -173,8 +161,11 @@ class SimulatorControl(AbstractInput):
         self.simulator_port = None
         self.simulator_max_x = None
         self.simulator_max_y = None
-        self.simulator_bluestacks = False
-        SimulatorControl.connection_device = None
+        self.bluestacks_launcher = None
+        self.bluestacks_instance = None
+        self.is_bluestacks = False
+        if SimulatorControl.connection_device is self:
+            SimulatorControl.connection_device = None
 
     def _restart_unresponsive_local_bluestacks(self, reason: Exception) -> None:
         launcher = self.bluestacks_launcher or BlueStacksLauncher.discover()
@@ -193,8 +184,6 @@ class SimulatorControl(AbstractInput):
             log.debug(f"重启蓝叠前停止 minitouch 失败: {exc}")
         self._clear_connection_state()
         launcher.close(instance)
-        self.bluestacks_launcher = launcher
-        self.bluestacks_instance = instance
         sleep(2)
 
     def reconnect(self, reason: str) -> bool:
@@ -309,9 +298,8 @@ class SimulatorControl(AbstractInput):
         """连接设置中指定的本地或远程 ADB TCP 设备。"""
         host = cfg.simulator_host
         port = int(cfg.simulator_port)
-        should_auto_start_bluestacks = (
-            getattr(cfg, "simulator_type", 10) == BLUESTACKS_SIMULATOR_TYPE and is_local_adb_host(host)
-        )
+        self.is_bluestacks = cfg.simulator_type == BLUESTACKS_SIMULATOR_TYPE
+        should_auto_start_bluestacks = self._is_local_bluestacks()
         if should_auto_start_bluestacks:
             self.bluestacks_launcher = BlueStacksLauncher.discover()
             self.bluestacks_instance = self.bluestacks_launcher.resolve_instance(
@@ -319,6 +307,9 @@ class SimulatorControl(AbstractInput):
                 port,
             )
             port = self.bluestacks_instance.adb_port
+        else:
+            self.bluestacks_launcher = None
+            self.bluestacks_instance = None
 
         self.simulator_port = build_adb_endpoint(host, port)
         last_message = ""
@@ -416,9 +407,8 @@ class SimulatorControl(AbstractInput):
                     self.adb_connect()
 
                 self.simulator_device = adb.device(self.simulator_port)
-                self.simulator_bluestacks = getattr(cfg, "simulator_type", 10) == BLUESTACKS_SIMULATOR_TYPE
 
-                if self.simulator_bluestacks:
+                if self.is_bluestacks:
                     self._wait_for_android_boot()
                     self._start_game_via_adb()
 
@@ -686,7 +676,7 @@ class SimulatorControl(AbstractInput):
 
         def _swipe():
             geometry = self._touch_geometry()
-            if not self.simulator_bluestacks:
+            if not self.is_bluestacks:
                 plan = build_scroll_swipe_plan(x, y, dx, dy, duration)
                 self.simulator_control._send_swipe_plan_in_one_batch(plan, geometry)
                 return
