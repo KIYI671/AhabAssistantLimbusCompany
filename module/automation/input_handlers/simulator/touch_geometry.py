@@ -6,6 +6,8 @@ DEFAULT_DISPLAY_ID = 0
 _READER_DEVICE = re.compile(r"^  Device -?\d+: (.+?)\s*$")
 _EVENT_HUB_DEVICE = re.compile(r"^    -?\d+: (.+?)(?: \(aka device .*\))?\s*$")
 _EVENT_HUB_PATH = re.compile(r"^      Path: (\S+)")
+# Android 11 及以前写 touchScreen，Android 12 起 TouchInputMapper 用 enum_string 写 TOUCH_SCREEN
+_TOUCH_SCREEN = re.compile(r"DeviceType: (?:touchScreen|TOUCH_SCREEN)$", re.MULTILINE)
 _VIEWPORT = re.compile(r"Viewport(?: \w+)?: displayId=(-?\d+),.*?orientation=(\d)")
 _WM_SIZE = re.compile(r"(Physical|Override) size: (\d+)x(\d+)")
 
@@ -30,9 +32,8 @@ class _ReaderTouchScreen:
 
 def _section(dumpsys_input: str, title: str) -> list[str]:
     lines = dumpsys_input.replace("\r\n", "\n").split("\n")
-    try:
-        start = lines.index(title) + 1
-    except ValueError:
+    start = next((i + 1 for i, line in enumerate(lines) if line.startswith(title)), None)
+    if start is None:
         return []
     end = next((i for i in range(start, len(lines)) if lines[i] and not lines[i].startswith(" ")), len(lines))
     return lines[start:end]
@@ -41,10 +42,10 @@ def _section(dumpsys_input: str, title: str) -> list[str]:
 def _reader_touchscreens(dumpsys_input: str) -> list[_ReaderTouchScreen]:
     screens = []
     block: list[str] = []
-    for line in [*_section(dumpsys_input, "Input Reader State:"), "  Device end:"]:
+    for line in [*_section(dumpsys_input, "Input Reader State"), "  Device end:"]:
         if block and not line.startswith("    "):
             text = "\n".join(block)
-            if "DeviceType: touchScreen" in text:
+            if _TOUCH_SCREEN.search(text):
                 viewport = _VIEWPORT.search(text)
                 display_id, orientation = map(int, viewport.groups()) if viewport else (None, None)
                 screens.append(_ReaderTouchScreen(block[0], display_id, orientation))
@@ -59,7 +60,7 @@ def _reader_touchscreens(dumpsys_input: str) -> list[_ReaderTouchScreen]:
 def _event_paths(dumpsys_input: str) -> dict[str, list[str]]:
     paths: dict[str, list[str]] = {}
     name = None
-    for line in _section(dumpsys_input, "Event Hub State:"):
+    for line in _section(dumpsys_input, "Event Hub State"):
         if match := _EVENT_HUB_DEVICE.match(line):
             name = match[1]
         elif name is not None and (match := _EVENT_HUB_PATH.match(line)):
