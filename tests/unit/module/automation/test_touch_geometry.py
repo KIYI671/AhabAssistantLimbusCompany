@@ -2,7 +2,8 @@
 
 数据来自 Android 11 AVD（API 30 google_apis x86_64，自然方向 1080x1920，横屏 1920x1080），
 它有 11 个坐标范围 32767 的 virtio 触屏，只有一个绑定主屏。期望的触控坐标是同一台 AVD 上
-经 auto 发出手势时用 getevent 录到的原始值。
+经 auto 发出手势时用 getevent 录到的原始值。Android 17 AVD（API 37）的触屏布局和坐标结果相同，
+只有 dumpsys input 的格式不同。
 """
 
 from pathlib import Path
@@ -15,13 +16,24 @@ from module.automation.input_handlers.simulator.touch_geometry import (
     select_display_touchscreen,
 )
 
-AVD_LANDSCAPE = (Path(__file__).parent / "data" / "avd_api30_landscape_dumpsys_input.txt").read_text(encoding="utf-8")
+DATA = Path(__file__).parent / "data"
+AVD_LANDSCAPE = (DATA / "avd_api30_landscape_dumpsys_input.txt").read_text(encoding="utf-8")
 AVD_ROTATION_90 = TouchGeometry(1080, 1920, 1, 32767, 32767)
 AVD_ROTATION_270 = TouchGeometry(1080, 1920, 3, 32767, 32767)
 
 
 def test_avd_uses_the_touchscreen_bound_to_the_main_display():
     screen = select_display_touchscreen(AVD_LANDSCAPE)
+
+    assert (screen.name, screen.path, screen.orientation) == ("virtio_input_multi_touch_1", "/dev/input/event2", 1)
+
+
+def test_android_17_avd_uses_the_touchscreen_bound_to_the_main_display():
+    # Android 12 起段标题带设备数、DeviceType 写作 TOUCH_SCREEN、每个设备后多一行 EventHub Devices；
+    # 这份是 Android 17（API 37 google_apis x86_64）AVD 横屏时的实测输出，minitouch 自动选到的是 event12
+    android17 = (DATA / "avd_api37_landscape_dumpsys_input.txt").read_text(encoding="utf-8")
+
+    screen = select_display_touchscreen(android17)
 
     assert (screen.name, screen.path, screen.orientation) == ("virtio_input_multi_touch_1", "/dev/input/event2", 1)
 
