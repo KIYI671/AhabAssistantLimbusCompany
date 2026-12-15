@@ -9,14 +9,9 @@ ROOT = Path(__file__).resolve().parent.parent
 # 仅放行既有历史文件，只减不增；通过后续重构修完 lint 后请从此处移除。
 LEGACY_RUFF_ALLOWLIST = frozenset(
     {
-        "app/base_combination.py",
-        "app/base_tools.py",
-        "app/farming_interface.py",
         "app/markdown_it_imgdiv.py",
         "app/my_app.py",
         "app/observe_ego_gift_selection.py",
-        "app/page_card.py",
-        "app/team_setting_card.py",
         "app/theme_pack_setting_interface.py",
         "app/windows_toast.py",
         "module/automation/__init__.py",
@@ -55,8 +50,6 @@ LEGACY_ALLOWABLE_CODES = frozenset(
         "E722",
         "E741",
         "F401",
-        "F403",
-        "F405",
         "F841",
         "I001",
         "T201",
