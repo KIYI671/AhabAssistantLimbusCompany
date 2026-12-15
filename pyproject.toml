@@ -83,11 +83,11 @@ files = [
 ]
 
 [tool.ruff.lint]
-# 启用规则集 (E: pycodestyle, F: Pyflakes, I: isort, PLE: Pylint Error)
-# T201: 禁止使用print进行调试
-select = ["E", "F", "I", "PLE", "T201"]
+# 启用规则集 (E/W: pycodestyle, F: Pyflakes, I: isort, B: bugbear, ISC: 隐式字符串拼接,
+# LOG: logging 误用, PIE: flake8-pie, PLE: Pylint Error, PLW0127/PLW0711: 自赋值/异常逻辑误用, T201: print)
+select = ["E", "W", "F", "I", "B", "ISC", "LOG", "PIE", "PLE", "PLW0127", "PLW0711", "T201"]
 # 忽略特定的规则
-ignore = ["E501"]
+ignore = ["E501", "B007", "B905"]
 
 [tool.ruff.lint.per-file-ignores]
 # 独立 CLI 脚本允许使用 print 输出

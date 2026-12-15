@@ -61,7 +61,7 @@ class SettingConcurrentRotatingFileHandler(ConcurrentRotatingFileHandler):
         if stream.tell() == 0:
             try:
                 self.__read_config()
-                msg = f"""新文件创建, 当前配置文件内容如下: 
+                msg = f"""新文件创建, 当前配置文件内容如下:
 AALC 版本: {self.version}, 配置文件版本: {self.config.get("config_version", "未知")}
 游戏分辨率: {self.config.get("set_win_size")}, 截图间隔: {self.config.get("screenshot_interval")}, 鼠标间隔 {self.config.get("mouse_action_interval")}
 详细内容: {self.config}"""

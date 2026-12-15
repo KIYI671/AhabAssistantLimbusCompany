@@ -1214,7 +1214,6 @@ class Mirror:
                     return False
         except InputAttributeError as e:
             log.error(f"寻路出错:{e}, 尝试重进镜牢")
-            pass
         except Exception as e:
             log.error(f"寻路出错:{e}")
             return False
