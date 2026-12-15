@@ -6,7 +6,7 @@ DEFAULT_DISPLAY_ID = 0
 _READER_DEVICE = re.compile(r"^  Device -?\d+: (.+?)\s*$")
 _EVENT_HUB_DEVICE = re.compile(r"^    -?\d+: (.+?)(?: \(aka device .*\))?\s*$")
 _EVENT_HUB_PATH = re.compile(r"^      Path: (\S+)")
-_VIEWPORT = re.compile(r"Viewport(?: \w+)?: displayId=(-?\d+),.*?orientation=(?:ROTATION_)?(\d+)")
+_VIEWPORT = re.compile(r"Viewport(?: \w+)?: displayId=(-?\d+),.*?orientation=(\d)")
 _WM_SIZE = re.compile(r"(Physical|Override) size: (\d+)x(\d+)")
 
 
@@ -25,7 +25,7 @@ class TouchScreen:
 class _ReaderTouchScreen:
     name: str
     display_id: int | None
-    orientation: int
+    orientation: int | None
 
 
 def _section(dumpsys_input: str, title: str) -> list[str]:
@@ -46,10 +46,8 @@ def _reader_touchscreens(dumpsys_input: str) -> list[_ReaderTouchScreen]:
             text = "\n".join(block)
             if "DeviceType: touchScreen" in text:
                 viewport = _VIEWPORT.search(text)
-                display_id, orientation = (int(viewport[1]), int(viewport[2])) if viewport else (None, 0)
-                screens.append(
-                    _ReaderTouchScreen(block[0], display_id, orientation // 90 if orientation > 3 else orientation)
-                )
+                display_id, orientation = map(int, viewport.groups()) if viewport else (None, None)
+                screens.append(_ReaderTouchScreen(block[0], display_id, orientation))
             block = []
         if match := _READER_DEVICE.match(line):
             block = [match[1]]
@@ -129,7 +127,4 @@ class TouchGeometry:
             2: (self.touch_max_x - x * scale_x, self.touch_max_y - y * scale_y),
             3: (y * scale_x, self.touch_max_y - x * scale_y),
         }[self.orientation]
-        return (
-            min(max(round(raw_x), 0), self.touch_max_x),
-            min(max(round(raw_y), 0), self.touch_max_y),
-        )
+        return round(raw_x), round(raw_y)
