@@ -138,7 +138,22 @@ class SchemacraftFrame:
         return ocr.run(crop)
 
     def read_text(self, box):
-        return " ".join(self.read_ocr(box).txts or ())
+        result = self.read_ocr(box)
+        if not result.txts:
+            return ""
+        if result.boxes is None:
+            return " ".join(result.txts)
+        items = sorted(
+            ((float(y), float(x), text) for text, (x, y) in zip(result.txts, np.asarray(result.boxes).mean(axis=1))),
+            key=lambda item: (item[0], item[1]),
+        )
+        rows: list[list[tuple[float, float, str]]] = []
+        for item in items:
+            if rows and abs(item[0] - rows[-1][0][0]) <= 30:
+                rows[-1].append(item)
+            else:
+                rows.append([item])
+        return " ".join(text for row in rows for _, _, text in sorted(row, key=lambda item: item[1]))
 
     def text_positions(self, box):
         left, top = (coord // 2 for coord in box[:2])
@@ -936,6 +951,8 @@ class SchemacraftRunner:
                     label == missed_label and abs(position[0] - missed_x) < 30
                     for missed_label, missed_x in self.missed_reward_picks
                 ):
+                    continue
+                if frame.blue_fraction((position[0] - 110, 405, position[0] + 110, 427)) > 0.15:
                     continue
                 if label == "选取人格碎片":
                     if not frame.card_tab_selected((x, y), (x - 144, y)):
