@@ -6,24 +6,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# 仅放行既有含裸 except（E722）的历史文件，只减不增；修完后请从此处移除。
-LEGACY_RUFF_ALLOWLIST = frozenset(
-    {
-        "module/automation/automation.py",
-        "module/automation/input_handlers/simulator/mumu_control.py",
-        "module/automation/input_handlers/simulator/pyminitouch/actions.py",
-        "module/automation/screenshot.py",
-        "module/config/config.py",
-        "tasks/base/make_enkephalin_module.py",
-        "tasks/battle/battle.py",
-        "tasks/mirror/mirror.py",
-        "tasks/teams/team_formation.py",
-    }
-)
-
-
-# 白名单文件仅豁免既有裸 except（E722）；其余全部规则（语法错、F821、PLE、风格等）一律全仓必拦。
-LEGACY_ALLOWABLE_CODES = frozenset({"E722"})
+# 历史文件按 (文件 -> 允许豁免的规则码) 精确登记，只减不增；修完对应规则后请从此处移除。
+# 除登记项外，语法错误、F821 未定义名、PLE 等全部规则在全仓一律必拦。
+LEGACY_RUFF_ALLOWLIST: dict[str, frozenset[str]] = {
+    # 顶层依赖 import 期副作用（DPI / SSLKEYLOGFILE / os.chdir / sys.path / Logger / cfg），
+    # 必须先执行初始化语句再 import 业务模块，待消除 import 期副作用后移除。
+    "main.py": frozenset({"E402"}),
+    "scripts/match_steam_image.py": frozenset({"E402"}),
+    # 历史裸 except（E722），涉及异常捕获与停止信号语义，需逐一确认后再移除。
+    "module/automation/automation.py": frozenset({"E722"}),
+    "module/automation/input_handlers/simulator/mumu_control.py": frozenset({"E722"}),
+    "module/automation/input_handlers/simulator/pyminitouch/actions.py": frozenset({"E722"}),
+    "module/automation/screenshot.py": frozenset({"E722"}),
+    "module/config/config.py": frozenset({"E722"}),
+    "tasks/base/make_enkephalin_module.py": frozenset({"E722"}),
+    "tasks/battle/battle.py": frozenset({"E722"}),
+    "tasks/mirror/mirror.py": frozenset({"E722"}),
+    "tasks/teams/team_formation.py": frozenset({"E722"}),
+}
 
 
 def _find_ruff() -> str:
@@ -39,58 +39,49 @@ def _find_ruff() -> str:
 def classify_diagnostics(
     diagnostics: list[dict],
     root: Path = ROOT,
-    allowlist: frozenset[str] = LEGACY_RUFF_ALLOWLIST,
-    allowable_codes: frozenset[str] = LEGACY_ALLOWABLE_CODES,
-) -> tuple[dict[str, list[dict]], dict[str, list[dict]], list[str]]:
+    allowlist: dict[str, frozenset[str]] = LEGACY_RUFF_ALLOWLIST,
+) -> tuple[dict[str, list[dict]], list[tuple[str, str]]]:
     resolved_root = root.resolve()
-    disallowed: dict[str, list[dict]] = {}
-    unexpected: dict[str, list[dict]] = {}
-    allowlisted_with_debt: set[str] = set()
+    failures: dict[str, list[dict]] = {}
+    seen_allowed: dict[str, set[str]] = {}
 
     for item in diagnostics:
         rel = Path(item["filename"]).resolve().relative_to(resolved_root).as_posix()
-        if item.get("code") not in allowable_codes:
-            disallowed.setdefault(rel, []).append(item)
-        elif rel in allowlist:
-            allowlisted_with_debt.add(rel)
+        code = item.get("code")
+        if code in allowlist.get(rel, frozenset()):
+            seen_allowed.setdefault(rel, set()).add(code)
         else:
-            unexpected.setdefault(rel, []).append(item)
+            failures.setdefault(rel, []).append(item)
 
-    stale = sorted(allowlist - allowlisted_with_debt - set(disallowed))
-    return disallowed, unexpected, stale
-
-
-def _write_grouped(header: str, grouped: dict[str, list[dict]]) -> None:
-    sys.stderr.write(f"{header}\n")
-    for rel in sorted(grouped):
-        for item in grouped[rel]:
-            loc = item["location"]
-            sys.stderr.write(f"  {rel}:{loc['row']}:{loc['column']} {item['code']} {item['message']}\n")
+    stale = [
+        (rel, code)
+        for rel, codes in sorted(allowlist.items())
+        if rel not in failures
+        for code in sorted(codes - seen_allowed.get(rel, set()))
+    ]
+    return failures, stale
 
 
-def _report_findings(
-    disallowed: dict[str, list[dict]],
-    unexpected: dict[str, list[dict]],
-    stale: list[str],
-) -> bool:
-    if disallowed:
-        _write_grouped("Disallowed ruff errors (never allowlisted):", disallowed)
-
-    if unexpected:
-        _write_grouped("Ruff errors found outside LEGACY_RUFF_ALLOWLIST:", unexpected)
+def _report_findings(failures: dict[str, list[dict]], stale: list[tuple[str, str]]) -> bool:
+    if failures:
+        sys.stderr.write("Ruff errors not permitted by LEGACY_RUFF_ALLOWLIST:\n")
+        for rel in sorted(failures):
+            for item in failures[rel]:
+                loc = item["location"]
+                sys.stderr.write(f"  {rel}:{loc['row']}:{loc['column']} {item['code']} {item['message']}\n")
 
     if stale:
         sys.stderr.write(
-            "These files in LEGACY_RUFF_ALLOWLIST are now clean (or removed); "
+            "These entries in LEGACY_RUFF_ALLOWLIST are now clean (or removed); "
             "please delete them from scripts/check_ruff.py:\n"
         )
-        for rel in stale:
-            sys.stderr.write(f"  {rel}\n")
+        for rel, code in stale:
+            sys.stderr.write(f"  {rel} ({code})\n")
 
-    return any((disallowed, unexpected, stale))
+    return bool(failures or stale)
 
 
-def run_check(root: Path = ROOT, allowlist: frozenset[str] = LEGACY_RUFF_ALLOWLIST) -> int:
+def run_check(root: Path = ROOT, allowlist: dict[str, frozenset[str]] = LEGACY_RUFF_ALLOWLIST) -> int:
     ruff = _find_ruff()
     proc = subprocess.run(
         [ruff, "check", "--output-format=json", "."],
@@ -104,13 +95,13 @@ def run_check(root: Path = ROOT, allowlist: frozenset[str] = LEGACY_RUFF_ALLOWLI
         return proc.returncode
 
     diagnostics = json.loads(proc.stdout or "[]")
-    disallowed, unexpected, stale = classify_diagnostics(diagnostics, root=root, allowlist=allowlist)
+    failures, stale = classify_diagnostics(diagnostics, root=root, allowlist=allowlist)
 
-    if _report_findings(disallowed, unexpected, stale):
+    if _report_findings(failures, stale):
         return 1
 
     sys.stdout.write(
-        f"ruff check passed (all non-allowlisted files clean; "
+        f"ruff check passed (all non-allowlisted checks clean; "
         f"{len(allowlist)} legacy files tracked in allowlist).\n"
     )
     return 0
