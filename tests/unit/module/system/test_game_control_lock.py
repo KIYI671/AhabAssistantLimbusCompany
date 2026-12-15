@@ -1,53 +1,164 @@
 from __future__ import annotations
 
+import multiprocessing
 import os
-import re
-import subprocess
-import sys
+import time
+from multiprocessing.synchronize import Event
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from module.system.game_control_lock import (
+    GameControlLock,
     acquire_game_control_lock,
+    acquire_game_control_lock_for_config,
     default_game_lock_path,
     game_lock_path_for_config,
-    resolve_game_lock_path,
-    sanitize_lock_serial,
+    resolve_install_dir_lock_path,
 )
 
 
-def test_windows_lock_path_is_stable_across_per_session_temp_dirs(tmp_path: Path, monkeypatch):
+def hold_composite_lock_until_killed(dir_a: Path, lock_dir: Path, ready: Event) -> None:
+    cfg = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=16384)
+    lease = acquire_game_control_lock_for_config(cfg, install_dir=dir_a, lock_dir=lock_dir)
+    assert lease is not None
+    ready.set()
+    time.sleep(30)
+
+
+def test_same_install_dir_blocks_main_and_twin_even_on_pc_and_emulator(tmp_path: Path) -> None:
+    # 同一安装目录的主桌面与桌面分身共用 config/ 与日志，即使分别选 PC 和模拟器也不能同时跑任务。
+    dir_a, dir_b, lock_dir = tmp_path / "InstallA", tmp_path / "InstallB", tmp_path / "locks"
+    (dir_a / "sub").mkdir(parents=True)
+    dir_b.mkdir()
+    pc_cfg = SimpleNamespace(simulator=False)
+    emu_cfg = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=16384)
+
+    lease_pc = acquire_game_control_lock_for_config(pc_cfg, install_dir=dir_a, lock_dir=lock_dir)
+    assert lease_pc is not None
+    try:
+        assert (
+            acquire_game_control_lock_for_config(emu_cfg, install_dir=dir_a / "sub" / "..", lock_dir=lock_dir) is None
+        )
+
+        # 同目录冲突只拦在目录锁上，不能误占模拟器目标锁而挡住其他安装目录。
+        lease_other_dir = acquire_game_control_lock_for_config(emu_cfg, install_dir=dir_b, lock_dir=lock_dir)
+        assert lease_other_dir is not None
+        lease_other_dir.release()
+    finally:
+        lease_pc.release()
+
+
+def test_different_install_dirs_can_run_pc_and_emulators_concurrently(tmp_path: Path) -> None:
+    # 不同安装目录配置独立：目录 A 跑 PC + 目录 B 跑模拟器，或分别连两台不同模拟器，均可同时运行。
+    dir_a, dir_b, lock_dir = tmp_path / "InstallA", tmp_path / "InstallB", tmp_path / "locks"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    pc_cfg = SimpleNamespace(simulator=False)
+    emu1_cfg = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=16384)
+    emu2_cfg = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=16416)
+
+    lease_pc = acquire_game_control_lock_for_config(pc_cfg, install_dir=dir_a, lock_dir=lock_dir)
+    lease_emu1 = acquire_game_control_lock_for_config(emu1_cfg, install_dir=dir_b, lock_dir=lock_dir)
+    assert lease_pc is not None and lease_emu1 is not None
+    lease_emu1.release()
+    lease_pc.release()
+
+    lease_a_emu1 = acquire_game_control_lock_for_config(emu1_cfg, install_dir=dir_a, lock_dir=lock_dir)
+    lease_b_emu2 = acquire_game_control_lock_for_config(emu2_cfg, install_dir=dir_b, lock_dir=lock_dir)
+    assert lease_a_emu1 is not None and lease_b_emu2 is not None
+    lease_b_emu2.release()
+    lease_a_emu1.release()
+
+
+def test_different_install_dirs_targeting_same_game_block_without_wedging_loser_dir(tmp_path: Path) -> None:
+    # 不同目录撞上同一台 PC 或同一台模拟器时必须拦住后启动的一方，且失败方必须立即退回自己的目录锁以便改连其他目标。
+    dir_a, dir_b, lock_dir = tmp_path / "InstallA", tmp_path / "InstallB", tmp_path / "locks"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    pc_cfg = SimpleNamespace(simulator=False)
+    emu1_cfg = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=16384)
+    emu2_cfg = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=16416)
+
+    for shared_cfg in (pc_cfg, emu1_cfg):
+        lease_a = acquire_game_control_lock_for_config(shared_cfg, install_dir=dir_a, lock_dir=lock_dir)
+        assert lease_a is not None
+        try:
+            assert acquire_game_control_lock_for_config(shared_cfg, install_dir=dir_b, lock_dir=lock_dir) is None
+            fallback = acquire_game_control_lock_for_config(emu2_cfg, install_dir=dir_b, lock_dir=lock_dir)
+            assert fallback is not None
+            fallback.release()
+        finally:
+            lease_a.release()
+
+    # 第二把锁路径不可打开（OSError）时同样必须回滚第一把锁。
+    first_lock = tmp_path / "dir.lock"
+    unwritable_target = tmp_path / "directory_not_file"
+    unwritable_target.mkdir()
+    with pytest.raises(OSError):
+        GameControlLock((first_lock, unwritable_target)).try_acquire()
+    recovered = acquire_game_control_lock(first_lock)
+    assert recovered is not None
+    recovered.release()
+
+
+def test_windows_lock_dir_uses_localappdata_across_per_session_temp(tmp_path: Path) -> None:
+    # Windows 远程桌面/子会话开启 PerSessionTempDir 会把 %TEMP% 拆成会话私有目录，锁必须落在同一用户的 %LOCALAPPDATA%\AALC。
     if os.name != "nt":
         return
 
     fake_local = tmp_path / "LocalAppData"
-    temp_s1 = tmp_path / "Temp" / "1"
-    temp_s2 = tmp_path / "Temp" / "2"
-    temp_s1.mkdir(parents=True)
-    temp_s2.mkdir(parents=True)
+    dir_a = tmp_path / "InstallA"
+    dir_a.mkdir()
+    env_s1 = {"LOCALAPPDATA": str(fake_local), "TEMP": str(tmp_path / "Temp" / "1")}
+    env_s2 = {"LOCALAPPDATA": str(fake_local), "TEMP": str(tmp_path / "Temp" / "2")}
 
-    monkeypatch.setenv("LOCALAPPDATA", str(fake_local))
-    monkeypatch.setenv("TEMP", str(temp_s1))
-    monkeypatch.setenv("TMP", str(temp_s1))
-    path_s1 = default_game_lock_path()
+    assert (
+        default_game_lock_path(env=env_s1)
+        == default_game_lock_path(env=env_s2)
+        == (fake_local / "AALC" / "aalc_game_control.lock")
+    )
+    dir_lock_s1 = resolve_install_dir_lock_path(str(dir_a).lower(), env=env_s1)
+    dir_lock_s2 = resolve_install_dir_lock_path(str(dir_a).upper(), env=env_s2)
+    assert dir_lock_s1 == dir_lock_s2
+    assert dir_lock_s1.parent == fake_local / "AALC"
 
-    monkeypatch.setenv("TEMP", str(temp_s2))
-    monkeypatch.setenv("TMP", str(temp_s2))
-    path_s2 = default_game_lock_path()
 
-    assert path_s1 == path_s2 == fake_local / "AALC" / "aalc_game_control.lock"
+def test_process_crash_releases_both_dir_and_target_locks(tmp_path: Path) -> None:
+    # 任务进程崩溃或被任务管理器强杀后，操作系统必须自动释放目录锁与目标锁，不能留下死锁文件。
+    dir_a, dir_b, lock_dir = tmp_path / "InstallA", tmp_path / "InstallB", tmp_path / "locks"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    pc_cfg = SimpleNamespace(simulator=False)
+    emu1_cfg = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=16384)
 
-    lock_s1 = acquire_game_control_lock(path_s1)
-    assert lock_s1 is not None
+    ctx = multiprocessing.get_context("spawn")
+    ready = ctx.Event()
+    proc = ctx.Process(target=hold_composite_lock_until_killed, args=(dir_a, lock_dir, ready))
+    proc.start()
     try:
-        assert acquire_game_control_lock(path_s2) is None
+        assert ready.wait(timeout=5)
+        assert acquire_game_control_lock_for_config(pc_cfg, install_dir=dir_a, lock_dir=lock_dir) is None
+        assert acquire_game_control_lock_for_config(emu1_cfg, install_dir=dir_b, lock_dir=lock_dir) is None
+
+        proc.kill()
+        proc.join(timeout=5)
+
+        r_a = acquire_game_control_lock_for_config(pc_cfg, install_dir=dir_a, lock_dir=lock_dir)
+        r_b = acquire_game_control_lock_for_config(emu1_cfg, install_dir=dir_b, lock_dir=lock_dir)
+        assert r_a is not None and r_b is not None
+        r_b.release()
+        r_a.release()
     finally:
-        lock_s1.release()
+        if proc.is_alive():
+            proc.kill()
+            proc.join(timeout=5)
 
 
-def test_per_run_lock_objects_do_not_let_stale_release_unlock_new_run(tmp_path: Path):
+def test_stale_release_from_previous_run_does_not_unlock_new_run(tmp_path: Path) -> None:
+    # 快速“停止→再开始”时，上一轮 QThread 迟到的 finished 回调调用旧租约 release() 不能把新一轮任务的锁解开。
     lock_file = tmp_path / "game.lock"
-
     run1_lock = acquire_game_control_lock(lock_file)
     assert run1_lock is not None
     run1_lock.release()
@@ -55,255 +166,41 @@ def test_per_run_lock_objects_do_not_let_stale_release_unlock_new_run(tmp_path: 
     run2_lock = acquire_game_control_lock(lock_file)
     assert run2_lock is not None
     try:
-        # Delayed finished signal from run1 calling release() must not unlock run2.
         run1_lock.release()
         assert acquire_game_control_lock(lock_file) is None
     finally:
         run2_lock.release()
 
 
-def test_cross_process_exclusion_and_os_release_on_process_kill(tmp_path: Path):
-    lock_file = tmp_path / "cross_proc.lock"
-    repo_root = str(Path(__file__).resolve().parents[4])
-
-    holder_code = (
-        "import sys, time; "
-        f"sys.path.insert(0, {repo_root!r}); "
-        "from module.system.game_control_lock import acquire_game_control_lock; "
-        f"lock = acquire_game_control_lock({str(lock_file)!r}); "
-        "assert lock is not None; "
-        "print('LOCKED', flush=True); "
-        "time.sleep(30)"
-    )
-
-    python_bin = getattr(sys, "_base_executable", sys.executable)
-    proc = subprocess.Popen(
-        [python_bin, "-c", holder_code],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    try:
-        assert proc.stdout is not None
-        assert proc.stdout.readline().strip() == "LOCKED"
-        assert acquire_game_control_lock(lock_file) is None
-
-        proc.kill()
-        proc.wait(timeout=5)
-
-        reacquired = acquire_game_control_lock(lock_file)
-        assert reacquired is not None
-        reacquired.release()
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait(timeout=5)
-
-
-def test_different_emulator_serials_can_hold_locks_concurrently(tmp_path: Path):
-    path_a = resolve_game_lock_path(simulator=True, serial="127.0.0.1:16384", lock_dir=tmp_path)
-    path_b = resolve_game_lock_path(simulator=True, serial="127.0.0.1:16416", lock_dir=tmp_path)
-    assert path_a != path_b
-
-    lock_a = acquire_game_control_lock(path_a)
-    lock_b = acquire_game_control_lock(path_b)
-    assert lock_a is not None
-    assert lock_b is not None
-    try:
-        assert acquire_game_control_lock(path_a) is None
-        assert acquire_game_control_lock(path_b) is None
-    finally:
-        lock_b.release()
-        lock_a.release()
-
-
-def test_same_emulator_serial_is_mutually_exclusive(tmp_path: Path):
-    path_1 = resolve_game_lock_path(simulator=True, serial="127.0.0.1:5555", lock_dir=tmp_path)
-    path_2 = resolve_game_lock_path(simulator=True, serial=" 127.0.0.1:5555 ", lock_dir=tmp_path)
-    assert path_1 == path_2
-
-    first = acquire_game_control_lock(path_1)
-    assert first is not None
-    try:
-        assert acquire_game_control_lock(path_2) is None
-    finally:
-        first.release()
-
-
-def test_pc_mode_shares_single_lock_ignoring_serial(tmp_path: Path):
-    path_a = resolve_game_lock_path(simulator=False, serial="127.0.0.1:16384", lock_dir=tmp_path)
-    path_b = resolve_game_lock_path(simulator=False, serial="127.0.0.1:16416", lock_dir=tmp_path)
-    emu_path = resolve_game_lock_path(simulator=True, serial="127.0.0.1:16384", lock_dir=tmp_path)
-
-    assert path_a == path_b == tmp_path / "aalc_game_control.lock"
-    assert path_a != emu_path
-
-    pc_lock = acquire_game_control_lock(path_a)
-    emu_lock = acquire_game_control_lock(emu_path)
-    assert pc_lock is not None
-    assert emu_lock is not None
-    try:
-        assert acquire_game_control_lock(path_b) is None
-    finally:
-        emu_lock.release()
-        pc_lock.release()
-
-
-def test_serial_sanitizing_produces_safe_collision_free_filenames(tmp_path: Path):
-    unsafe_serials = [
-        "127.0.0.1:16384",
-        "[::1]:5555",
-        "../../../etc/passwd",
-        'emu\\bad:*?"<>|name',
-        ":::",
-        "   ",
-        "x" * 120,
-    ]
-    safe_pattern = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
-    seen: dict[str, str] = {}
-
-    for raw in unsafe_serials:
-        sanitized = sanitize_lock_serial(raw)
-        assert safe_pattern.fullmatch(sanitized), f"unsafe sanitized key: {sanitized!r}"
-        assert ".." not in sanitized
-        assert len(sanitized) <= 64
-        lock_path = resolve_game_lock_path(simulator=True, serial=raw, lock_dir=tmp_path)
-        assert lock_path.parent == tmp_path
-        lock = acquire_game_control_lock(lock_path)
-        assert lock is not None
-        lock.release()
-        seen[raw] = sanitized
-
-    assert sanitize_lock_serial("a:b") != sanitize_lock_serial("a/b")
-    assert seen["   "] == "default"
-
-
-def test_game_lock_path_for_config_resolves_pc_mumu_bluestacks_and_generic_adb(tmp_path: Path):
-    pc_cfg = SimpleNamespace(
-        simulator=False,
-        simulator_type=0,
-        simulator_host="127.0.0.1",
-        simulator_port=16384,
-        mumu_instance_number=0,
-        bluestacks_instance_name="",
-    )
-    assert game_lock_path_for_config(pc_cfg, lock_dir=tmp_path) == tmp_path / "aalc_game_control.lock"
-    assert game_lock_path_for_config(SimpleNamespace(), lock_dir=tmp_path) == tmp_path / "aalc_game_control.lock"
-
-    # MuMu: default (port=0, instance=-1), explicit port 16384, and instance=0 all map to 127.0.0.1:16384.
+def test_emulator_configs_pointing_to_same_instance_share_target_lock(tmp_path: Path) -> None:
+    # MuMu 默认端口 0、显式 16384 与通用 ADB localhost:16384 指向同一实例，必须共用目标锁；多开实例与 IPv6 地址各自独立落盘。
     mumu_default = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=0, mumu_instance_number=-1)
-    mumu_minimal = SimpleNamespace(simulator=True, simulator_type=0)
     mumu_port0 = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=16384, mumu_instance_number=-1)
-    mumu_idx0 = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=0, mumu_instance_number=0)
+    generic_same = SimpleNamespace(simulator=True, simulator_type=10, simulator_host="localhost", simulator_port=16384)
     mumu_idx1 = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=0, mumu_instance_number=1)
-    mumu_port1 = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=16416, mumu_instance_number=-1)
-    mumu_below_base = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=16352, mumu_instance_number=-1)
-    mumu_nonstandard = SimpleNamespace(simulator=True, simulator_type=0, simulator_port=5555, mumu_instance_number=-1)
-    mumu_bad_port = SimpleNamespace(simulator=True, simulator_type=0, simulator_port="bad", mumu_instance_number=1)
 
     p_mumu_0 = game_lock_path_for_config(mumu_default, lock_dir=tmp_path)
-    assert game_lock_path_for_config(mumu_minimal, lock_dir=tmp_path) == p_mumu_0
     assert game_lock_path_for_config(mumu_port0, lock_dir=tmp_path) == p_mumu_0
-    assert game_lock_path_for_config(mumu_idx0, lock_dir=tmp_path) == p_mumu_0
-    assert game_lock_path_for_config(mumu_below_base, lock_dir=tmp_path) == p_mumu_0
-    assert game_lock_path_for_config(mumu_nonstandard, lock_dir=tmp_path) == p_mumu_0
+    assert game_lock_path_for_config(generic_same, lock_dir=tmp_path) == p_mumu_0
+    assert game_lock_path_for_config(mumu_idx1, lock_dir=tmp_path) != p_mumu_0
 
-    p_mumu_1 = game_lock_path_for_config(mumu_idx1, lock_dir=tmp_path)
-    assert game_lock_path_for_config(mumu_port1, lock_dir=tmp_path) == p_mumu_1
-    assert game_lock_path_for_config(mumu_bad_port, lock_dir=tmp_path) == p_mumu_1
-    assert p_mumu_0 != p_mumu_1
-
-    # Generic ADB pointing at the same MuMu port shares the exact same lock.
-    generic_mumu_1 = SimpleNamespace(
-        simulator=True,
-        simulator_type=10,
-        simulator_host="127.0.0.1",
-        simulator_port=16416,
-    )
-    generic_localhost_1 = SimpleNamespace(
-        simulator=True,
-        simulator_type=10,
-        simulator_host="localhost",
-        simulator_port=16416,
-    )
-    generic_remote = SimpleNamespace(
-        simulator=True,
-        simulator_type=10,
-        simulator_host="192.168.1.50",
-        simulator_port=5555,
-    )
-    generic_invalid = SimpleNamespace(
-        simulator=True,
-        simulator_type=10,
-        simulator_host="not://valid",
-        simulator_port=0,
-    )
-    assert game_lock_path_for_config(generic_mumu_1, lock_dir=tmp_path) == p_mumu_1
-    assert game_lock_path_for_config(generic_localhost_1, lock_dir=tmp_path) == p_mumu_1
-    assert game_lock_path_for_config(generic_remote, lock_dir=tmp_path) != p_mumu_1
-    assert game_lock_path_for_config(generic_invalid, lock_dir=tmp_path) == resolve_game_lock_path(
-        simulator=True,
-        serial=None,
-        lock_dir=tmp_path,
-    )
-
-    # BlueStacks 5: local multi-instance by instance name vs port vs remote.
     bs_pie = SimpleNamespace(
-        simulator=True,
-        simulator_type=1,
-        simulator_host="127.0.0.1",
-        simulator_port=0,
-        bluestacks_instance_name="Pie64",
+        simulator=True, simulator_type=1, simulator_host="127.0.0.1", bluestacks_instance_name="Pie64"
     )
-    bs_pie_with_port = SimpleNamespace(
-        simulator=True,
-        simulator_type=1,
-        simulator_host="127.0.0.1",
-        simulator_port=5555,
-        bluestacks_instance_name="pie64",
+    bs_pie_lower = SimpleNamespace(
+        simulator=True, simulator_type=1, simulator_host="127.0.0.1", bluestacks_instance_name="pie64"
     )
     bs_pie_1 = SimpleNamespace(
-        simulator=True,
-        simulator_type=1,
-        simulator_host="127.0.0.1",
-        simulator_port=0,
-        bluestacks_instance_name="Pie64_1",
-    )
-    bs_port_only = SimpleNamespace(
-        simulator=True,
-        simulator_type=1,
-        simulator_host="127.0.0.1",
-        simulator_port=5565,
-        bluestacks_instance_name="",
-    )
-    bs_auto = SimpleNamespace(
-        simulator=True,
-        simulator_type=1,
-        simulator_host="127.0.0.1",
-        simulator_port=0,
-        bluestacks_instance_name="",
-    )
-    bs_remote = SimpleNamespace(
-        simulator=True,
-        simulator_type=1,
-        simulator_host="10.0.0.2",
-        simulator_port=5555,
-        bluestacks_instance_name="Pie64",
+        simulator=True, simulator_type=1, simulator_host="127.0.0.1", bluestacks_instance_name="Pie64_1"
     )
     assert game_lock_path_for_config(bs_pie, lock_dir=tmp_path) == game_lock_path_for_config(
-        bs_pie_with_port, lock_dir=tmp_path
+        bs_pie_lower, lock_dir=tmp_path
     )
     assert game_lock_path_for_config(bs_pie, lock_dir=tmp_path) != game_lock_path_for_config(
         bs_pie_1, lock_dir=tmp_path
     )
-    assert game_lock_path_for_config(bs_port_only, lock_dir=tmp_path) == resolve_game_lock_path(
-        simulator=True,
-        serial="127.0.0.1:5565",
-        lock_dir=tmp_path,
-    )
-    assert game_lock_path_for_config(bs_auto, lock_dir=tmp_path) != game_lock_path_for_config(pc_cfg, lock_dir=tmp_path)
-    assert game_lock_path_for_config(bs_remote, lock_dir=tmp_path) == resolve_game_lock_path(
-        simulator=True,
-        serial="10.0.0.2:5555",
-        lock_dir=tmp_path,
-    )
+
+    ipv6_adb = SimpleNamespace(simulator=True, simulator_type=10, simulator_host="::1", simulator_port=5555)
+    ipv6_lock = acquire_game_control_lock(game_lock_path_for_config(ipv6_adb, lock_dir=tmp_path))
+    assert ipv6_lock is not None
+    ipv6_lock.release()

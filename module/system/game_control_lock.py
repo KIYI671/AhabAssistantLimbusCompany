@@ -6,8 +6,11 @@ import os
 import re
 import tempfile
 import threading
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from module.logger import log
+from module.system.instance_ipc import normalize_install_dir, resolve_install_dir
 from utils.adb_endpoint import build_adb_endpoint, normalize_adb_host
 
 if os.name == "nt":
@@ -17,6 +20,8 @@ else:
 
 _DEFAULT_LOCK_FILENAME = "aalc_game_control.lock"
 _EMULATOR_LOCK_PREFIX = "aalc_game_control_emu_"
+_INSTALL_DIR_LOCK_PREFIX = "aalc_dir_run_"
+_INSTALL_DIR_HASH_LEN = 16
 _WINDOWS_LOCK_SUBDIR = "AALC"
 _MUMU_SIMULATOR_TYPE = 0
 _BLUESTACKS_SIMULATOR_TYPE = 1
@@ -40,17 +45,18 @@ _CONTENTION_ERRNOS = frozenset(
 )
 
 
-def _default_game_lock_dir() -> Path:
+def _default_game_lock_dir(env: Mapping[str, str] | None = None) -> Path:
     if os.name == "nt":
         # Avoid %TEMP%: RDS PerSessionTempDir redirects %TEMP% to %TEMP%\<SessionId> per session.
-        local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+        environ = os.environ if env is None else env
+        local_app_data = environ.get("LOCALAPPDATA", "").strip()
         base_dir = Path(local_app_data) if local_app_data else Path.home() / "AppData" / "Local"
         return base_dir / _WINDOWS_LOCK_SUBDIR
     return Path(tempfile.gettempdir())
 
 
-def default_game_lock_path() -> Path:
-    return _default_game_lock_dir() / _DEFAULT_LOCK_FILENAME
+def default_game_lock_path(*, env: Mapping[str, str] | None = None) -> Path:
+    return _default_game_lock_dir(env) / _DEFAULT_LOCK_FILENAME
 
 
 def sanitize_lock_serial(serial: str) -> str:
@@ -143,6 +149,32 @@ def game_lock_path_for_config(config: object, *, lock_dir: str | Path | None = N
     return resolve_game_lock_path(simulator=simulator, serial=serial, lock_dir=lock_dir)
 
 
+def resolve_install_dir_lock_path(
+    install_dir: str | Path | None = None,
+    *,
+    lock_dir: str | Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> Path:
+    base_dir = _default_game_lock_dir(env) if lock_dir is None else Path(lock_dir)
+    target_dir = resolve_install_dir() if install_dir is None else install_dir
+    normalized = normalize_install_dir(target_dir)
+    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:_INSTALL_DIR_HASH_LEN]
+    return base_dir / f"{_INSTALL_DIR_LOCK_PREFIX}{digest}.lock"
+
+
+def game_lock_paths_for_config(
+    config: object,
+    *,
+    install_dir: str | Path | None = None,
+    lock_dir: str | Path | None = None,
+) -> tuple[Path, Path]:
+    # Acquire install-dir lock first so a contended same-dir twin never transiently locks the target.
+    return (
+        resolve_install_dir_lock_path(install_dir, lock_dir=lock_dir),
+        game_lock_path_for_config(config, lock_dir=lock_dir),
+    )
+
+
 def _try_lock_fd(fd: int) -> bool:
     try:
         if os.name == "nt":
@@ -167,55 +199,139 @@ def _unlock_fd(fd: int) -> None:
         fcntl.flock(fd, fcntl.LOCK_UN)
 
 
-class GameControlLock:
-    """Non-blocking OS file lock preventing concurrent game control across AALC instances."""
+def _normalize_lock_paths(
+    lock_path: str | Path | Sequence[str | Path] | None,
+) -> tuple[Path, ...]:
+    if lock_path is None:
+        return (default_game_lock_path(),)
+    if isinstance(lock_path, (str, os.PathLike)):
+        return (Path(lock_path),)
+    seen: dict[str, Path] = {}
+    for raw in lock_path:
+        path = Path(raw)
+        seen.setdefault(normalize_install_dir(path), path)
+    if not seen:
+        raise ValueError("lock_path must contain at least one path")
+    return tuple(seen.values())
 
-    def __init__(self, lock_path: str | Path | None = None) -> None:
-        self._lock_path = default_game_lock_path() if lock_path is None else Path(lock_path)
+
+def _acquire_single_fd(path: Path) -> int | None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_CREAT | os.O_RDWR)
+    try:
+        if not _try_lock_fd(fd):
+            os.close(fd)
+            return None
+    except Exception:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _release_single_fd(fd: int) -> None:
+    try:
+        _unlock_fd(fd)
+    finally:
+        os.close(fd)
+
+
+def _pop_and_release_all(fds: list[int]) -> None:
+    first_exc: Exception | None = None
+    while fds:
+        fd = fds.pop()
+        try:
+            _release_single_fd(fd)
+        except Exception as exc:
+            if first_exc is None:
+                first_exc = exc
+            else:
+                log.error(f"释放其余游戏控制锁句柄时发生附加异常: {exc}")
+    if first_exc is not None:
+        raise first_exc
+
+
+class GameControlLock:
+    def __init__(self, lock_path: str | Path | Sequence[str | Path] | None = None) -> None:
+        self._lock_paths = _normalize_lock_paths(lock_path)
         self._thread_lock = threading.Lock()
-        self._fd: int | None = None
+        self._fds: list[int] = []
+        self._contended_path: Path | None = None
 
     @property
     def lock_path(self) -> Path:
-        return self._lock_path
+        return self._lock_paths[-1]
+
+    @property
+    def lock_paths(self) -> tuple[Path, ...]:
+        return self._lock_paths
+
+    @property
+    def contended_path(self) -> Path | None:
+        with self._thread_lock:
+            return self._contended_path
 
     @property
     def is_held(self) -> bool:
         with self._thread_lock:
-            return self._fd is not None
+            return bool(self._fds)
 
     def try_acquire(self) -> bool:
-        """Attempt to acquire the lock without blocking; raise RuntimeError if already held."""
         with self._thread_lock:
-            if self._fd is not None:
+            if self._fds:
                 raise RuntimeError("GameControlLock is already held by this instance")
-            self._lock_path.parent.mkdir(parents=True, exist_ok=True)
-            fd = os.open(self._lock_path, os.O_CREAT | os.O_RDWR)
+            self._contended_path = None
+            acquired: list[int] = []
             try:
-                if not _try_lock_fd(fd):
-                    os.close(fd)
-                    return False
+                for path in self._lock_paths:
+                    fd = _acquire_single_fd(path)
+                    if fd is None:
+                        self._contended_path = path
+                        _pop_and_release_all(acquired)
+                        return False
+                    acquired.append(fd)
             except Exception:
-                os.close(fd)
+                _pop_and_release_all(acquired)
                 raise
-            self._fd = fd
+            self._fds = acquired
             return True
 
     def release(self) -> None:
-        """Release the lock if currently held (idempotent)."""
         with self._thread_lock:
-            if self._fd is None:
+            if not self._fds:
                 return
-            fd = self._fd
-            self._fd = None
-            try:
-                _unlock_fd(fd)
-            finally:
-                os.close(fd)
+            fds = self._fds
+            self._fds = []
+            _pop_and_release_all(fds)
 
 
-def acquire_game_control_lock(lock_path: str | Path | None = None) -> GameControlLock | None:
+def acquire_game_control_lock(
+    lock_path: str | Path | Sequence[str | Path] | None = None,
+) -> GameControlLock | None:
     lock = GameControlLock(lock_path)
     if not lock.try_acquire():
+        return None
+    return lock
+
+
+def acquire_game_control_lock_for_config(
+    config: object,
+    *,
+    lock_path: str | Path | Sequence[str | Path] | None = None,
+    install_dir: str | Path | None = None,
+    lock_dir: str | Path | None = None,
+) -> GameControlLock | None:
+    if lock_path is not None:
+        return acquire_game_control_lock(lock_path)
+    dir_lock_path, target_lock_path = game_lock_paths_for_config(
+        config,
+        install_dir=install_dir,
+        lock_dir=lock_dir,
+    )
+    lock = GameControlLock((dir_lock_path, target_lock_path))
+    if not lock.try_acquire():
+        if lock.contended_path == dir_lock_path:
+            log.warning(f"同安装目录运行锁已被占用 ({dir_lock_path.name})：同一安装目录下的其他任务正在运行")
+        else:
+            log.warning(f"目标游戏控制锁已被占用 ({target_lock_path.name})：其他实例正在操作该游戏目标")
         return None
     return lock
