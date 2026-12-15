@@ -335,14 +335,6 @@ class MNTDevice(object):
         if all_points[-1] != last_target:
             all_points.append(last_target)
 
-        total = len(all_points)
-
-        # 统计连续重复点数量
-        consecutive_dups = 0
-        for idx in range(1, total):
-            if all_points[idx] == all_points[idx - 1]:
-                consecutive_dups += 1
-
         self.swipe(
             all_points,
             pressure=pressure,
