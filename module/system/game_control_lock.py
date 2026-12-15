@@ -4,6 +4,7 @@ import errno
 import hashlib
 import os
 import re
+import sys
 import tempfile
 import threading
 from collections.abc import Mapping, Sequence
@@ -13,10 +14,27 @@ from module.logger import log
 from module.system.instance_ipc import normalize_install_dir, resolve_install_dir
 from utils.adb_endpoint import build_adb_endpoint, normalize_adb_host
 
-if os.name == "nt":
+if sys.platform == "win32":
     import msvcrt
+
+    def _lock_fd_nonblocking(fd: int) -> None:
+        if os.fstat(fd).st_size == 0:
+            os.write(fd, b"0")
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+
+    def _unlock_fd(fd: int) -> None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
 else:
     import fcntl
+
+    def _lock_fd_nonblocking(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def _unlock_fd(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
 
 _DEFAULT_LOCK_FILENAME = "aalc_game_control.lock"
 _EMULATOR_LOCK_PREFIX = "aalc_game_control_emu_"
@@ -86,9 +104,11 @@ def resolve_game_lock_path(
 
 
 def _coerce_int(value: object, default: int) -> int:
+    if not isinstance(value, (int, float, str)):
+        return default
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except ValueError:
         return default
 
 
@@ -177,26 +197,12 @@ def game_lock_paths_for_config(
 
 def _try_lock_fd(fd: int) -> bool:
     try:
-        if os.name == "nt":
-            if os.fstat(fd).st_size == 0:
-                os.write(fd, b"0")
-            os.lseek(fd, 0, os.SEEK_SET)
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-        else:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _lock_fd_nonblocking(fd)
         return True
     except OSError as exc:
         if exc.errno in _CONTENTION_ERRNOS:
             return False
         raise
-
-
-def _unlock_fd(fd: int) -> None:
-    if os.name == "nt":
-        os.lseek(fd, 0, os.SEEK_SET)
-        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-    else:
-        fcntl.flock(fd, fcntl.LOCK_UN)
 
 
 def _normalize_lock_paths(

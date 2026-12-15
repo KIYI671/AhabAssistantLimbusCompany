@@ -11,6 +11,8 @@ import time
 from collections.abc import Callable, Sequence
 from multiprocessing.connection import Client, Listener
 from pathlib import Path
+from types import TracebackType
+from typing import Protocol, Self
 
 from module.logger import log
 
@@ -20,7 +22,23 @@ _MAX_MESSAGE_BYTES = 65536
 _ACK_OK = b"OK"
 _DEFAULT_SEND_TIMEOUT = 2.0
 _SERVER_READ_TIMEOUT = 1.0
-_ACCEPT_STOP = object()
+
+
+class _Closable(Protocol):
+    def close(self) -> None: ...
+
+
+class _ByteConnection(_Closable, Protocol):
+    def poll(self, timeout: float | None = 0.0) -> bool: ...
+    def recv_bytes(self, maxlength: int | None = None) -> bytes: ...
+    def send_bytes(self, buf: bytes, offset: int = 0, size: int | None = None) -> None: ...
+    def __enter__(self) -> Self: ...
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> object: ...
 
 
 class InstanceArgsBuffer:
@@ -166,14 +184,14 @@ def bind_instance_listener(address: str, *, family: str | None = None) -> Listen
     return Listener(address, family=family, authkey=None)
 
 
-def _close_quietly(resource: object) -> None:
+def _close_quietly(resource: _Closable) -> None:
     try:
         resource.close()
     except OSError:
         pass
 
 
-def _send_ack(conn: object) -> None:
+def _send_ack(conn: _ByteConnection) -> None:
     try:
         conn.send_bytes(_ACK_OK)
     except OSError:
@@ -181,7 +199,7 @@ def _send_ack(conn: object) -> None:
 
 
 def _handle_connection(
-    conn: object,
+    conn: _ByteConnection,
     on_args: Callable[[list[str]], None],
     read_timeout: float,
 ) -> None:
@@ -202,19 +220,22 @@ def _handle_connection(
         log.exception("处理实例转发参数时发生异常")
 
 
-def _accept_connection(listener: Listener, stop_event: threading.Event | None) -> object | None:
+def _accept_connection(
+    listener: Listener,
+    stop_event: threading.Event | None,
+) -> tuple[_ByteConnection | None, bool]:
     try:
-        return listener.accept()
+        return listener.accept(), False
     except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError) as exc:
         log.warning(f"忽略异常断开的实例连接: {exc}")
-        return None
+        return None, False
     except OSError as exc:
         if stop_event is None or not stop_event.is_set():
             log.error(f"实例参数监听退出: {exc}")
-        return _ACCEPT_STOP
+        return None, True
     except Exception:
         log.exception("接收实例连接时发生异常")
-        return _ACCEPT_STOP
+        return None, True
 
 
 def serve_instance_listener(
@@ -226,8 +247,8 @@ def serve_instance_listener(
 ) -> None:
     try:
         while stop_event is None or not stop_event.is_set():
-            conn = _accept_connection(listener, stop_event)
-            if conn is _ACCEPT_STOP:
+            conn, should_stop = _accept_connection(listener, stop_event)
+            if should_stop:
                 return
             if conn is None:
                 continue

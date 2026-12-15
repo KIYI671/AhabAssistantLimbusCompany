@@ -157,7 +157,7 @@ class InfiniteBattles(QWidget):
                 InfoBar.warning(
                     title=self.tr("无法启动"),
                     content=self.tr("无法访问运行锁文件，请检查本地应用数据目录权限"),
-                    orient=Qt.Horizontal,
+                    orient=Qt.Orientation.Horizontal,
                     isClosable=True,
                     duration=4000,
                     position=InfoBarPosition.TOP_RIGHT,
@@ -171,7 +171,7 @@ class InfiniteBattles(QWidget):
                 InfoBar.warning(
                     title=self.tr("无法启动"),
                     content=self.tr("已有任务正在操作游戏，请等待其结束后再试"),
-                    orient=Qt.Horizontal,
+                    orient=Qt.Orientation.Horizontal,
                     isClosable=True,
                     duration=4000,
                     position=InfoBarPosition.TOP_RIGHT,

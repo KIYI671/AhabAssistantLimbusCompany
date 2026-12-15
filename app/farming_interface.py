@@ -39,7 +39,6 @@ from app.base_tools import (
     NormalTextButton,
     ToSettingButton,
 )
-from app.card.messagebox_custom import BaseInfoBar
 from app.common.log_dispatcher import ui_log_dispatcher
 from app.common.ui_config import get_log_text_edit_qss, set_border_style
 from app.language_manager import LanguageManager
@@ -850,7 +849,7 @@ class FarmingInterfaceLeft(QWidget):
             InfoBar.warning(
                 title=self.tr("无法启动任务"),
                 content=self.tr("无法访问运行锁文件，请检查本地应用数据目录权限"),
-                orient=Qt.Horizontal,
+                orient=Qt.Orientation.Horizontal,
                 isClosable=True,
                 duration=5000,
                 position=InfoBarPosition.TOP_RIGHT,
@@ -863,7 +862,7 @@ class FarmingInterfaceLeft(QWidget):
             InfoBar.warning(
                 title=self.tr("无法启动任务"),
                 content=self.tr("已有任务正在操作游戏，请等待其结束后再试"),
-                orient=Qt.Horizontal,
+                orient=Qt.Orientation.Horizontal,
                 isClosable=True,
                 duration=5000,
                 position=InfoBarPosition.TOP_RIGHT,

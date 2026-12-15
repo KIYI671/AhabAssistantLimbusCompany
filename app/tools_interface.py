@@ -14,6 +14,7 @@ from app.base_combination import BasePushSettingCard, BaseSettingCardGroup
 from app.card.messagebox_custom import BaseInfoBar
 from app.language_manager import LanguageManager
 from app.tools import manager as tool_manager
+from app.tools.screenshot import ScreenshotGet
 
 
 class ToolsInterface(ScrollArea):
@@ -124,7 +125,7 @@ class ToolsInterface(ScrollArea):
         self._update_running_button(card)
         tool.w.destroyed.connect(lambda _: self.tools.pop(tool_name, None))
         tool.w.destroyed.connect(lambda _: self._restore_button_style(card))
-        if tool_name == "screenshot":
+        if isinstance(tool.w, ScreenshotGet):
             tool.w.on_saved_timestr.connect(self._onScreenshotToolButtonPressed)
             tool.w.lock_busy.connect(self._on_screenshot_lock_busy)
             tool.w.lock_error.connect(self._on_screenshot_lock_error)
@@ -147,7 +148,7 @@ class ToolsInterface(ScrollArea):
         InfoBar.warning(
             title=self.tr("无法截图"),
             content=content,
-            orient=Qt.Horizontal,
+            orient=Qt.Orientation.Horizontal,
             isClosable=True,
             duration=4000,
             position=InfoBarPosition.BOTTOM_RIGHT,
