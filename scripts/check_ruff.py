@@ -46,6 +46,24 @@ LEGACY_RUFF_ALLOWLIST = frozenset(
 )
 
 
+# 白名单文件仅豁免既有历史风格债；语法错、F821/F823/F811/F901、PLE 等错误一律全仓必拦。
+LEGACY_ALLOWABLE_CODES = frozenset(
+    {
+        "E402",
+        "E701",
+        "E712",
+        "E722",
+        "E741",
+        "F401",
+        "F403",
+        "F405",
+        "F841",
+        "I001",
+        "T201",
+    }
+)
+
+
 def _find_ruff() -> str:
     found = shutil.which("ruff")
     if found is not None:
@@ -56,34 +74,48 @@ def _find_ruff() -> str:
     raise FileNotFoundError(f"ruff executable not found (checked PATH and {candidate})")
 
 
-def main() -> int:
-    ruff = _find_ruff()
-    proc = subprocess.run(
-        [ruff, "check", "--output-format=json", "."],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode not in (0, 1):
-        sys.stderr.write(proc.stderr or f"ruff exited with status {proc.returncode}\n")
-        return proc.returncode
+def classify_diagnostics(
+    diagnostics: list[dict],
+    root: Path = ROOT,
+    allowlist: frozenset[str] = LEGACY_RUFF_ALLOWLIST,
+    allowable_codes: frozenset[str] = LEGACY_ALLOWABLE_CODES,
+) -> tuple[dict[str, list[dict]], dict[str, list[dict]], list[str]]:
+    resolved_root = root.resolve()
+    disallowed: dict[str, list[dict]] = {}
+    unexpected: dict[str, list[dict]] = {}
+    allowlisted_with_debt: set[str] = set()
 
-    diagnostics = json.loads(proc.stdout or "[]")
-    by_file: dict[str, list[dict]] = {}
     for item in diagnostics:
-        rel = Path(item["filename"]).resolve().relative_to(ROOT).as_posix()
-        by_file.setdefault(rel, []).append(item)
+        rel = Path(item["filename"]).resolve().relative_to(resolved_root).as_posix()
+        if item.get("code") not in allowable_codes:
+            disallowed.setdefault(rel, []).append(item)
+        elif rel in allowlist:
+            allowlisted_with_debt.add(rel)
+        else:
+            unexpected.setdefault(rel, []).append(item)
 
-    unexpected = sorted(set(by_file) - LEGACY_RUFF_ALLOWLIST)
-    stale = sorted(LEGACY_RUFF_ALLOWLIST - set(by_file))
+    stale = sorted(allowlist - allowlisted_with_debt - set(disallowed))
+    return disallowed, unexpected, stale
+
+
+def _write_grouped(header: str, grouped: dict[str, list[dict]]) -> None:
+    sys.stderr.write(f"{header}\n")
+    for rel in sorted(grouped):
+        for item in grouped[rel]:
+            loc = item["location"]
+            sys.stderr.write(f"  {rel}:{loc['row']}:{loc['column']} {item['code']} {item['message']}\n")
+
+
+def _report_findings(
+    disallowed: dict[str, list[dict]],
+    unexpected: dict[str, list[dict]],
+    stale: list[str],
+) -> bool:
+    if disallowed:
+        _write_grouped("Disallowed ruff errors (never allowlisted):", disallowed)
 
     if unexpected:
-        sys.stderr.write("Ruff errors found outside LEGACY_RUFF_ALLOWLIST:\n")
-        for rel in unexpected:
-            for item in by_file[rel]:
-                loc = item["location"]
-                sys.stderr.write(f"  {rel}:{loc['row']}:{loc['column']} {item['code']} {item['message']}\n")
+        _write_grouped("Ruff errors found outside LEGACY_RUFF_ALLOWLIST:", unexpected)
 
     if stale:
         sys.stderr.write(
@@ -93,14 +125,37 @@ def main() -> int:
         for rel in stale:
             sys.stderr.write(f"  {rel}\n")
 
-    if unexpected or stale:
+    return any((disallowed, unexpected, stale))
+
+
+def run_check(root: Path = ROOT, allowlist: frozenset[str] = LEGACY_RUFF_ALLOWLIST) -> int:
+    ruff = _find_ruff()
+    proc = subprocess.run(
+        [ruff, "check", "--output-format=json", "."],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode not in (0, 1):
+        sys.stderr.write(proc.stderr or f"ruff exited with status {proc.returncode}\n")
+        return proc.returncode
+
+    diagnostics = json.loads(proc.stdout or "[]")
+    disallowed, unexpected, stale = classify_diagnostics(diagnostics, root=root, allowlist=allowlist)
+
+    if _report_findings(disallowed, unexpected, stale):
         return 1
 
     sys.stdout.write(
         f"ruff check passed (all non-allowlisted files clean; "
-        f"{len(LEGACY_RUFF_ALLOWLIST)} legacy files tracked in allowlist).\n"
+        f"{len(allowlist)} legacy files tracked in allowlist).\n"
     )
     return 0
+
+
+def main() -> int:
+    return run_check()
 
 
 if __name__ == "__main__":
