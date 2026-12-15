@@ -88,6 +88,11 @@ files = [
 select = ["E", "F", "I", "PLE", "T201"]
 # 忽略特定的规则
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# 独立 CLI 脚本允许使用 print 输出
+"scripts/*.py" = ["T201"]
+"updater.py" = ["T201"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"

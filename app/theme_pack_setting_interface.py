@@ -1153,9 +1153,11 @@ class ThemePackSettingDialog(FramelessDialog):
             hard_imported = reloaded.get("theme_pack_list_hard_cn" if self.is_cn else "theme_pack_list_hard", {})
             self.preferred_threshold_spinbox.spin_box.setValue(int(reloaded.get("preferred_thresholds", 0)))
             for k, v in normal_imported.items():
-                if k in self.normal_cards: self.normal_cards[k].update_weight(v)
+                if k in self.normal_cards:
+                    self.normal_cards[k].update_weight(v)
             for k, v in hard_imported.items():
-                if k in self.hard_cards: self.hard_cards[k].update_weight(v)
+                if k in self.hard_cards:
+                    self.hard_cards[k].update_weight(v)
             self._has_unsaved_changes = False
             BaseInfoBar.success(title=self.tr("导入成功"), content=self.tr("主题包权重已导入"),
                 orient=Qt.Orientation.Horizontal, isClosable=True,

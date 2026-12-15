@@ -6,55 +6,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# 仅放行既有历史文件，只减不增；通过后续重构修完 lint 后请从此处移除。
+# 仅放行既有含裸 except（E722）的历史文件，只减不增；修完后请从此处移除。
 LEGACY_RUFF_ALLOWLIST = frozenset(
     {
-        "app/markdown_it_imgdiv.py",
-        "app/my_app.py",
-        "app/observe_ego_gift_selection.py",
-        "app/theme_pack_setting_interface.py",
-        "app/windows_toast.py",
-        "module/automation/__init__.py",
         "module/automation/automation.py",
         "module/automation/input_handlers/simulator/mumu_control.py",
-        "module/automation/input_handlers/simulator/pyminitouch/__init__.py",
         "module/automation/input_handlers/simulator/pyminitouch/actions.py",
         "module/automation/screenshot.py",
-        "module/config/__init__.py",
         "module/config/config.py",
-        "module/ocr/__init__.py",
-        "module/resource_sync/manifest.py",
-        "module/resource_sync/state.py",
-        "scripts/build.py",
-        "scripts/build_image_resource_manifest.py",
-        "scripts/export-requirements-from-uv-lock.py",
-        "scripts/match_steam_image.py",
-        "scripts/sync_image_resource_repo.py",
-        "scripts/translation_files_compile.py",
         "tasks/base/make_enkephalin_module.py",
         "tasks/battle/battle.py",
         "tasks/mirror/mirror.py",
         "tasks/teams/team_formation.py",
-        "updater.py",
-        "utils/archive_7z.py",
     }
 )
 
 
-# 白名单文件仅豁免既有历史风格债；语法错、F821/F823/F811/F901、PLE 等错误一律全仓必拦。
-LEGACY_ALLOWABLE_CODES = frozenset(
-    {
-        "E402",
-        "E701",
-        "E712",
-        "E722",
-        "E741",
-        "F401",
-        "F841",
-        "I001",
-        "T201",
-    }
-)
+# 白名单文件仅豁免既有裸 except（E722）；其余全部规则（语法错、F821、PLE、风格等）一律全仓必拦。
+LEGACY_ALLOWABLE_CODES = frozenset({"E722"})
 
 
 def _find_ruff() -> str:
