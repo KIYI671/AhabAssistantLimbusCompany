@@ -183,3 +183,35 @@ def render_div_close(
 ) -> str:
     """Render closing div tag using default renderer."""
     return self.renderToken(tokens, idx, options, env)  # type: ignore[attr-defined,no-any-return]
+
+
+# Example usage and testing
+if __name__ == "__main__":
+    from markdown_it import MarkdownIt
+
+    # Create markdown-it instance with the plugin
+    md = MarkdownIt("commonmark", {"breaks": True, "linkify": True})
+    md.use(imgdiv_plugin, class_name="figure", focusable=True)
+
+    # Add custom renderers
+    md.add_render_rule("div_open", render_div_open)
+    md.add_render_rule("div_close", render_div_close)
+
+    # Test cases
+    test_cases = [
+        "![Alt text](image.jpg)",
+        "[![Alt text](image.jpg)](link.html)",
+        "![Alt text](image.jpg 'Title text')",
+        "Some text ![image](img.jpg) more text",
+        "![Image 1](img1.jpg)\n\n![Image 2](img2.jpg)",
+        "![](image.jpg)\n\nSome paragraph text.",
+    ]
+
+    print("Testing markdown-it-imgdiv plugin:")
+    print("=" * 50)
+
+    for i, test in enumerate(test_cases, 1):
+        print(f"\nTest {i}: {test}")
+        print("-" * 30)
+        result = md.render(test)
+        print(result)

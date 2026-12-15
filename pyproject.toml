@@ -94,6 +94,8 @@ ignore = ["E501", "B007", "B905"]
 # 独立 CLI 脚本允许使用 print / pprint 输出
 "scripts/*.py" = ["T20"]
 "updater.py" = ["T20"]
+# 外部直接引入的插件源码，保留原文件的 __main__ 示例输出
+"app/markdown_it_imgdiv.py" = ["T20"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
