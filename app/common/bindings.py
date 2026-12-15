@@ -1,11 +1,13 @@
 from collections.abc import Callable
 from typing import Any
 
+from pydantic import ValidationError
 from PySide6.QtCore import QObject, QSignalBlocker, SignalInstance
 from PySide6.QtWidgets import QAbstractButton, QComboBox, QDoubleSpinBox, QLineEdit, QSpinBox, QWidget
 from qfluentwidgets import ComboBox, SwitchButton
 
 from app.common.value_store import ObservableStore, ValueStore
+from module.logger import log
 
 
 class FieldObserver(QObject):
@@ -51,7 +53,11 @@ class Binding(QObject):
             self._show(value)
 
     def _commit(self, *_: Any) -> None:
-        self._store.set_value(self._key, self._read())
+        value = self._read()
+        try:
+            self._store.set_value(self._key, value)
+        except ValidationError:
+            log.warning(f"配置项 {self._key!r} 校验失败，保留原值")
         # 写入可能被拒绝，也可能被校验器修正，两种情况都要读回。
         self.load()
 
