@@ -578,8 +578,7 @@ class SimulatorControl(AbstractInput):
         self.mouse_drag(x, y, 0.4, 0, int(300 * scale * reverse))
 
     def mouse_scroll(self, direction: int = -3) -> bool:
-        """占位"""
-        return True
+        return False
 
     def mouse_click_blank(self, coordinate=(1, 1), times=1) -> bool:
         """在空白位置点击鼠标
