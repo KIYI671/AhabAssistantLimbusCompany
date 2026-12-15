@@ -76,6 +76,10 @@ class ResourceSyncCoordinator(QObject):
         # 对外暴露的启动入口
         self._start_resource_sync_gate_check(trigger="startup")
 
+    def is_busy(self) -> bool:
+        """启动参数尚未分发或图片资源仍在处理时，暂缓安装软件更新。"""
+        return not self._startup_sequence_continued or self._resource_sync_worker is not None
+
     def start_manual_resource_sync_check(self) -> None:
         """由设置页触发的手动资源同步检查入口。"""
         # 第一步：如果当前已有资源任务在跑，则直接提示用户稍后再试。

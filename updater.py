@@ -1,4 +1,3 @@
-# ruff: noqa: T201
 import json
 import os
 import shutil
@@ -20,9 +19,10 @@ class Updater:
 
     TOTAL_STEPS = 6
 
-    def __init__(self, file_name):
-        if not file_name or Path(file_name).name != file_name or Path(file_name).stem in (".", ".."):
-            raise ValueError("请指定 update_temp 内的更新包文件名")
+    def __init__(self, file_name=None):
+        self.process_names = ["AALC.exe"]
+        self.updater_name = "AALC Updater.exe"
+        self.apply_updater_name = "AALC Updater.apply.exe"
 
         self.temp_path = os.path.abspath("./update_temp")
         os.makedirs(self.temp_path, exist_ok=True)
@@ -35,8 +35,12 @@ class Updater:
         self.delete_folder_path = os.path.abspath("./assets/images")
         self.changes_file_path = os.path.abspath("./update_temp/changes.json")
 
-        self.download_file_path = os.path.join(self.temp_path, self.file_name)
-        self.extract_folder_path = os.path.join(self.temp_path, Path(self.file_name).stem)
+        if self.file_name is None:
+            self.download_file_path = None
+            self.extract_folder_path = self.temp_path
+        else:
+            self.download_file_path = os.path.join(self.temp_path, self.file_name)
+            self.extract_folder_path = os.path.join(self.temp_path, self.file_name.rsplit(".", 1)[0])
 
         self._incremental_update_plan = None
 
@@ -59,20 +63,25 @@ class Updater:
 
     def _reset_extraction_workspace(self):
         """清理本次解压目标，避免复用上一次更新残留的载荷或清单。"""
-        if os.path.isdir(self.extract_folder_path):
+        if not self.download_file_path:
+            return
+
+        if self.extract_folder_path and os.path.isdir(self.extract_folder_path):
             shutil.rmtree(self.extract_folder_path)
-        if os.path.exists(self.changes_file_path):
+        if self.changes_file_path and os.path.exists(self.changes_file_path):
             os.remove(self.changes_file_path)
 
     def cover_folder(self):
         """覆盖安装最新版本的文件。"""
-        if os.path.exists(self.changes_file_path):
+        if self._incremental_update_plan is not None:
             self._apply_incremental_update()
         else:
             try:
                 shutil.rmtree(self.delete_folder_path)
             except FileNotFoundError:
                 print("待删除目录不存在，跳过")
+            except Exception as e:
+                print(f"删除旧资源文件失败: {e}")
             print("开始覆盖安装...")
             shutil.copytree(self.extract_folder_path, self.cover_folder_path, dirs_exist_ok=True)
             print("覆盖安装完成")
@@ -101,10 +110,21 @@ class Updater:
             os.makedirs(full_path, exist_ok=True)
             print(f"创建目录: {dir_path}")
 
-        for file_path, src, dst in changes["added"] + changes["modified"]:
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy2(src, dst)
-            print(f"更新文件: {file_path}")
+        for file_path, src, dst in changes["added"]:
+            try:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy2(src, dst)
+                print(f"新增文件: {file_path}")
+            except FileNotFoundError:
+                print(f"源文件不存在: {file_path}")
+
+        for file_path, src, dst in changes["modified"]:
+            try:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy2(src, dst)
+                print(f"更新文件: {file_path}")
+            except FileNotFoundError:
+                print(f"源文件不存在: {file_path}")
 
         print("增量更新完成")
 
@@ -177,65 +197,112 @@ class Updater:
         return plan
 
     def validate_update_payload(self):
-        """在关闭应用前校验更新包。"""
+        """在终止应用进程前验证增量更新清单及其所有目标路径。"""
         self._incremental_update_plan = None
         if not os.path.exists(self.changes_file_path):
-            if not Path(self.extract_folder_path, "AALC.exe").is_file():
-                raise UpdateManifestError("完整更新包缺少 AALC.exe")
             return
         self._incremental_update_plan = self._load_incremental_update_plan()
-        for file_path, src, _ in self._incremental_update_plan["added"] + self._incremental_update_plan["modified"]:
-            if not os.path.isfile(src):
-                raise UpdateManifestError(f"更新包缺少文件: {file_path}")
+
+    def _get_extracted_updater_path(self):
+        return os.path.join(self.extract_folder_path, self.updater_name)
+
+    def _get_staged_updater_path(self):
+        return os.path.join(self.temp_path, self.apply_updater_name)
 
     def _prepare_update_payload(self, apply_mode):
-        # 旧版更新器可在解压后通过 --apply-update 将安装交给新版。
+        # 引导进程已解压过同一归档（handoff 只发生在解压成功后），apply 模式直接复用，避免重复解压。
         if apply_mode and os.path.isdir(self.extract_folder_path) and os.listdir(self.extract_folder_path):
             print("复用引导进程的解压结果...")
             return
         self.extract_file()
+
+    def _handoff_to_new_updater(self, current_executable=None):
+        if not self.file_name:
+            return False
+
+        extracted_updater_path = self._get_extracted_updater_path()
+        if not os.path.exists(extracted_updater_path):
+            return False
+
+        current_executable_path = os.path.abspath(current_executable or sys.argv[0])
+        staged_updater_path = self._get_staged_updater_path()
+
+        try:
+            if os.path.abspath(extracted_updater_path) == current_executable_path:
+                return False
+
+            shutil.copy2(extracted_updater_path, staged_updater_path)
+            subprocess.Popen(
+                [staged_updater_path, "--apply-update", self.file_name],
+                creationflags=subprocess.DETACHED_PROCESS,
+                cwd=self.cover_folder_path,
+            )
+            print("已切换到新版本更新器继续更新...")
+            return True
+        except Exception as e:
+            print(f"切换到新版本更新器失败，将继续使用当前更新器: {e}")
+            return False
 
     def terminate_processes(self):
         """终止相关进程以准备更新。"""
         print("开始终止进程...")
         install_root = os.path.normcase(os.path.abspath(self.cover_folder_path)) + os.sep
         temp_root = os.path.normcase(self.temp_path) + os.sep
-        for proc in psutil.process_iter():
+        for proc in psutil.process_iter(attrs=["pid", "name"]):
+            if proc.pid == os.getpid():
+                continue  # 更新器自身位于 update_temp（安装根目录内），不能杀自己
             try:
-                exe_path = os.path.normcase(proc.exe())
+                exe_path = proc.exe()
             except (psutil.AccessDenied, psutil.NoSuchProcess):
                 continue
-            # 覆盖 AALC 及安装目录内的附属进程（如 adb 服务），否则其可执行文件会被占用无法覆盖
-            if proc.pid == os.getpid() or not exe_path.startswith(install_root) or exe_path.startswith(temp_root):
+            # 保留临时目录中的更新器及其 PyInstaller 父进程。
+            if os.path.normcase(exe_path).startswith(temp_root):
                 continue
-            try:
-                proc.terminate()
+            # 覆盖 AALC 及安装目录内的附属进程（如 adb 服务），否则其可执行文件会被占用无法覆盖
+            is_install_binary = os.path.normcase(exe_path).startswith(install_root)
+            if proc.info["name"] in self.process_names or any(name in proc.info["name"] for name in self.process_names) or is_install_binary:
                 try:
-                    proc.wait(timeout=10)
-                except psutil.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=5)
-            except psutil.AccessDenied:
-                print(f"无权限关闭或等待进程 PID: {proc.pid}")
-            except psutil.NoSuchProcess:
-                pass
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=10)  # 等待最多10秒
+                    except psutil.TimeoutExpired:
+                        proc.kill()  # 超时强制终止
+                        proc.wait(timeout=5)  # 再次等待
+                except psutil.AccessDenied:
+                    print(f"无权限终止进程 PID: {proc.info['pid']}")
+                except psutil.NoSuchProcess:
+                    print(f"进程 PID: {proc.info['pid']} 已退出")
         print("终止进程完成")
 
     def cleanup(self):
         """清理下载和解压的临时文件。"""
         print("开始清理...")
-        for path, label, remover in (
-            (self.download_file_path, "下载文件", os.remove),
-            (self.extract_folder_path, "提取目录", shutil.rmtree),
-            (self.changes_file_path, "变更清单文件", os.remove),
-        ):
-            try:
-                remover(path)
-            except FileNotFoundError:
-                print(f"{label}不存在，跳过")
-            except Exception as e:
-                print(f"清理{label}失败: {e}")
+        self._cleanup_file(self.download_file_path, "下载文件")
+        self._cleanup_tree(self.extract_folder_path, "提取目录")
+        self._cleanup_file(self.changes_file_path, "变更清单文件")
         print("清理完成")
+
+    @staticmethod
+    def _cleanup_file(path, label):
+        if not path:
+            return
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            print(f"{label}不存在，跳过")
+        except Exception as e:
+            print(f"清理{label}失败: {e}")
+
+    @staticmethod
+    def _cleanup_tree(path, label):
+        if not path:
+            return
+        try:
+            shutil.rmtree(path)
+        except FileNotFoundError:
+            print(f"{label}不存在，跳过")
+        except Exception as e:
+            print(f"清理{label}失败: {e}")
 
     def run(self, apply_mode=False, report_status=lambda *_: None):
         """运行更新流程。"""
@@ -243,9 +310,10 @@ class Updater:
         self._prepare_update_payload(apply_mode)
         report_status(2, "正在校验更新包…")
         self.validate_update_payload()
+        if not apply_mode and self._handoff_to_new_updater():
+            return
         report_status(3, "正在关闭 AALC…")
         self.terminate_processes()
-        # 随包更新器作为普通文件覆盖，安装期间只运行当前更新器。
         report_status(4, "正在安装更新…")
         self.cover_folder()
         report_status(5, "正在清理临时文件…")
@@ -320,30 +388,40 @@ def show_update_error(exc):
     QMessageBox.critical(app.activeWindow(), "AALC 更新失败", f"{exc}\n\n日志位置：{log_path}")
 
 
-def check_temp_dir_and_run(temp_path):
-    """从临时目录安装，使安装时可以覆盖原位置的更新器。"""
-    file_path = Path(sys.executable).resolve()
-    if file_path.parent != temp_path:
-        destination_path = temp_path / file_path.name
-        shutil.copy2(file_path, destination_path)
-        subprocess.Popen([destination_path, *sys.argv[1:]], creationflags=subprocess.CREATE_NO_WINDOW)
-        return
+def check_temp_dir_and_run():
+    """检查临时目录并运行更新程序。"""
+    if not getattr(sys, "frozen", False):
+        print("更新程序只支持打包成exe后运行")
+        sys.exit(1)
 
-    args = sys.argv[1:]
-    apply_mode = args[:1] == ["--apply-update"]
-    (file_name,) = args[1:] if apply_mode else args
+    temp_path = os.path.abspath("./update_temp")
+    file_path = sys.argv[0]
+    destination_path = os.path.join(temp_path, os.path.basename(file_path))
+
+    if file_path != destination_path:
+        if os.path.exists("./Update.exe"):
+            os.remove("./Update.exe")
+        os.makedirs(temp_path, exist_ok=True)
+        shutil.copy(file_path, destination_path)
+        args = [destination_path] + sys.argv[1:]
+        subprocess.Popen(args, creationflags=subprocess.DETACHED_PROCESS)
+        sys.exit(0)
+
+    apply_mode = len(sys.argv) >= 3 and sys.argv[1] == "--apply-update"
+    if apply_mode:
+        file_name = sys.argv[2]
+    else:
+        file_name = sys.argv[1] if len(sys.argv) == 2 else None
+
     run_with_progress(file_name, apply_mode)
 
 
 if __name__ == "__main__":
-    if not getattr(sys, "frozen", False):
-        sys.exit("更新程序只支持打包成 exe 后运行")
-
-    temp_path = Path("update_temp").resolve()
-    temp_path.mkdir(exist_ok=True)
-    with (temp_path / "updater.log").open("a", encoding="utf-8", buffering=1) as stream, redirect_stdout(stream), redirect_stderr(stream):
+    log_path = Path("update_temp/updater.log")
+    log_path.parent.mkdir(exist_ok=True)
+    with log_path.open("a", encoding="utf-8", buffering=1) as stream, redirect_stdout(stream), redirect_stderr(stream):
         try:
-            check_temp_dir_and_run(temp_path)
+            check_temp_dir_and_run()
         except Exception as exc:
             traceback.print_exc()
             show_update_error(exc)

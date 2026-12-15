@@ -381,6 +381,9 @@ class ConfigModel(BaseModel):
     update_prerelease_enable: bool
     """启用预发布版更新"""
 
+    auto_install_update: bool
+    """自动下载更新，空闲时安装并重启 AALC"""
+
     update_source: str
     """更新源"""
 

@@ -1,7 +1,6 @@
 import ctypes
 import os
 import re
-import subprocess
 import sys
 from enum import Enum
 
@@ -12,6 +11,7 @@ from PySide6.QtCore import (
     Qt,
     QThread,
     QTimer,
+    Slot,
 )
 from PySide6.QtGui import QAction, QCursor, QIcon
 from PySide6.QtWidgets import (
@@ -38,7 +38,7 @@ from qframelesswindow.titlebar.title_bar_buttons import TitleBarButtonState
 
 from app import AnnouncementStatus, mediator
 from app.announcement_board import AnnouncementBoard, AnnouncementThread
-from app.card.messagebox_custom import MessageBoxConfirm, MessageBoxWarning
+from app.card.messagebox_custom import MessageBoxConfirm, MessageBoxUpdate, MessageBoxWarning
 from app.custom_pivot import FullWidthPivot
 from app.farming_interface import FarmingInterface
 from app.language_manager import LanguageManager
@@ -56,6 +56,7 @@ from module.config import cfg
 from module.font_manager import font_manager
 from module.logger import log
 from module.system_actions import autodaily_exit_to_after_completion_config, suspend_completion_actions
+from module.update.check_update import UpdateThread, start_update, start_update_thread
 
 # WinRT toast / Win32 焦点切换存在异步回跳，这里保留一次延迟补偿。
 _FOREGROUND_RETRY_DELAY_MS = 600
@@ -95,6 +96,10 @@ class MainWindow(FramelessWindow):
         self._pending_start_commands: list[list[str]] = []
         self._scheduled_start_pending = False
         self._scheduled_start_command: list[str] | None = None
+        self.announcement_thread: AnnouncementThread | None = None
+        self.update_thread: UpdateThread | None = None
+        self._update_downloading = False
+        self._pending_update: str | None = None
 
         # 应用全局字体配置
         apply_font_config()
@@ -631,8 +636,7 @@ class MainWindow(FramelessWindow):
         mediator.tasks_warning.connect(self.show_tasks_warning)
         mediator.update_progress.connect(self.set_progress_ring)
         mediator.download_complete.connect(self.download_and_install)
-        # 下载结束（成功/失败/取消）后隐藏进度环，避免其以最终百分比常驻遮挡界面
-        mediator.download_finished.connect(self.progress_ring.hide)
+        mediator.download_finished.connect(self._on_download_finished)
         mediator.warning.connect(self.show_warning)
         mediator.hdr_warning.connect(self.show_hdr_warning)
         # 由任务线程发起请求、由主窗口执行前台切换，避免执行层直接耦合 UI。
@@ -699,12 +703,63 @@ class MainWindow(FramelessWindow):
         if url.endswith(".md"):
             self.help_interface.load_markdown(url)
 
-    def download_and_install(self, file_name):
-        messages_box = MessageBoxConfirm(self.tr("更新提醒"), self.tr("下载已经完成，是否开始更新"), self.window())
-        if messages_box.exec():
-            source_file = os.path.abspath("./AALC Updater.exe")
-            assert_name = file_name
-            subprocess.Popen([source_file, assert_name], creationflags=subprocess.DETACHED_PROCESS)
+    def download_update(self, update_thread: UpdateThread):
+        if self._pending_update or self._update_downloading:
+            return
+        self._update_downloading = True
+        if not cfg.auto_install_update and not MessageBoxUpdate(update_thread.title, update_thread.content, self).exec():
+            self._update_downloading = False
+            return
+        start_update_thread(update_thread)
+
+    @Slot()
+    def _on_download_finished(self):
+        self._update_downloading = False
+        self.progress_ring.hide()
+
+    @Slot(str)
+    def download_and_install(self, file_name: str):
+        if self._pending_update:
+            return
+        self._pending_update = file_name
+        log.info("更新包已下载，AALC 空闲后将开始安装" if cfg.auto_install_update else "更新包已下载")
+        self._install_update_when_idle()
+
+    def _install_update_when_idle(self, confirmed=False):
+        # 仅在已有下载包时等待。定时启动的延迟和队列切换间隙都不算空闲。
+        modal = QApplication.activeModalWidget()
+        if (
+            self._has_running_script()
+            or self._scheduled_start_pending
+            or self._pending_start_commands
+            or self.tools_interface.has_running_task()
+            or self.resource_sync_coordinator.is_busy()
+            # 退出 Qt 前让启动时的网络线程正常收尾，避免销毁运行中的 QThread。
+            or (self.announcement_thread is not None and self.announcement_thread.isRunning())
+            or (self.update_thread is not None and self.update_thread.isRunning())
+            or self.findChild(TeamSettingCard) is not None
+            or (modal is not None and not isinstance(modal, AnnouncementBoard))
+        ):
+            QTimer.singleShot(500, self, lambda: self._install_update_when_idle(confirmed))
+            return
+
+        if not confirmed and not cfg.auto_install_update:
+            if MessageBoxConfirm(self.tr("更新提醒"), self.tr("下载已经完成，是否开始更新"), self).exec():
+                # 弹窗期间可能收到新的定时任务，再确认一次空闲状态。
+                self._install_update_when_idle(confirmed=True)
+            else:
+                self._pending_update = None
+            return
+
+        try:
+            start_update(self._pending_update)
+        except OSError as exc:
+            self._pending_update = None
+            log.error(f"启动更新器失败: {exc}")
+            self.show_warning(str(exc))
+            return
+        # 交接后退出，避免更新器解压期间又启动脚本。
+        QApplication.exit()
 
     def retranslateUi(self):
         self.pivot.setItemText("farming_interface", self.tr("一键长草"))

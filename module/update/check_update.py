@@ -14,7 +14,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, QThread, Signal
 from qfluentwidgets import InfoBarPosition
 
 from app import mediator
-from app.card.messagebox_custom import BaseInfoBar, MessageBoxUpdate
+from app.card.messagebox_custom import BaseInfoBar
 from module.config import cfg
 from module.decorator.decorator import begin_and_finish_time_log
 from module.logger import log
@@ -313,19 +313,11 @@ def handle_update_status(
         status: 更新检查结果状态。
         show_success: 是否显示“当前已是最新版本”的提示。
         show_failure: 是否显示“检查更新失败”的提示。
-        show_update_dialog: 是否显示“发现新版本”的更新弹窗。
+        show_update_dialog: 是否允许处理新版本，关闭时仅供图片资源同步检查版本。
     """
     if status == UpdateStatus.UPDATE_AVAILABLE:
-        # 第一类：发现新版本时，按策略决定是否弹出更新确认框。
-        if not show_update_dialog:
-            return
-
-        messages_box = MessageBoxUpdate(update_thread.title, update_thread.content, self.window())
-        if messages_box.exec():
-            # 如果用户确认更新，则从指定的URL下载更新资源
-            assets_url = update_thread.get_assets_url()
-            if assets_url:
-                start_update_thread(assets_url)
+        if show_update_dialog:
+            self.download_update(update_thread)
     elif status == UpdateStatus.SUCCESS:
         # 第二类：已经是最新版本时，按策略显示成功提示。
         if not show_success:
@@ -376,7 +368,7 @@ def check_update(
         on_finished: 可选回调；线程完成后会收到状态和线程对象。
         show_success: 是否显示“当前已是最新版本”的提示。
         show_failure: 是否显示“检查更新失败”的提示。
-        show_update_dialog: 是否显示“发现新版本”的更新弹窗。
+        show_update_dialog: 是否允许处理新版本，关闭时仅供图片资源同步检查版本。
     """
 
     # 第一步：先创建当前这一次检查专属的线程实例，避免后续再次触发检查时覆盖回调引用。
@@ -495,20 +487,21 @@ def update(assets_url):
         log.error(f"下载失败，请检查网络: {e}")
     except OSError as e:
         log.error(f"文件操作失败: {e}")
-    finally:
-        # 无论下载成功、失败还是中途结束，都通知主窗口隐藏进度环，
-        # 避免进度环以最终百分比常驻界面、遮挡页面右下角的操作按钮。
-        mediator.download_finished.emit()
 
 
-def start_update_thread(assets_url):
-    """
-    在单独的线程中启动更新功能。
-    :param assets_url: 更新文件的URL。
-    """
-    thread = Thread(target=update, args=(assets_url,))
-    thread.start()
-    return thread
+def start_update_thread(update_thread: UpdateThread):
+    """获取 Mirror 酱下载地址也需要联网，一并放到后台。"""
+
+    def download():
+        try:
+            assets_url = update_thread.get_assets_url()
+            if assets_url:
+                update(assets_url)
+        finally:
+            # 获取地址失败时也需要恢复下载状态，让下一次检查可以重试。
+            mediator.download_finished.emit()
+
+    Thread(target=download).start()
 
 
 def start_update(assert_name):

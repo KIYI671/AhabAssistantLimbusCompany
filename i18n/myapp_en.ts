@@ -3099,6 +3099,16 @@ Upon entry, gain 1 Dark Vestige, \yellow{1 Faint Vestige}, and \yellow{1 Twinkli
         <translation>Join the Preview Update Channel</translation>
     </message>
     <message>
+        <location filename="../app/setting_interface.py" line="382"/>
+        <source>自动下载并安装更新</source>
+        <translation>Automatically Download and Install Updates</translation>
+    </message>
+    <message>
+        <location filename="../app/setting_interface.py" line="383"/>
+        <source>发现新版本时后台下载，空闲时自动安装并重启 AALC</source>
+        <translation>Download updates in the background, then install and restart AALC when idle.</translation>
+    </message>
+    <message>
         <location filename="../app/setting_interface.py" line="130"/>
         <source>自动困难模式</source>
         <translation>Auto Hard Mode</translation>

@@ -132,6 +132,15 @@ class ToolsInterface(ScrollArea):
         tool = self.tools.get("schemacraft")
         return tool is not None and tool.w is not None and tool.w.is_running()
 
+    def has_running_task(self) -> bool:
+        for tool in self.tools.values():
+            if not tool.initialized:
+                return True
+            worker = tool.w if isinstance(tool.w, QThread) else tool.w.worker
+            if worker is not None and worker.isRunning():
+                return True
+        return False
+
     def _update_running_button(self, card: BasePushSettingCard):
         card.button.setText(QT_TRANSLATE_NOOP("BasePushSettingCard", "运行中"))
         card.update_button(is_running=True)

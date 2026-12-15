@@ -377,6 +377,13 @@ class SettingInterface(QWidget):
             "update_prerelease_enable",
             parent=self.update_group,
         )
+        self.auto_install_update_card = SwitchSettingCard(
+            FIF.UPDATE,
+            QT_TRANSLATE_NOOP("SwitchSettingCard", "自动下载并安装更新"),
+            QT_TRANSLATE_NOOP("SwitchSettingCard", "发现新版本时后台下载，空闲时自动安装并重启 AALC"),
+            "auto_install_update",
+            parent=self.update_group,
+        )
         self.update_source_card = ComboBoxSettingCard(
             "update_source",
             FIF.CLOUD_DOWNLOAD,
@@ -543,6 +550,7 @@ class SettingInterface(QWidget):
         self.personal_group.addSettingCard(self.hotkey_card)
 
         self.update_group.addSettingCard(self.check_update_card)
+        self.update_group.addSettingCard(self.auto_install_update_card)
         self.update_group.addSettingCard(self.update_source_card)
         self.update_group.addSettingCard(self.mirrorchyan_cdk_card)
         self.update_group.addSettingCard(self.image_resource_sync_card)
@@ -797,6 +805,7 @@ class SettingInterface(QWidget):
         self.update_group.retranslateUi()
         self.update_source_card.retranslateUi()
         self.check_update_card.retranslateUi()
+        self.auto_install_update_card.retranslateUi()
         self.mirrorchyan_cdk_card.retranslateUi()
         self.image_resource_sync_card.retranslateUi()
         self.image_resource_source_card.retranslateUi()
