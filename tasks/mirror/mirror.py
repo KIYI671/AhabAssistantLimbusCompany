@@ -17,7 +17,7 @@ from module.my_error.my_error import (
 from module.ocr import ocr
 from tasks import all_systems, observe_system, start_gift
 from tasks.base.back_init_menu import back_init_menu
-from tasks.base.make_enkephalin_module import make_enkephalin_module
+from tasks.base.make_enkephalin_module import make_enkephalin_if_bar_not_empty
 from tasks.base.retry import retry
 from tasks.battle import battle
 from tasks.battle.battle import DefenseForSoloState
@@ -229,7 +229,7 @@ class Mirror:
 
         if auto.click_element("home/drive_assets.png") or auto.find_element("home/window_assets.png"):
             sleep(0.5)
-            make_enkephalin_module()
+            make_enkephalin_if_bar_not_empty()
 
         main_loop_count = self.LOOP_COUNT
         back_menu_count = 0

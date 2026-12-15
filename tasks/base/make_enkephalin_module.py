@@ -233,3 +233,20 @@ def lunacy_to_enkephalin(times=0):
     auto.click_element("enkephalin/enkephalin_cancel_assets.png")
     sleep(1)
     make_enkephalin_module(skip=False)
+
+
+def make_enkephalin_if_bar_not_empty(checks: int = 2, interval: float = 0.5, threshold: float = 0.85):
+    """小任务结束回到主界面后调用：用“体力条为空”的模板反查体力条。
+
+    高于阈值说明体力条是空的，无事发生；低于阈值说明体力条里有体力（含升级补满），换一次饼。
+    只在任务结束回到主界面的位置调用，其余时间不做该检测。
+    """
+    for index in range(checks):
+        if not auto.find_element(
+            "enkephalin/enkephalin_bar_assets.png", threshold=threshold, take_screenshot=index > 0
+        ):
+            make_enkephalin_module()
+            return True
+        if index + 1 < checks:
+            sleep(interval)
+    return False

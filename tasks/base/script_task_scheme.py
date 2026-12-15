@@ -37,6 +37,7 @@ from module.system_actions import (
 from tasks.base.back_init_menu import back_init_menu
 from tasks.base.make_enkephalin_module import (
     lunacy_to_enkephalin,
+    make_enkephalin_if_bar_not_empty,
     make_enkephalin_module,
 )
 from tasks.base.retry_monitor import retry_monitor
@@ -62,6 +63,7 @@ def onetime_EXP_process(combat_count: int = 1):
         return False
     battle.fight(combat_count=combat_count)
     back_init_menu()
+    make_enkephalin_if_bar_not_empty()
 
 
 @begin_and_finish_time_log(task_name="一次纽本")
@@ -77,6 +79,7 @@ def onetime_thread_process(combat_count: int = 1):
         return False
     battle.fight(combat_count=combat_count)
     back_init_menu()
+    make_enkephalin_if_bar_not_empty()
 
 
 @begin_and_finish_time_log(task_name="一次镜牢")
@@ -96,6 +99,7 @@ def onetime_mir_process(team_setting: TeamSetting, team_num: int):
             del mirror_adventure
             mirror_adventure = None
             back_init_menu()
+            make_enkephalin_if_bar_not_empty()
             return True
         else:
             return False
