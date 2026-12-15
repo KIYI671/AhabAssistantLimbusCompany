@@ -3,7 +3,7 @@
 数据来自 Android 11 AVD（API 30 google_apis x86_64，自然方向 1080x1920，横屏 1920x1080），
 它有 11 个坐标范围 32767 的 virtio 触屏，只有一个绑定主屏。期望的触控坐标是同一台 AVD 上
 经 auto 发出手势时用 getevent 录到的原始值。Android 17 AVD（API 37）的触屏布局和坐标结果相同，
-只有 dumpsys input 的格式不同。
+只有 dumpsys input 的格式不同。蓝叠 5（Android 9、13）和 MuMu（Android 15）的数据同样是横屏时的实测输出。
 """
 
 from pathlib import Path
@@ -36,6 +36,22 @@ def test_android_17_avd_uses_the_touchscreen_bound_to_the_main_display():
     screen = select_display_touchscreen(android17)
 
     assert (screen.name, screen.path, screen.orientation) == ("virtio_input_multi_touch_1", "/dev/input/event2", 1)
+
+
+@pytest.mark.parametrize(
+    ("capture", "expected"),
+    [
+        # Android 9：Viewport 行不带类型名，Configuration 段另有缩进更深的 Viewport 行
+        ("bluestacks5_android9_landscape_dumpsys_input.txt", ("BlueStacks Virtual Touch", "/dev/input/event4", 0)),
+        ("bluestacks5_android13_landscape_dumpsys_input.txt", ("BlueStacks Virtual Touch", "/dev/input/event4", 0)),
+        # MuMu 自然方向是竖屏，横屏时方向为 1
+        ("mumu_android15_landscape_dumpsys_input.txt", ("Xiaomi Touchscreen", "/dev/input/event4", 1)),
+    ],
+)
+def test_emulator_uses_its_main_display_touchscreen(capture, expected):
+    screen = select_display_touchscreen((DATA / capture).read_text(encoding="utf-8"))
+
+    assert (screen.name, screen.path, screen.orientation) == expected
 
 
 def test_no_touchscreen_bound_to_the_main_display_is_reported_instead_of_guessing():
