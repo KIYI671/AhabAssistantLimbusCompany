@@ -251,7 +251,7 @@ def search_road_default_distance():
 def search_road_farthest_distance():
     scale = cfg.set_win_size / 1440
     auto.mouse_click_blank()
-    if not auto.mouse_scroll():
+    if not cfg.simulator and not auto.mouse_scroll():
         raise InputAttributeError("后台输入不支持滚轮操作!")
     while auto.take_screenshot() is None:
         continue

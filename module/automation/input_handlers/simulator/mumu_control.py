@@ -1296,8 +1296,7 @@ class MumuControl(AbstractInput):
             self.up()
 
     def mouse_scroll(self, direction: int = -3) -> bool:
-        """占位"""
-        return True
+        return False
 
     def mouse_click_blank(self, coordinate=(1, 1), times=1, move_back=False) -> bool:
         self.mouse_click(coordinate[0], coordinate[1], times, move_back)
