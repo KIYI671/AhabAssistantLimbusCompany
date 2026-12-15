@@ -71,8 +71,7 @@ from module.logger import log
 from module.start_command import StartRequest
 from module.system.game_control_lock import (
     GameControlLock,
-    acquire_game_control_lock,
-    game_lock_path_for_config,
+    acquire_game_control_lock_for_config,
 )
 from module.system_actions import (
     autodaily_exit_to_after_completion_config,
@@ -659,13 +658,21 @@ class FarmingInterfaceLeft(QWidget):
             if tools_interface is not None and tools_interface.schemacraft_running():
                 log.warning("图式构筑正在运行，请先停止后再启动主任务")
                 return
-            # 启动前检查设置，防呆
-            if self.check_setting() is False:
+            # 启动前先拿锁，避免锁冲突时 check_setting() 改写并落盘共享配置
+            lease = self._acquire_game_lock_or_warn()
+            if lease is None:
                 return
+            try:
+                if self.check_setting() is False:
+                    lease.release()
+                    return
+            except Exception:
+                lease.release()
+                raise
             self.link_start_button.set_text("S t o p !")
             self.sync_pause_resume_button()
             self._disable_setting(self.parent())
-            self.create_and_start_script()
+            self.create_and_start_script(lease=lease)
         else:
             if cfg.set_reduce_miscontact and cfg.simulator is False:
                 # 手动停止时仍需恢复游戏窗口，但这里不再要求抢前台。
@@ -835,8 +842,21 @@ class FarmingInterfaceLeft(QWidget):
             self._active_lock_lease = None
 
     def _acquire_game_lock_or_warn(self) -> GameControlLock | None:
-        lock_path = self._game_lock_path or game_lock_path_for_config(cfg)
-        lease = acquire_game_control_lock(lock_path)
+        try:
+            lease = acquire_game_control_lock_for_config(cfg, lock_path=self._game_lock_path)
+        except OSError as exc:
+            log.error(f"无法获取游戏控制锁，访问锁文件失败: {exc}")
+            self._restore_start_button_ui()
+            InfoBar.warning(
+                title=self.tr("无法启动任务"),
+                content=self.tr("无法访问运行锁文件，请检查本地应用数据目录权限"),
+                orient=Qt.Horizontal,
+                isClosable=True,
+                duration=5000,
+                position=InfoBarPosition.TOP_RIGHT,
+                parent=self.window(),
+            )
+            return None
         if lease is None:
             log.warning("无法获取游戏控制锁：已有任务正在操作游戏")
             self._restore_start_button_ui()

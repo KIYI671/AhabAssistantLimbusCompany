@@ -127,6 +127,7 @@ class ToolsInterface(ScrollArea):
         if tool_name == "screenshot":
             tool.w.on_saved_timestr.connect(self._onScreenshotToolButtonPressed)
             tool.w.lock_busy.connect(self._on_screenshot_lock_busy)
+            tool.w.lock_error.connect(self._on_screenshot_lock_error)
         if isinstance(tool.w, QThread):
             tool.w.start()
 
@@ -142,16 +143,22 @@ class ToolsInterface(ScrollArea):
         card.button.setText(QT_TRANSLATE_NOOP("BasePushSettingCard", "运行"))
         card.update_button(is_running=False)
 
-    def _on_screenshot_lock_busy(self):
+    def _warn_screenshot_unavailable(self, content: str) -> None:
         InfoBar.warning(
             title=self.tr("无法截图"),
-            content=self.tr("已有任务正在操作游戏，请等待其结束后再试"),
+            content=content,
             orient=Qt.Horizontal,
             isClosable=True,
             duration=4000,
             position=InfoBarPosition.BOTTOM_RIGHT,
             parent=self,
         )
+
+    def _on_screenshot_lock_busy(self):
+        self._warn_screenshot_unavailable(self.tr("已有任务正在操作游戏，请等待其结束后再试"))
+
+    def _on_screenshot_lock_error(self):
+        self._warn_screenshot_unavailable(self.tr("无法访问运行锁文件，请检查本地应用数据目录权限"))
 
     def _onScreenshotToolButtonPressed(self, time_str: str):
         title = QT_TRANSLATE_NOOP("BaseInfoBar", "截图完成")

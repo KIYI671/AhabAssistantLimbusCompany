@@ -17,8 +17,7 @@ from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
 from module.system.game_control_lock import (
     GameControlLock,
-    acquire_game_control_lock,
-    game_lock_path_for_config,
+    acquire_game_control_lock_for_config,
 )
 from tasks.tools.infinite_battle import InfiniteBattleRunner
 
@@ -149,8 +148,22 @@ class InfiniteBattles(QWidget):
     def start_battle(self):
         """启动战斗工作线程"""
         if self.worker is None or not self.worker.isRunning():
-            lock_path = self._game_lock_path or game_lock_path_for_config(cfg)
-            lease = acquire_game_control_lock(lock_path)
+            try:
+                lease = acquire_game_control_lock_for_config(cfg, lock_path=self._game_lock_path)
+            except OSError as exc:
+                log.error(f"无法启动自动战斗，访问锁文件失败: {exc}")
+                self.status_label.setText(self.tr("状态：无法访问运行锁文件"))
+                self.log_text.append(self.tr("无法启动：无法访问运行锁文件"))
+                InfoBar.warning(
+                    title=self.tr("无法启动"),
+                    content=self.tr("无法访问运行锁文件，请检查本地应用数据目录权限"),
+                    orient=Qt.Horizontal,
+                    isClosable=True,
+                    duration=4000,
+                    position=InfoBarPosition.TOP_RIGHT,
+                    parent=self,
+                )
+                return
             if lease is None:
                 log.warning("无法启动自动战斗：已有任务正在操作游戏")
                 self.status_label.setText(self.tr("状态：已有任务正在操作游戏"))
