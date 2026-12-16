@@ -97,6 +97,7 @@ class Automation(Interactions, metaclass=SingletonMeta):
         my_crop=None,
         interval=0.5,
     ) -> bool:
+        """查找元素并点击，未找到时返回 False。"""
         if model is None:
             model = self.model
         coordinates = self.find_element(
@@ -140,6 +141,14 @@ class Automation(Interactions, metaclass=SingletonMeta):
         self._interaction_gate.wait(timeout=GATE_WAIT_TIMEOUT)
 
     def mouse_action_with_pos(self, coordinates, offset=True, *, times=1, find_type=None, interval=0.5) -> bool:
+        """
+        在指定坐标上执行点击操作
+        Args:
+            coordinates: 坐标位置，用于计算点击位置
+            offset: 是否使用偏移量计算点击位置，默认为True
+        Returns:
+           bool: 点击了至少一个位置时为 True
+        """
         if find_type == "image_with_multiple_targets":
             points = coordinates
             interval = 1
@@ -147,6 +156,7 @@ class Automation(Interactions, metaclass=SingletonMeta):
             points = [coordinates]
         for point in points:
             self._wait_for_action_interval(interval)
+            # 计算传入的位置
             x, y = self.calculate_click_position(point, offset)
             self.mouse_click(x, y, times=times)
             self.last_click_time = time.time()

@@ -4,6 +4,7 @@ from typing import Protocol
 from module.controller.input import Key, Point
 from module.controller.playback import RealtimeTouch
 
+# MuMu nemu IPC 使用的 Linux input 键码表，需与 Key 枚举保持同步。
 usual_key_code = {
     "q": 16,
     "w": 17,
@@ -56,6 +57,12 @@ usual_key_code = {
 
 
 class MumuIPC(Protocol):
+    """
+    定义 MuMu nemu IPC 的触控与按键发送接口。
+
+    触控坐标直接接收截图像素，不像 minitouch 那样需要通过 `TouchGeometry` 换算。
+    """
+
     def down(self, x: float, y: float) -> None: ...
 
     def up(self) -> None: ...
@@ -66,6 +73,10 @@ class MumuIPC(Protocol):
 
 
 class MumuInput(RealtimeTouch):
+    """
+    通过 MuMu nemu IPC 实现 `Device` 接口，直接使用截图像素坐标。
+    """
+
     def __init__(self, device: MumuIPC) -> None:
         self.device = device
 
