@@ -1,5 +1,4 @@
 import gc
-import inspect
 import math
 import random
 import threading
@@ -13,19 +12,14 @@ import numpy as np
 import psutil
 from PIL.Image import Image
 
+from module.automation.interactions import GATE_WAIT_TIMEOUT, Interactions
+from module.automation.screenshot import ScreenShot
+from module.config import cfg
+from module.logger import log
+from module.ocr import ocr
 from utils.image_utils import ImageUtils
 from utils.path_manager import path_manager
 from utils.singletonmeta import SingletonMeta
-
-from ..config import cfg
-from ..logger import log
-from ..ocr import ocr
-from .input_handlers.input import AbstractInput
-from .screenshot import ScreenShot
-
-# ponytail: 交互门最长关闭时间。监控线程卡在持久弹窗上时,超时放行业务输入,
-# 恢复 retry() 等流程的卡死看门狗(kill_game/restart_game)。
-GATE_WAIT_TIMEOUT = 30.0
 
 
 @dataclass(frozen=True)
@@ -37,94 +31,21 @@ class TextMatchResult:
     position: list[float]
 
 
-class Automation(metaclass=SingletonMeta):
+class Automation(Interactions, metaclass=SingletonMeta):
     """自动化管理类，用于管理与游戏窗口有关的自动化操作"""
 
     def __init__(self, windows_title):
         self.windows_title = windows_title
         self.screenshot = None
-        self.input_handler = AbstractInput()
+        super().__init__()
         self._screenshot_lock = threading.RLock()
         self._latest_screenshot = None
         self._latest_screenshot_monotonic = 0.0
-        self._input_lock = threading.RLock()
-        self._interaction_gate = threading.Event()
-        self._interaction_gate.set()
-
-        self.init_input()
-
         self.img_cache = {}
         self._unavailable_feature_templates: set[str] = set()
         self.last_screenshot_time = 0
         self.last_click_time = 0
         self.model = "clam"
-
-    def init_input(self):
-        """初始化输入处理器，将输入操作如点击、拖动等绑定至实例变量"""
-        if self.input_handler:
-            self.input_handler = None
-        if cfg.simulator:
-            if cfg.simulator_type == 0:
-                from .input_handlers.simulator.mumu_control import MumuControl
-
-                log.debug("使用MuMu模拟器输入模块")
-                if MumuControl.connection_device is not None:
-                    self.input_handler = MumuControl.connection_device
-            else:
-                from .input_handlers.simulator.simulator_control import SimulatorControl
-
-                log.debug("使用基于PyMiniTouch的通用模拟器输入模块")
-                self.input_handler = SimulatorControl.connection_device
-        else:
-            input_type = cfg.win_input_type
-            if input_type == "background":
-                from .input_handlers.input import BackgroundInput
-
-                log.debug("使用后台点击模块")
-                self.input_handler = BackgroundInput()
-            elif input_type == "foreground":
-                from .input_handlers.input import Input
-
-                log.debug("使用前台点击模块")
-                self.input_handler = Input()
-            elif input_type == "window_move":
-                from .input_handlers.input import WindowMoveInput
-
-                log.debug("使用基于窗口移动的后台点击模块")
-                self.input_handler = WindowMoveInput()
-        if self.input_handler is None:
-            from .input_handlers.input import BackgroundInput
-
-            self.input_handler = BackgroundInput()
-        assert isinstance(self.input_handler, AbstractInput), "输入处理器必须是AbstractInput的实例"
-        self.set_pause = self.input_handler.set_pause
-        self.wait_pause = self.input_handler.wait_pause
-
-        self.mouse_click = self.input_handler.mouse_click
-        self.mouse_click_blank = self.input_handler.mouse_click_blank
-        self.mouse_drag = self.input_handler.mouse_drag
-        self.mouse_swipe_for_scroll = self.input_handler.mouse_swipe_for_scroll
-        self.mouse_drag_down = self.input_handler.mouse_drag_down
-        self.mouse_scroll = self.input_handler.mouse_scroll
-        self.mouse_to_blank = self.input_handler.mouse_to_blank
-        self.mouse_drag_link = self.input_handler.mouse_drag_link
-        self.key_press = self.input_handler.key_press
-        self.input_text = self.input_handler.input_text
-
-        methods = inspect.getmembers(AbstractInput, predicate=inspect.isfunction)
-        for name, method in methods:
-            if name.startswith(("mouse_", "key_", "input_")):
-                method = self._run_business_interaction(name)
-                setattr(self, name, method)
-        self.memory_protection = cfg.memory_protection
-
-    def suspend_interactions(self) -> None:
-        """暂时阻止业务线程继续点击。"""
-        self._interaction_gate.clear()
-
-    def resume_interactions(self) -> None:
-        """恢复业务线程点击。"""
-        self._interaction_gate.set()
 
     def reset_safety_locks(self) -> None:
         """线程被强制终止后换新锁,清除可能残留的持有状态。
@@ -134,33 +55,6 @@ class Automation(metaclass=SingletonMeta):
         """
         self._input_lock = threading.RLock()
         self._screenshot_lock = threading.RLock()
-
-    def _run_business_interaction(self, method_name: str):
-        """在交互门放行且取得输入锁后执行一次业务输入。
-
-        交互门可能在等待输入锁期间被监控线程关闭，因此取得锁后需要再次确认。
-        门连续关闭超过 GATE_WAIT_TIMEOUT 时视为监控卡在持久弹窗上，放行业务
-        输入，让业务流程自身的卡死兜底(如 check_times)得以继续运行。
-        """
-
-        def wrapper(*args, **kwargs):
-            while True:
-                gate_open = self._interaction_gate.wait(timeout=GATE_WAIT_TIMEOUT)
-                with self._input_lock:
-                    if gate_open and self._interaction_gate.is_set():
-                        method = getattr(self.input_handler, method_name)
-                        return method(*args, **kwargs)
-                    if not gate_open:
-                        method = getattr(self.input_handler, method_name)
-                        return method(*args, **kwargs)
-                    # gate_open 但等待输入锁期间门被关闭:重新等待
-
-        return wrapper
-
-    def monitor_mouse_click(self, x, y, times=1):
-        """由系统监控线程点击，不等待该监控线程设置的互斥门。"""
-        with self._input_lock:
-            return self.input_handler.mouse_click(x, y, times=times)
 
     def _remember_screenshot(self, screenshot: Image | None) -> None:
         if screenshot is None:
@@ -189,23 +83,6 @@ class Automation(metaclass=SingletonMeta):
             self._remember_screenshot(screenshot)
             return screenshot
 
-    def check_pause(self) -> bool:
-        """
-        检查是否处于暂停状态
-
-        Returns:
-            bool: 是否处于暂停状态
-        """
-        return self.input_handler.is_pause
-
-    def get_restore_time(self) -> float:
-        """
-        获取上一次结束暂停的时间
-        Returns:
-            float: 上一次结束暂停的时间
-        """
-        return self.input_handler.restore_time if self.input_handler.restore_time else 0
-
     def click_element(
         self,
         target,
@@ -214,16 +91,12 @@ class Automation(metaclass=SingletonMeta):
         max_retries=1,
         take_screenshot=False,
         offset=True,
-        action="click",
+        *,
         times=1,
-        dx=0,
-        dy=0,
         model=None,
         my_crop=None,
-        drag_time=None,
         interval=0.5,
     ) -> bool:
-        """查找元素并执行鼠标操作，未找到时返回 False。"""
         if model is None:
             model = self.model
         coordinates = self.find_element(
@@ -239,15 +112,7 @@ class Automation(metaclass=SingletonMeta):
         if not coordinates:
             return False
         return self.mouse_action_with_pos(
-            coordinates,
-            offset,
-            action,
-            times,
-            drag_time,
-            dx,
-            dy,
-            find_type,
-            interval,
+            coordinates, offset=offset, times=times, find_type=find_type, interval=interval
         )
 
     def calculate_click_position(self, coordinates, offset=True):
@@ -266,78 +131,26 @@ class Automation(metaclass=SingletonMeta):
             y = max(0, min(screenshot.shape[0], y + random.randint(-10, 10)))
         return x, y
 
-    def mouse_action_with_pos(
-        self,
-        coordinates,
-        offset=True,
-        action="click",
-        times=1,
-        drag_time=None,
-        dx=0,
-        dy=0,
-        find_type=None,
-        interval=0.5,
-    ) -> bool:
-        """
-        在指定坐标上执行点击操作
-        Args:
-            coordinates: 坐标位置，用于计算点击位置
-            offset: 是否使用偏移量计算点击位置，默认为True
-            action: 鼠标操作类型，默认为"click"
-            move_back: 是否在操作后将鼠标移动回原位置，默认为False
-        Returns:
-           bool (True) : 总是返回True表示操作执行完毕
-        """
-        if find_type == "image_with_multiple_targets" and len(coordinates) > 0:
-            for c in coordinates:
-                self.mouse_action_with_pos(
-                    c,
-                    offset=offset,
-                    action=action,
-                    times=times,
-                    drag_time=drag_time,
-                    dx=dx,
-                    dy=dy,
-                    find_type="image",
-                    interval=1,
-                )
-            return True
-
+    def _wait_for_action_interval(self, interval: float) -> None:
         if cfg.mouse_action_interval and interval == 0.5:
             interval = cfg.mouse_action_interval
-
         if self.last_click_time == 0:
             self.last_click_time = time.time()
-        wait_time = max(0, interval - (time.time() - self.last_click_time))
-        time.sleep(wait_time)
-
-        # 计算传入的位置
+        time.sleep(max(0, interval - (time.time() - self.last_click_time)))
         self._interaction_gate.wait(timeout=GATE_WAIT_TIMEOUT)
-        x, y = self.calculate_click_position(coordinates, offset)
 
-        # 定义鼠标操作映射
-        action_map = {
-            "click": self.mouse_click,
-            "drag": self.mouse_drag,
-            "drag_down": self.mouse_drag_down,
-            "scroll": self.mouse_scroll,
-        }
-        # 根据操作类型执行相应的鼠标操作
-        if action in action_map:
-            if action == "click":
-                self.mouse_click(x, y, times=times)
-            elif action == "drag":
-                self.mouse_drag(x, y, drag_time=drag_time, dx=dx, dy=dy)
-            elif action == "drag_down":
-                self.mouse_drag_down(x, y)
-            elif action == "scroll":
-                self.mouse_scroll()
-            self.last_click_time = time.time()
+    def mouse_action_with_pos(self, coordinates, offset=True, *, times=1, find_type=None, interval=0.5) -> bool:
+        if find_type == "image_with_multiple_targets":
+            points = coordinates
+            interval = 1
         else:
-            # 如果操作类型未知，抛出异常
-            raise ValueError(f"未知的操作类型{action}")
-
-        return True
+            points = [coordinates]
+        for point in points:
+            self._wait_for_action_interval(interval)
+            x, y = self.calculate_click_position(point, offset)
+            self.mouse_click(x, y, times=times)
+            self.last_click_time = time.time()
+        return bool(points)
 
     def take_screenshot(self, gray: bool = True, *, interval: float | None = None) -> Image | None:
         """

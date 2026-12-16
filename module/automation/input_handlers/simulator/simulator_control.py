@@ -1,4 +1,3 @@
-import random
 import re
 import threading
 from time import sleep, time
@@ -9,24 +8,17 @@ import numpy as np
 from adbutils import adb
 from adbutils.errors import AdbError
 
-from module.config import cfg
-from module.controller.adb.pyminitouch import MNTDevice
-from module.controller.adb.touch_geometry import (
-    TouchDeviceError,
-    TouchGeometry,
-    parse_wm_size,
-    select_display_touchscreen,
-)
-from module.logger import log
-from utils.adb_endpoint import build_adb_endpoint
-
-from .. import AbstractInput
-from ..scroll_swipe import build_scroll_swipe_plan
-from .bluestacks_control import (
+from module.automation.input_handlers.simulator.bluestacks_control import (
     BLUESTACKS_SIMULATOR_TYPE,
     BlueStacksLauncher,
     is_local_adb_host,
 )
+from module.config import cfg
+from module.controller.adb.input import AdbConnection
+from module.controller.adb.pyminitouch import MNTDevice
+from module.controller.adb.touch_geometry import TouchDeviceError, parse_wm_size
+from module.logger import log
+from utils.adb_endpoint import build_adb_endpoint
 
 T = TypeVar("T")
 ADB_CONNECT_TIMEOUT = 10.0
@@ -36,56 +28,6 @@ ADB_GAME_START_TIMEOUT = 15.0
 ADB_INITIALIZATION_ERROR_LIMIT = 3
 BLUESTACKS_BOOT_ADB_ERROR_LIMIT = 3
 BLUESTACKS_BOOT_OFFLINE_GRACE_SECONDS = 30
-
-key_list = {
-    "a": 29,
-    "b": 30,
-    "c": 31,
-    "d": 32,
-    "e": 33,
-    "f": 34,
-    "g": 35,
-    "h": 36,
-    "i": 37,
-    "j": 38,
-    "k": 39,
-    "l": 40,
-    "m": 41,
-    "n": 42,
-    "o": 43,
-    "p": 44,
-    "q": 45,
-    "r": 46,
-    "s": 47,
-    "t": 48,
-    "u": 49,
-    "v": 50,
-    "w": 51,
-    "x": 52,
-    "y": 53,
-    "z": 54,
-    "0": 7,
-    "1": 8,
-    "2": 9,
-    "3": 10,
-    "4": 11,
-    "5": 12,
-    "6": 13,
-    "7": 14,
-    "8": 15,
-    "9": 16,
-    "enter": 66,
-    "esc": 111,
-    "up": 19,
-    "down": 20,
-    "left": 21,
-    "right": 22,
-    "space": 62,
-    "tab": 61,
-    "shift": 59,
-    "ctrl": 113,
-    "alt": 57,
-}
 
 
 def _adb_connect_succeeded(message: str) -> bool:
@@ -97,7 +39,7 @@ class BlueStacksAdbUnresponsiveError(RuntimeError):
     """BlueStacks is running, but its Android ADB transport does not answer commands."""
 
 
-class SimulatorControl(AbstractInput):
+class SimulatorControl:
     connection_device = None
     _connection_lock = threading.RLock()
 
@@ -125,8 +67,6 @@ class SimulatorControl(AbstractInput):
             SimulatorControl.connection_device = None
 
     def __init__(self) -> None:
-        self.is_pause = False
-        self.restore_time = None
         self.game_package_name = "com.ProjectMoon.LimbusCompany"
         with SimulatorControl._connection_lock:
             self._clear_connection_state()
@@ -164,8 +104,7 @@ class SimulatorControl(AbstractInput):
         self.simulator_device = None
         self.simulator_control = None
         self.simulator_port = None
-        self.simulator_max_x = None
-        self.simulator_max_y = None
+        self.simulator_size = None
         self.bluestacks_launcher = None
         self.bluestacks_instance = None
         self.is_bluestacks = False
@@ -212,7 +151,7 @@ class SimulatorControl(AbstractInput):
             self.get_simulator()
             return True
 
-    def _call_with_reconnect(self, action: str, func: Callable[[], T]) -> T:
+    def call_with_reconnect(self, action: str, func: Callable[[], T]) -> T:
         try:
             return func()
         except Exception as e:
@@ -228,17 +167,17 @@ class SimulatorControl(AbstractInput):
             self._start_game_via_adb()
 
         try:
-            self._call_with_reconnect("启动游戏", _start_game)
+            self.call_with_reconnect("启动游戏", _start_game)
         except Exception as e:
             log.error(f"启动游戏失败，失败原因为{str(e)}")
             log.error("启动游戏失败，请确认是否安装了Limbus Company，五秒后将重新尝试启动")
             try:
-                packages = self._call_with_reconnect("获取应用列表", lambda: self.simulator_device.list_packages())
+                packages = self.call_with_reconnect("获取应用列表", lambda: self.simulator_device.list_packages())
                 log.debug(f"获取到的应用列表列表：{packages}")
             except Exception as e:
                 log.error(f"获取应用列表失败，失败原因为{str(e)}")
             sleep(5)
-            self._call_with_reconnect("启动游戏", _start_game)
+            self.call_with_reconnect("启动游戏", _start_game)
 
     def _start_game_via_adb(self) -> None:
         activities = self.simulator_device.shell(
@@ -424,9 +363,7 @@ class SimulatorControl(AbstractInput):
                 self.simulator_control = MNTDevice(target_serial)
 
                 # 自然方向的分辨率（如 1080x1920），旋转方向在每次手势前读取
-                self.simulator_max_x, self.simulator_max_y = parse_wm_size(
-                    self.simulator_device.shell(["wm", "size"])
-                )
+                self.simulator_size = parse_wm_size(self.simulator_device.shell(["wm", "size"]))
 
                 SimulatorControl.connection_device = self
 
@@ -505,199 +442,27 @@ class SimulatorControl(AbstractInput):
                 raise RuntimeError("截图解码失败")
             return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
-        return self._call_with_reconnect("截图", _screenshot)
+        return self.call_with_reconnect("截图", _screenshot)
 
-    def set_pause(self) -> None:
-        """
-        设置暂停状态
-        """
-        self.is_pause = not self.is_pause  # 设置暂停状态
-        if self.is_pause:
-            msg = "操作将在下一次点击时暂停"
-        else:
-            msg = "继续操作"
-        log.info(msg)
+    def run_input(self, action: str, send: Callable[[AdbConnection], None]) -> None:
+        def attempt() -> None:
+            # 重连会同时替换 ADB、minitouch 和分辨率，每次尝试都要取同一组。
+            with self._connection_lock:
+                device = self.get_simulator()
+                if self.simulator_control is None or self.simulator_size is None:
+                    raise RuntimeError("无法读取模拟器触控设备或分辨率")
+                connection = AdbConnection(device, self.simulator_control, self.simulator_size, self.is_bluestacks)
+            send(connection)
 
-    def wait_pause(self) -> None:
-        """
-        当处于暂停状态时堵塞的进行等待
-        """
-        pause_identity = False
-        while self.is_pause:
-            if pause_identity is not False:
-                log.info("AALC 已暂停")
-                pause_identity = True
-            sleep(1)
-            self.restore_time = time()
-
-    def mouse_click(self, x, y, times=1) -> bool:
-        """在指定坐标上执行点击操作
-
-        Args:
-            x (int): x坐标
-            y (int): y坐标
-            times (int): 点击次数
-            move_back (bool): 是否在点击后将鼠标移动回原位置
-        Returns:
-            bool (True) : 总是返回True表示操作执行完毕
-        """
-        if self.simulator_device is None:
-            self.get_simulator()
-
-        msg = f"点击位置:({x},{y})"
-        log.debug(msg)
-        def _tap():
-            for _ in range(times):
-                self.simulator_device.shell(f"input tap {x} {y}")
-                # 多次点击执行很快所以暂停放到循环外
-            return True
-
-        self._call_with_reconnect("点击", _tap)
-
-        self.wait_pause()
-
-        return True
-
-    def mouse_drag_down(self, x, y, reverse=1) -> None:
-        """鼠标从指定位置向下拖动
-
-        Args:
-            x (int): x坐标
-            y (int): y坐标
-            reverse (int): 拖动方向，1表示向下，-1表示向上
-            move_back (bool): 是否在拖动后将鼠标移动回原位置
-        """
-        if self.simulator_device is None:
-            self.get_simulator()
-
-        scale = cfg.set_win_size / 1080
-        self.mouse_drag(x, y, 0.4, 0, int(300 * scale * reverse))
-
-    def mouse_scroll(self, direction: int = -3) -> bool:
-        return False
-
-    def mouse_click_blank(self, coordinate=(1, 1), times=1) -> bool:
-        """在空白位置点击鼠标
-        Args:
-            coordinate (tuple): 坐标元组 (x, y)
-            times (int): 点击次数
-            move_back (bool): 是否在点击后将鼠标移动回原位置
-        Returns:
-            bool (True) : 总是返回True表示操作执行完毕
-        """
-
-        msg = "点击（1，1）空白位置"
-        log.debug(msg)
-        x = coordinate[0] + random.randint(0, 10)
-        y = coordinate[1] + random.randint(0, 10)
-        for i in range(times):
-            self.mouse_click(x, y)
-
-        self.wait_pause()
-        return True
-
-    def mouse_to_blank(self, coordinate=(1, 1), move_back=False) -> None:  # background未重载
-        """占位"""
-        return
-
-    def key_press(self, key: str):
-        """模拟键盘输入文本
-        Args:
-            key (str): 按键名称
-        """
-        if self.simulator_device is None:
-            self.get_simulator()
-        try:
-            cmd = f"input keyevent {key_list[key]}"
-            self._call_with_reconnect("按键", lambda: self.simulator_device.shell(cmd))
-        except Exception as e:
-            log.error(f"输入失败：{e}")
-
-    def input_text(self, text: str):
-        """将提供的 `text` 直接输入到模拟器（使用 `adb shell input text`）。"""
-        if not text:
-            log.warning("未提供要输入的文本")
-            return
-        if self.simulator_device is None:
-            self.get_simulator()
-        try:
-            # Android 的 input text 需要把空格写成 %s
-            send_text = text.replace(" ", "%s")
-            self._call_with_reconnect("输入文本", lambda: self.simulator_device.shell(["input", "text", send_text]))
-        except Exception as e:
-            log.error(f"输入文本失败：{e}")
-
-    def _touch_geometry(self) -> TouchGeometry:
-        """按当前画面方向生成坐标换算；在每次手势（含重连后的重试）里重新读取。"""
-        screen = select_display_touchscreen(self.simulator_device.shell(["dumpsys", "input"]))
-        selected = self.simulator_control.server.touch_screen
-        if screen.path != selected.path:
-            raise RuntimeError(f"minitouch 使用的 {selected.path} 已不是主屏触控设备，当前为 {screen.path}")
-        return TouchGeometry(
-            self.simulator_max_x,
-            self.simulator_max_y,
-            screen.orientation,
-            int(self.simulator_control.connection.max_x),
-            int(self.simulator_control.connection.max_y),
-        )
+        self.call_with_reconnect(action, attempt)
 
     def clear_mnt(self):
         self.simulator_control.stop()
 
-    def mouse_drag(self, x, y, drag_time=0.2, dx=0, dy=0) -> None:
-        """鼠标从指定位置拖动到另一个位置
-        Args:
-            x (int): 起始x坐标
-            y (int): 起始y坐标
-            drag_time (float): 拖动时间
-            dx (int): x方向拖动距离
-            dy (int): y方向拖动距离
-            move_back (bool): 是否在拖动后将鼠标移动回原位置
-        """
-        if self.simulator_device is None:
-            self.get_simulator()
-
-        def _drag():
-            self.simulator_control.ext_smooth_swipe(
-                [(x, y), (x + dx, y + dy)],
-                self._touch_geometry(),
-                duration=drag_time * 1000 / 10,
-                part=50,
-                no_up=True,
-            )
-            if drag_time * 0.3 > 0.5:
-                sleep(drag_time * 0.3)
-            else:
-                sleep(0.5)
-            self.simulator_control.up()
-
-        self._call_with_reconnect("滑动", _drag)
-
-    def mouse_swipe_for_scroll(
-        self, x, y, duration=0.3, dx=0, dy=0, move_back=True
-    ) -> None:
-        if self.simulator_device is None:
-            self.get_simulator()
-
-        def _swipe():
-            geometry = self._touch_geometry()
-            if not self.is_bluestacks:
-                plan = build_scroll_swipe_plan(x, y, dx, dy, duration)
-                self.simulator_control._send_swipe_plan_in_one_batch(plan, geometry)
-                return
-            # 蓝叠编队列表经 minitouch 滑动会误触发拖拽排序，改用原生 input swipe (4a827f51)
-            end_x, end_y = geometry.clamp(x + dx, y + dy)
-            duration_ms = max(1, round(duration * 1000))
-            self.simulator_device.shell(
-                ["input", "swipe", str(round(x)), str(round(y)), str(round(end_x)), str(round(end_y)), str(duration_ms)]
-            )
-
-        self._call_with_reconnect("快速滑动并立即抬起", _swipe)
-
     def close_current_app(self):
         if self.simulator_device is None:
             self.get_simulator()
-        self._call_with_reconnect("关闭游戏", lambda: self.simulator_device.app_stop(self.game_package_name))
+        self.call_with_reconnect("关闭游戏", lambda: self.simulator_device.app_stop(self.game_package_name))
 
     def check_game_alive(self) -> bool:
         """检查游戏是否存活
@@ -706,21 +471,7 @@ class SimulatorControl(AbstractInput):
         """
         if self.simulator_device is None:
             self.get_simulator()
-        package = self._call_with_reconnect("检查游戏存活", lambda: self.simulator_device.app_current().package)
+        package = self.call_with_reconnect("检查游戏存活", lambda: self.simulator_device.app_current().package)
         if package != self.game_package_name:
             return False
         return True
-
-    def mouse_drag_link(self, position: list, drag_time=0.15, move_back=False) -> None:
-        """
-        拖动鼠标经过多个中间点（折线），最后松开
-        """
-        if self.simulator_device is None:
-            self.get_simulator()
-        msg = f"开始拉链，列表{position}"
-        log.debug(msg)
-
-        self._call_with_reconnect(
-            "链式滑动",
-            lambda: self.simulator_control.swipe(position, self._touch_geometry(), duration=drag_time * 1000),
-        )
