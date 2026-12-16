@@ -40,9 +40,12 @@ def scroll_swipe(
     initial_duration = min(escape_duration, duration)
     initial_move = Segment(initial, initial_duration)
     remaining = duration - initial_duration
-    if brake is None or distance <= brake.distance:
+    if brake is None:
         return Stroke(start, (initial_move, Segment(end, remaining)))
 
+    if distance <= escape_distance + brake.distance:
+        # 起步和减速段重叠时合并剩余时间，避免反向拖动。
+        return Stroke(start, (initial_move, Segment(end, remaining + brake.duration, brake.hold)))
     ratio = brake.distance / distance
     slow_at = (end[0] - dx * ratio, end[1] - dy * ratio)
     return Stroke(start, (initial_move, Segment(slow_at, remaining), Segment(end, brake.duration, brake.hold)))

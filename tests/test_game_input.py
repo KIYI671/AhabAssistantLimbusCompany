@@ -1,15 +1,28 @@
 from concurrent.futures import ThreadPoolExecutor
+from itertools import pairwise
 from pathlib import Path
 from threading import Event
 from unittest.mock import Mock
 
-from module.automation.gestures import AdbGestures, Gestures
+import pytest
+
+from module.automation.gestures import AdbGestures, Gestures, WindowsGestures, scroll_swipe
 from module.automation.input_backend import InputBackend
 from module.automation.input_handlers.simulator.simulator_control import SimulatorControl
 from module.automation.interactions import Interactions
 from module.controller.adb.input import AdbInput
 from module.controller.adb.pyminitouch import MNTDevice
 from module.controller.input import Device, Key, Stroke
+
+
+@pytest.mark.parametrize("distance", [40, 60])
+def test_short_team_scroll_moves_strictly_towards_the_end(distance: int) -> None:
+    swipe = scroll_swipe((120, 900), (0, distance), 0.3, brake=WindowsGestures.scroll_brake)
+    positions = [swipe.start[1], *(segment.to[1] for segment in swipe.segments)]
+
+    assert (positions[0], positions[-1]) == (900, 900 + distance)
+    assert all(before < after for before, after in pairwise(positions))
+
 
 DATA = Path(__file__).parent / "unit/module/controller/adb/data"
 
