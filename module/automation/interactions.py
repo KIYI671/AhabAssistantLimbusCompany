@@ -24,8 +24,9 @@ class Interactions:
         self.init_input()
 
     @property
-    def input_handler(self) -> Device:
-        return self._backend.device
+    def input_handler(self) -> Device | None:
+        backend = self._backend
+        return backend.device if backend is not None else None
 
     def init_input(self) -> None:
         self._backend = select_input()
@@ -64,7 +65,10 @@ class Interactions:
             with self._input_lock:
                 if monitor or not ready or self._interaction_gate.is_set():
                     # init_input 可以在操作中途重选。生成轨迹、发送和复位要使用同一次选择。
-                    yield self._backend
+                    backend = self._backend
+                    if backend is None:
+                        raise ConnectionError("模拟器尚未连接，无法执行输入操作")
+                    yield backend
                     return
 
     def _click(
