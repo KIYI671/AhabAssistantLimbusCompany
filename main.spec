@@ -29,8 +29,12 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=add_data,
-    # 3.10.1 通过 __getattr__ 按需导入 RapidOCR。
-    hiddenimports=["rapidocr.main"],
+    hiddenimports=[
+        # 3.10.1 通过 __getattr__ 按需导入 RapidOCR。
+        "rapidocr.main",
+        # 桌面分身：CredRead 读取凭据时 pywin32 会动态导入 win32timezone
+        'win32timezone',
+    ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
