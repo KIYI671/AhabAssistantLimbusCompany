@@ -9,6 +9,13 @@ from adbutils import adb
 from adbutils.errors import AdbError
 
 from module.config import cfg
+from module.controller.adb.pyminitouch import MNTDevice
+from module.controller.adb.touch_geometry import (
+    TouchDeviceError,
+    TouchGeometry,
+    parse_wm_size,
+    select_display_touchscreen,
+)
 from module.logger import log
 from utils.adb_endpoint import build_adb_endpoint
 
@@ -20,8 +27,6 @@ from .bluestacks_control import (
     BlueStacksLauncher,
     is_local_adb_host,
 )
-from .pyminitouch import MNTDevice
-from .touch_geometry import TouchDeviceError, TouchGeometry, parse_wm_size, select_display_touchscreen
 
 T = TypeVar("T")
 ADB_CONNECT_TIMEOUT = 10.0

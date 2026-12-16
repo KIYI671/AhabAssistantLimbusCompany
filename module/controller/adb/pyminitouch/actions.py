@@ -2,9 +2,9 @@ import math
 import time
 from contextlib import contextmanager
 
+from module.automation.input_handlers.simulator import insert_swipe
 from module.logger import log
 
-from .. import insert_swipe
 from ..touch_geometry import TouchDeviceError, TouchGeometry
 from . import config
 from .connection import MNTConnection, MNTServer

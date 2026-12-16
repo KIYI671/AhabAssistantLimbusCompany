@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from module.automation.input_handlers.simulator.touch_geometry import (
+from module.controller.adb.touch_geometry import (
     TouchDeviceError,
     TouchGeometry,
     select_display_touchscreen,
