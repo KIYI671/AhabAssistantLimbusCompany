@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 
@@ -6,7 +7,7 @@ from module.automation.input_handlers.simulator.mumu_control import MumuControl
 from module.automation.input_handlers.simulator.simulator_control import SimulatorControl
 from module.config import cfg
 from module.controller.adb.input import AdbInput
-from module.controller.input import Cursor, Device, Point, Wheel
+from module.controller.input import Cursor, Device, Point, Stroke, Wheel
 from module.controller.mumu.input import MumuInput
 from module.controller.win32.input import BackgroundInput, ForegroundInput, WindowMoveInput
 from module.game_and_screen import screen
@@ -20,6 +21,8 @@ class InputBackend:
     restore_by_default: bool = False
     blank_jitter: int = 10
     pause_between_blank_taps: bool = False
+    # 设置后，列表滚动不再交给 `device.perform`，只取轨迹的起点、终点（截图像素）和总时长（秒）交给它。目前只有蓝叠设置，原因见 `select_input`。
+    native_swipe: Callable[[Point, Point, float], None] | None = None
 
     def _should_restore(self, move_back: bool | None) -> bool:
         return self.restore_by_default if move_back is None else move_back
@@ -38,6 +41,19 @@ class InputBackend:
         self.device.wheel(direction)
         return True
 
+    def scroll(self, stroke: Stroke) -> None:
+        """
+        执行 `Gestures.scroll` 生成的列表滚动。
+
+        设置了 `native_swipe` 时，中间的快速起步段和各段时长分配都会丢掉，只保留起点、终点和各段时长之和。
+        无位移的滚动仍交给 `device.perform`（ADB 上发 `input tap`），和没有 `native_swipe` 时一致。
+        """
+        if self.native_swipe is None or stroke.instant_tap:
+            self.device.perform(stroke)
+            return
+        duration = sum(segment.duration for segment in stroke.segments)
+        self.native_swipe(stroke.start, stroke.segments[-1].to, duration)
+
 
 def select_input() -> InputBackend | None:
     if cfg.simulator:
@@ -50,7 +66,17 @@ def select_input() -> InputBackend | None:
             connection = SimulatorControl.connection_device
             if connection is not None:
                 log.debug("使用基于PyMiniTouch的通用模拟器输入模块")
-                return InputBackend(AdbInput(connection), AdbGestures(), pause_between_blank_taps=True)
+                device = AdbInput(connection)
+                # 蓝叠特判：列表滚动改用 Android 原生 `input swipe`，点击、拖动和技能连线仍走 minitouch。
+                # 来源是 4a827f51 fix(bluestacks): prevent team list swipe reordering：蓝叠上用 minitouch 滚动编队列表
+                # 会误触发队伍的拖拽排序。那次修复只改了蓝叠，其他 ADB 模拟器一直用 minitouch 滚动。
+                # 这个问题不是坐标换算造成的，#1110 的 `TouchGeometry` 修不好它：蓝叠横屏时自然方向就是横向（dumpsys 里方向为 0），
+                # 4a827f51 之前的 minitouch 路径和现在相比，坐标、起步轨迹（10 ms 内移出 30 px）和整批发送方式都相同。
+                # 代价是 `input swipe` 按时长匀速滑动，没有快速起步段。
+                # 要删掉这个特判，先在蓝叠里进游戏，确认 minitouch 滚动编队列表不再触发排序。
+                # `is_bluestacks` 由 `adb_connect` 按设置里的模拟器类型记录。
+                native_swipe = device.swipe if connection.is_bluestacks else None
+                return InputBackend(device, AdbGestures(), pause_between_blank_taps=True, native_swipe=native_swipe)
         # 导入 auto 时模拟器可能还没连接，此时不能把操作发给 Windows。
         return None
 

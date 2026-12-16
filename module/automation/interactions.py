@@ -112,14 +112,22 @@ class Interactions:
             return backend.wheel(direction)
 
     def _swipe(
-        self, build: Callable[[Gestures], Stroke | None], move_back: bool | None, *, activate_first: bool = False
+        self,
+        build: Callable[[Gestures], Stroke | None],
+        move_back: bool | None,
+        *,
+        activate_first: bool = False,
+        scroll: bool = False,
     ) -> None:
         with self._interaction() as backend:
             stroke = build(backend.gestures)
             if stroke is None:
                 return
             with backend.position(move_back, activate_first=activate_first) as restored:
-                backend.device.perform(stroke)
+                if scroll:
+                    backend.scroll(stroke)
+                else:
+                    backend.device.perform(stroke)
             # 滑动只在光标复位后检查暂停。等待期间仍持有输入锁。
             if restored:
                 self.wait_pause()
@@ -158,6 +166,7 @@ class Interactions:
                 (x, y), (dx, dy), duration, precise=precise, scale=cfg.set_win_size / 1080
             ),
             move_back,
+            scroll=True,
         )
 
     def key_press(self, key: str) -> None:
