@@ -444,6 +444,12 @@ class SimulatorControl:
         return self.call_with_reconnect("截图", _screenshot)
 
     def run_input(self, action: str, send: Callable[[AdbConnection], None]) -> None:
+        """
+        向 `send` 传入当前完整的 `AdbConnection`，并在连接失效时重连后重试一次。
+
+        重连会同时替换 ADB、minitouch 和分辨率，重试时会传入新连接，因此 `send` 每次都必须使用参数传入的连接，不能保存旧连接。
+        """
+
         def attempt() -> None:
             # 重连会同时替换 ADB、minitouch 和分辨率，每次尝试都要取同一组。
             with self._connection_lock:

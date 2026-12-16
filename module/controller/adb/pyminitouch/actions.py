@@ -65,12 +65,14 @@ class CommandBuilder(object):
         try:
             connection.send(final_content)
         except Exception as e:
+            # 发送失败时记录错误并尝试断开连接，让上层重新初始化 minitouch
             log.error("minitouch publish failed, len=%s, err=%s", len(final_content), e)
             # sendall 失败时可能只送达了半条指令，先换行再尝试释放触点。
             with suppress(Exception):
                 connection.send("\nu 0\nc\n")
             with suppress(Exception):
                 connection.disconnect()
+            # 向上抛出，让调用方决定是否重试整个手势
             raise
         time.sleep(self._delay / 1000 + config.DEFAULT_DELAY)
         self.reset()
@@ -82,6 +84,28 @@ class CommandBuilder(object):
 
 
 class MNTDevice:
+    """minitouch device object
+
+    Sample::
+
+        device = MNTDevice(_DEVICE_ID)
+
+        # It's also very important to note that the maximum X and Y coordinates may, but usually do not, match the display size.
+        # so you need to calculate position by yourself, and you can get maximum X and Y by this way:
+        print('max x: ', device.connection.max_x)
+        print('max y: ', device.connection.max_y)
+
+        # 坐标是当前画面像素，geometry 为 TouchGeometry
+        device.perform(Stroke((100, 100), (Segment((500, 500), 0.5),)), geometry)
+
+        # minitouch return nothing when actions done, we will never know the time when it finished,
+        # so publish sleeps for the whole stroke before returning.
+
+        # stop minitouch
+        # when it was stopped, minitouch can do nothing for device, including release.
+        device.stop()
+    """
+
     def __init__(self, device_id):
         self.device_id = device_id
         self.server: MNTServer
@@ -113,6 +137,11 @@ class MNTDevice:
         self.server.stop()
 
     def perform(self, stroke: Stroke, geometry: TouchGeometry, pressure: int = 100) -> None:
+        """
+        将 `stroke` 转换为 minitouch 指令并一次性发送到设备执行。
+
+        `stroke` 中的截图像素坐标会通过 `geometry` 换算为触控设备原始坐标。轨迹中的等待写成 `w` 命令交给 minitouch 在模拟器内执行，整段一次发送，节奏不受本机发送速度影响。
+        """
         builder = CommandBuilder()
         builder.down(0, *geometry.to_touch(*stroke.start), pressure)
         builder.commit()
