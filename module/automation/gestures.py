@@ -4,7 +4,6 @@ from typing import NamedTuple
 
 import numpy as np
 
-from module.controller.adb.input import ScrollStroke
 from module.controller.input import Point, Segment, Stroke
 
 
@@ -140,10 +139,6 @@ class Gestures:
 class AdbGestures(Gestures):
     drag_duration = 0.2
     link_duration = 0.15
-
-    def scroll(self, start: Point, delta: Point, duration: float, *, precise: bool, scale: float) -> Stroke:
-        stroke = scroll_swipe(start, delta, duration)
-        return ScrollStroke(start, stroke.segments)
 
 
 class WindowsGestures(Gestures):

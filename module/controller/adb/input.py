@@ -65,7 +65,6 @@ class AdbConnection:
     device: AdbDevice
     touch: MNTDevice
     natural_size: tuple[int, int]
-    is_bluestacks: bool
 
     def touch_geometry(self) -> TouchGeometry:
         screen = select_display_touchscreen(self.device.shell(["dumpsys", "input"]))
@@ -82,10 +81,6 @@ class AdbConnection:
 
 class AdbTransport(Protocol):
     def run_input(self, action: str, send: Callable[[AdbConnection], None]) -> None: ...
-
-
-class ScrollStroke(Stroke):
-    pass
 
 
 class AdbInput:
@@ -105,12 +100,32 @@ class AdbInput:
             return
 
         def attempt(connection: AdbConnection) -> None:
-            geometry = connection.touch_geometry()
-            if connection.is_bluestacks and isinstance(stroke, ScrollStroke):
-                duration = sum(segment.duration for segment in stroke.segments)
-                BlueStacksTouch(geometry, connection.device).swipe(stroke.start, stroke.segments[-1].to, duration)
-            else:
-                connection.touch.perform(stroke, geometry)
+            connection.touch.perform(stroke, connection.touch_geometry())
+
+        self.transport.run_input("滑动", attempt)
+
+    def swipe(self, start: Point, end: Point, duration: float) -> None:
+        """
+        用 Android 的 `input swipe` 从 `start` 滑到 `end` 后抬起，`duration` 单位为秒。
+
+        `input` 命令和 `input tap` 一样直接接收截图像素，不经过 minitouch 和 `TouchGeometry` 的触控坐标换算，只把终点限制在屏幕内。
+        系统按时长匀速插值，表达不了 `Stroke` 的分段、停顿和按住，所以只用来代替整段的列表滚动。
+        """
+
+        def attempt(connection: AdbConnection) -> None:
+            x, y = connection.touch_geometry().clamp(*end)
+            milliseconds = max(1, round(duration * 1000))
+            connection.device.shell(
+                [
+                    "input",
+                    "swipe",
+                    str(round(start[0])),
+                    str(round(start[1])),
+                    str(round(x)),
+                    str(round(y)),
+                    str(milliseconds),
+                ]
+            )
 
         self.transport.run_input("滑动", attempt)
 
@@ -130,25 +145,3 @@ class AdbInput:
         except Exception as e:
             log.error(f"输入文本失败：{e}")
             raise
-
-
-class BlueStacksTouch:
-    # 蓝叠编队列表经 minitouch 滑动会误触发拖拽排序，滚动改用原生 input swipe (4a827f51)
-    def __init__(self, geometry: TouchGeometry, connection: AdbDevice) -> None:
-        self.geometry = geometry
-        self.connection = connection
-
-    def swipe(self, start: Point, end: Point, duration: float) -> None:
-        x, y = self.geometry.clamp(*end)
-        milliseconds = max(1, round(duration * 1000))
-        self.connection.shell(
-            [
-                "input",
-                "swipe",
-                str(round(start[0])),
-                str(round(start[1])),
-                str(round(x)),
-                str(round(y)),
-                str(milliseconds),
-            ]
-        )
