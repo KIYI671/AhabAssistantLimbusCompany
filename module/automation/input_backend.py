@@ -39,13 +39,7 @@ class InputBackend:
         return True
 
 
-def select_input() -> InputBackend:
-    def window():
-        return screen.handle
-
-    def mouse_down_duration() -> float:
-        return cfg.config.mouse_down_duration
-
+def select_input() -> InputBackend | None:
     if cfg.simulator:
         if cfg.simulator_type == 0:
             device = MumuControl.connection_device
@@ -57,10 +51,19 @@ def select_input() -> InputBackend:
             if connection is not None:
                 log.debug("使用基于PyMiniTouch的通用模拟器输入模块")
                 return InputBackend(AdbInput(connection), AdbGestures(), pause_between_blank_taps=True)
-    elif cfg.win_input_type == "foreground":
+        # 导入 auto 时模拟器可能还没连接，此时不能把操作发给 Windows。
+        return None
+
+    def window():
+        return screen.handle
+
+    def mouse_down_duration() -> float:
+        return cfg.config.mouse_down_duration
+
+    if cfg.win_input_type == "foreground":
         log.debug("使用前台点击模块")
         return InputBackend(ForegroundInput(window), WindowsGestures())
-    elif cfg.win_input_type == "window_move":
+    if cfg.win_input_type == "window_move":
         log.debug("使用基于窗口移动的后台点击模块")
         device = WindowMoveInput(
             window, cfg.config.use_post_message, mouse_down_duration, lambda: cfg.set_win_position == "free"
