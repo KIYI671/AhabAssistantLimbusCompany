@@ -20,6 +20,28 @@ from utils.singletonmeta import SingletonMeta
 
 from .config_typing import ConfigModel, TeamSetting
 
+# 桌面分身里只在「读取」时覆盖这些键，self.config 保留主桌面原值。
+# 这样分身能正常把任务状态（镜牢次数、队列等）写回共享 config.yaml，
+# 又不会把分身专用的前台输入/禁止模拟器等设置污染到主桌面。
+# 移植自 March7thAssistant module/config/config.py 的 _DESKTOP_TWIN_OVERRIDES。
+_DESKTOP_TWIN_OVERRIDES = {
+    "background_click": False,
+    "win_input_type": "foreground",
+    "simulator": False,
+    "check_update": False,
+}
+
+# 主桌面专属、下次启动分身才生效的键。分身进程在启动时加载了这些键的旧值，
+# 运行期间主桌面可能改过磁盘上的值；分身整份写盘时必须保留磁盘现值，否则
+# 退出时的 atexit flush 会用旧内存值覆盖主桌面的新设置（实测分辨率被回退）。
+_TWIN_PRESERVE_DISK_KEYS = ("desktop_twin_resolution",)
+
+
+def _in_desktop_twin() -> bool:
+    from utils.desktop_twin_env import in_desktop_twin
+
+    return in_desktop_twin()
+
 
 class Config(metaclass=SingletonMeta):
     def __init__(self, version_path, example_path, config_path, backup_path: str = "config_backup"):
@@ -48,6 +70,8 @@ class Config(metaclass=SingletonMeta):
 
         # 加载实际配置，此方法会根据实际配置覆盖默认配置
         self._load_config()
+        # 桌面分身的键鼠覆盖放在 get_value 读取层（见 _DESKTOP_TWIN_OVERRIDES），
+        # self.config 保持主桌面原值，分身照常写盘保存任务状态。
         log.debug(f"配置文件已加载，版本号：{self.version}, 配置版本: {self.get_value('config_version', '未知')}")
         # 进程退出前确保落盘
         atexit.register(self.flush)
@@ -338,10 +362,28 @@ class Config(metaclass=SingletonMeta):
             raise
 
     def _save_config(self) -> None:
-        """保存到配置文件（立即写盘）"""
+        """保存到配置文件（立即写盘）。
+
+        分身也写盘，这样镜牢剩余次数等任务状态不会丢；分身专用设置只在
+        读取时覆盖（_DESKTOP_TWIN_OVERRIDES），磁盘上始终是主桌面原值。
+        主桌面专属键（_TWIN_PRESERVE_DISK_KEYS）在分身写盘时保留磁盘现值，
+        避免分身退出 flush 用启动时的旧值回退主桌面刚改的设置。
+        """
         # 拷贝快照后在锁外写盘，避免长时间持锁
         with self._lock:
             snapshot = self.config.model_dump()
+        # 分身写盘前从磁盘读回主桌面专属键的现值。分身内存里是启动时的旧值，
+        # 直接用它写回会把主桌面运行期间刚改的分辨率盖回旧值。
+        if _in_desktop_twin() and _TWIN_PRESERVE_DISK_KEYS:
+            try:
+                with open(self.config_path, "r", encoding="utf-8") as file:
+                    disk_data = self.yaml.load(file) or {}
+                for key in _TWIN_PRESERVE_DISK_KEYS:
+                    if key in disk_data:
+                        snapshot[key] = disk_data[key]
+            except Exception as error:
+                # 读盘失败就沿用内存快照，不能让分身退出时的写盘整体失败。
+                log.warning(f"桌面分身：读取磁盘配置保留主桌面设置失败，沿用当前值：{error}")
         example_yaml = self._load_default_config()
         # 从快照更新到yaml对象，保持注释不变
         example_yaml.update(snapshot)
@@ -352,12 +394,14 @@ class Config(metaclass=SingletonMeta):
     def get_value(self, key: str, default: Any = None, *, config_obj: Optional[BaseModel] = None) -> Any:
         """获取配置项的值, 如果是可变对象，则返回其指针"""
         if config_obj is not None:
-            value = getattr(config_obj, key, default)
-        else:
-            try:
-                value = getattr(self.config, key, default)
-            except:
-                value = default
+            return getattr(config_obj, key, default)
+        # 桌面分身：只覆盖会影响主桌面的键，磁盘上的原值保持不变。
+        if key in _DESKTOP_TWIN_OVERRIDES and _in_desktop_twin():
+            return _DESKTOP_TWIN_OVERRIDES[key]
+        try:
+            value = getattr(self.config, key, default)
+        except Exception:
+            value = default
         return value
 
     def get_team_numbers(self) -> list[int]:
