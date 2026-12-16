@@ -450,7 +450,7 @@ class SimulatorControl:
                 device = self.get_simulator()
                 if self.simulator_control is None or self.simulator_size is None:
                     raise RuntimeError("无法读取模拟器触控设备或分辨率")
-                connection = AdbConnection(device, self.simulator_control, self.simulator_size, self.is_bluestacks)
+                connection = AdbConnection(device, self.simulator_control, self.simulator_size)
             send(connection)
 
         self.call_with_reconnect(action, attempt)
