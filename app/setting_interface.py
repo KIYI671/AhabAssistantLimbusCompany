@@ -41,8 +41,9 @@ from app.theme_pack_setting_interface import ThemePackSettingDialog
 from app.widget.setting_nav import SettingNav
 from app.workers.update import check_update
 from module.config import cfg, theme_list
+from module.controller import registry
+from module.system.scheduler import ScheduleHelper
 from utils.adb_endpoint import normalize_adb_host
-from utils.schedule_helper import ScheduleHelper
 
 
 class SettingInterface(QWidget):
@@ -675,9 +676,9 @@ class SettingInterface(QWidget):
         os.startfile(os.path.abspath("./logs"))
 
     def __onScreenshotBenchmarkCardClicked(self):
-        from module.automation.screenshot import ScreenShot
+        from module.controller.win32.capture import screenshot_benchmark
 
-        flag, time = ScreenShot.screenshot_benchmark()
+        flag, time = screenshot_benchmark()
         if flag:
             msg = QT_TRANSLATE_NOOP("BaseInfoBar", "10次截图平均耗时 {time:.2f} ms")
             BaseInfoBar.success(
@@ -727,7 +728,8 @@ class SettingInterface(QWidget):
         self.win_input_type_card.retranslateUi()
 
     def __onSimulatorTypeChanged(self):
-        self.bluestacks_instance_setting_card.setVisible(cfg.get_value("simulator_type") == 1)
+        emulator = registry.find(simulator=True, simulator_type=cfg.get_value("simulator_type"))
+        self.bluestacks_instance_setting_card.setVisible(emulator.capabilities.supports_instance_name)
         self.simulator_setting_group.adjustSize()
 
     def __onZoomCardValueChanged(self):

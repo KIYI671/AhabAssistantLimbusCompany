@@ -12,10 +12,10 @@ from pywintypes import error as PyWinTypesError
 from module.config import cfg
 from utils.singletonmeta import SingletonMeta
 
-from ...game_and_screen import screen
 from ...logger import log
-from . import AbstractInput
-from .scroll_swipe import build_windows_scroll_swipe_plan
+from ..gesture import build_windows_scroll_swipe_plan
+from ..input import AbstractInput
+from .screen import screen
 
 key_list = {
     "a": 0x41,

@@ -12,7 +12,7 @@ from qfluentwidgets import CheckBox, qconfig
 from app.tools.ui_style import apply_tool_window_theme, get_status_label_style
 from module.automation import auto
 from module.config import cfg
-from module.game_and_screen import screen
+from module.controller.win32.screen import screen
 from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
 from tasks.tools.infinite_battle import InfiniteBattleRunner

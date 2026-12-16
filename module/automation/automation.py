@@ -4,7 +4,6 @@ import math
 import random
 import threading
 import time
-from ast import List
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -18,10 +17,11 @@ from utils.path_manager import path_manager
 from utils.singletonmeta import SingletonMeta
 
 from ..config import cfg
+from ..controller import UnsupportedBackendError, get_active_backend
+from ..controller.input import AbstractInput
 from ..logger import log
+from ..my_error.my_error import withOutGameWinError
 from ..ocr import ocr
-from .input_handlers.input import AbstractInput
-from .screenshot import ScreenShot
 
 # ponytail: 交互门最长关闭时间。监控线程卡在持久弹窗上时,超时放行业务输入,
 # 恢复 retry() 等流程的卡死看门狗(kill_game/restart_game)。
@@ -63,47 +63,24 @@ class Automation(metaclass=SingletonMeta):
         """初始化输入处理器，将输入操作如点击、拖动等绑定至实例变量"""
         if self.input_handler:
             self.input_handler = None
-        if cfg.simulator:
-            if cfg.simulator_type == 0:
-                from .input_handlers.simulator.mumu_control import MumuControl
-
-                log.debug("使用MuMu模拟器输入模块")
-                if MumuControl.connection_device is not None:
-                    self.input_handler = MumuControl.connection_device
-            else:
-                from .input_handlers.simulator.simulator_control import SimulatorControl
-
-                log.debug("使用基于PyMiniTouch的通用模拟器输入模块")
-                self.input_handler = SimulatorControl.connection_device
-        else:
-            input_type = cfg.win_input_type
-            if input_type == "background":
-                from .input_handlers.input import BackgroundInput
-
-                log.debug("使用后台点击模块")
-                self.input_handler = BackgroundInput()
-            elif input_type == "foreground":
-                from .input_handlers.input import Input
-
-                log.debug("使用前台点击模块")
-                self.input_handler = Input()
-            elif input_type == "window_move":
-                from .input_handlers.input import WindowMoveInput
-
-                log.debug("使用基于窗口移动的后台点击模块")
-                self.input_handler = WindowMoveInput()
+        try:
+            self.input_handler = get_active_backend().create_input_handler()
+        except UnsupportedBackendError as e:
+            log.debug(f"当前设置没有可用的游戏控制后端，暂不绑定输入: {e}")
+            self.input_handler = None
+        # 模拟器连接前没有输入处理器，先用不会点击的占位；init_game 连接后会再次调用本方法
         if self.input_handler is None:
-            from .input_handlers.input import BackgroundInput
-
-            self.input_handler = BackgroundInput()
+            self.input_handler = AbstractInput()
         assert isinstance(self.input_handler, AbstractInput), "输入处理器必须是AbstractInput的实例"
         self.set_pause = self.input_handler.set_pause
         self.wait_pause = self.input_handler.wait_pause
 
+        # 下面的循环会把这些属性换成经过交互门的包装；先直接绑定一次，类型检查才认得 auto.mouse_click 等属性及其签名
         self.mouse_click = self.input_handler.mouse_click
         self.mouse_click_blank = self.input_handler.mouse_click_blank
         self.mouse_drag = self.input_handler.mouse_drag
         self.mouse_swipe_for_scroll = self.input_handler.mouse_swipe_for_scroll
+        self.mouse_swipe_for_team_scroll = self.input_handler.mouse_swipe_for_team_scroll
         self.mouse_drag_down = self.input_handler.mouse_drag_down
         self.mouse_scroll = self.input_handler.mouse_scroll
         self.mouse_to_blank = self.input_handler.mouse_to_blank
@@ -117,6 +94,16 @@ class Automation(metaclass=SingletonMeta):
                 method = self._run_business_interaction(name)
                 setattr(self, name, method)
         self.memory_protection = cfg.memory_protection
+
+    def init_game(self) -> None:
+        """连接当前后端，按它重建输入处理器，启动游戏并设置窗口。"""
+        log.debug("初始化游戏")
+        backend = get_active_backend()
+        log.debug(f"使用游戏控制后端: {backend.capabilities.display_name}")
+        backend.connect()
+        self.init_input()
+        backend.start_game()
+        backend.prepare_window()
 
     def suspend_interactions(self) -> None:
         """暂时阻止业务线程继续点击。"""
@@ -185,7 +172,11 @@ class Automation(metaclass=SingletonMeta):
                     return self._latest_screenshot.convert("L")
                 return self._latest_screenshot
 
-            screenshot = ScreenShot.take_screenshot(gray)
+            try:
+                screenshot = get_active_backend().capture_screenshot(gray)
+            except withOutGameWinError:
+                # 游戏窗口丢失时由业务线程的 take_screenshot 重启游戏，监控线程不重复重启
+                return None
             self._remember_screenshot(screenshot)
             return screenshot
 
@@ -361,7 +352,7 @@ class Automation(metaclass=SingletonMeta):
                     time.sleep(wait_time)
 
                 with self._screenshot_lock:
-                    result = ScreenShot.take_screenshot(gray)
+                    result = get_active_backend().capture_screenshot(gray)
                     self._remember_screenshot(result)
                 if result:
                     self.screenshot = result
@@ -369,26 +360,24 @@ class Automation(metaclass=SingletonMeta):
                     return result
                 else:
                     return None
+            except withOutGameWinError as e:
+                log.error(f"截图时找不到游戏窗口: {e}，尝试重启游戏")
+                self._restart_game()
+                return None
             except Exception:
                 log.exception("截图失败")
             time.sleep(1)
             if time.time() - start_time > 60:
                 log.error("截图超时，尝试重启游戏")
-                import os
-
-                import win32process
-
-                from module.game_and_screen import screen
-
-                try:
-                    _, pid = win32process.GetWindowThreadProcessId(screen.handle.hwnd)
-                    os.system(f"taskkill /F /PID {pid}")
-                except:
-                    pass
-                from tasks.base.script_task_scheme import init_game
-
-                init_game()
+                self._restart_game()
                 start_time = time.time()
+
+    def _restart_game(self) -> None:
+        try:
+            get_active_backend().stop_game()
+        except Exception as e:
+            log.debug(f"重启前结束游戏失败: {e}")
+        self.init_game()
 
     def get_template_position(
         self, target: str, output: Literal["center", "bbox"] = "center"
@@ -476,7 +465,7 @@ class Automation(metaclass=SingletonMeta):
 
     def find_image_with_multiple_targets(
         self, target: str, threshold, my_crop=None, min_dist=10, additional_stack=0
-    ) -> List:
+    ) -> list[tuple[int, int]]:
         """
         在当前截图中查找多个目标图像的位置
         """
@@ -744,7 +733,8 @@ class Automation(metaclass=SingletonMeta):
         log.debug("图片缓存已清除", stacklevel=2)
 
     def _load_template_for_path(self, target: str, target_path: str, cacheable: bool):
-        cache_key = (target, target_path)
+        # 模板按当前分辨率缩放，分辨率变了要重新加载
+        cache_key = (target, target_path, cfg.set_win_size)
         if cacheable and cache_key in self.img_cache:
             cached = self.img_cache[cache_key]
             return cached["template"], cached["bbox"]

@@ -1211,7 +1211,7 @@ class DailySettingCard(SwitchSettingCard):
         return "AALC Daily Task"
 
     def __onAutoDailyCheckboxChanged(self, isChecked):
-        from utils.schedule_helper import ScheduleHelper
+        from module.system.scheduler import ScheduleHelper
 
         helper = ScheduleHelper()
         task_name = self.__autodaily_taskname()
@@ -1233,7 +1233,7 @@ class DailySettingCard(SwitchSettingCard):
             helper.unregister_task(task_name)
 
     def __onAutoDailyTimepickerChanged(self, time: QTime):
-        from utils.schedule_helper import ScheduleHelper
+        from module.system.scheduler import ScheduleHelper
 
         helper = ScheduleHelper()
         task_name = self.__autodaily_taskname()

@@ -3,7 +3,6 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-import winreg
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -114,6 +113,8 @@ class BlueStacksLauncher:
 
     @classmethod
     def discover(cls) -> "BlueStacksLauncher":
+        import winreg
+
         install_dir = ""
         user_data_dir = ""
         registry_access_modes = (winreg.KEY_READ | winreg.KEY_WOW64_64KEY, winreg.KEY_READ)

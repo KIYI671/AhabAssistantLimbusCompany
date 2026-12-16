@@ -1,6 +1,6 @@
-import os
-
 from qfluentwidgets import isDarkTheme
+
+from module.system.window_theme import set_title_bar_dark
 
 _THEMES = {
     "dark": {
@@ -167,25 +167,4 @@ def get_tool_window_style(widget_selector: str) -> str:
 def apply_tool_window_theme(widget, widget_selector: str) -> None:
     dark = isDarkTheme()
     widget.setStyleSheet(get_tool_window_style(widget_selector))
-    if os.name == "nt":
-        _set_windows_title_bar_theme(widget, dark=dark)
-
-
-def _set_windows_title_bar_theme(widget, dark: bool) -> None:
-    try:
-        import ctypes
-        from ctypes import wintypes
-
-        hwnd = int(widget.winId())
-        value = ctypes.c_int(1 if dark else 0)
-        for attr in (20, 19):
-            result = ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                wintypes.HWND(hwnd),
-                attr,
-                ctypes.byref(value),
-                ctypes.sizeof(value),
-            )
-            if result == 0:
-                break
-    except Exception:
-        pass
+    set_title_bar_dark(int(widget.winId()), dark)

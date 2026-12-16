@@ -1,5 +1,5 @@
 from time import sleep
-from typing import TYPE_CHECKING, Callable, overload
+from typing import Callable, overload
 
 import win32api
 import win32con
@@ -7,10 +7,10 @@ import win32gui
 
 from module.config import cfg
 from module.logger import log
+from module.my_error.my_error import resolutionSettingError
 from utils.singletonmeta import SingletonMeta
 
-if TYPE_CHECKING:
-    from .game import Game
+from .game import Game, game_process
 
 
 class Handle:
@@ -472,43 +472,44 @@ class Screen(metaclass=SingletonMeta):
 
     def check_win_size(self, set_win_size: int) -> None:
         """检查窗口大小是否合适，若不合适则切换全屏再切换回窗口模式"""
+        screen_too_small = False
         try:
             screen_width, screen_height = self.handle.monitor_size(
                 not cfg.background_click  # 前台模式使用工作区大小
             )
-            if cfg.win_input_type != "window_move":
-                if screen_width < set_win_size * 16 / 9 or screen_height < set_win_size:
-                    log.error("屏幕分辨率过低，请重新设定分辨率，或考虑使用后台增强模式")
-                    log.debug(f"窗口所在的屏幕分辨率: {screen_width}x{screen_height}")
-                    if not cfg.background_click:
-                        screen_width, screen_height = self.handle.monitor_size(False)
-                        if screen_width >= set_win_size * 16 / 9 and screen_height >= set_win_size:
-                            log.info("当前屏幕全尺寸可考虑使用后台输入模式")
-                    if self._stop_callback is not None:
-                        self._stop_callback()
-                    sleep(1)  # 等待结束
-                    return
-
-            # 如果全屏，则切回窗口
-            width = self.handle.width()
-            height = self.handle.height()
-            screen_width, screen_height = self.handle.monitor_size()
-            if width == screen_width and height == screen_height:
-                if cfg.set_win_position == "free":
-                    win_pos = self.handle.rect()[:2]
-                self.handle.switchFullScreenMode()
-                sleep(0.5)
-                # 进行判断如果还是全屏，再执行一次操作
+            screen_too_small = cfg.win_input_type != "window_move" and (
+                screen_width < set_win_size * 16 / 9 or screen_height < set_win_size
+            )
+            if screen_too_small:
+                log.error("屏幕分辨率过低，请重新设定分辨率，或考虑使用后台增强模式")
+                log.debug(f"窗口所在的屏幕分辨率: {screen_width}x{screen_height}")
+                if not cfg.background_click:
+                    screen_width, screen_height = self.handle.monitor_size(False)
+                    if screen_width >= set_win_size * 16 / 9 and screen_height >= set_win_size:
+                        log.info("当前屏幕全尺寸可考虑使用后台输入模式")
+            else:
+                # 如果全屏，则切回窗口
                 width = self.handle.width()
                 height = self.handle.height()
+                screen_width, screen_height = self.handle.monitor_size()
                 if width == screen_width and height == screen_height:
+                    if cfg.set_win_position == "free":
+                        win_pos = self.handle.rect()[:2]
                     self.handle.switchFullScreenMode()
                     sleep(0.5)
-                if cfg.set_win_position == "free":
-                    self.handle.set_window_pos(*win_pos)
-                    sleep(0.1)
+                    # 进行判断如果还是全屏，再执行一次操作
+                    width = self.handle.width()
+                    height = self.handle.height()
+                    if width == screen_width and height == screen_height:
+                        self.handle.switchFullScreenMode()
+                        sleep(0.5)
+                    if cfg.set_win_position == "free":
+                        self.handle.set_window_pos(*win_pos)
+                        sleep(0.1)
         except Exception as e:
             log.error(f"检查屏幕分辨率失败: {e}")
+        if screen_too_small:
+            raise resolutionSettingError("屏幕分辨率过低，无法设置游戏窗口大小")
 
     def reset_win(self, activate: bool = True) -> bool:
         """重置窗口。
@@ -591,3 +592,6 @@ class Screen(metaclass=SingletonMeta):
         else:
             log.debug("重置游戏窗口完成")
             return True
+
+
+screen = Screen(title=cfg.game_title_name, game=game_process)
