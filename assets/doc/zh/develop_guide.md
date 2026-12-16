@@ -1,5 +1,7 @@
 # 开发指南
 
+- [输入控制分层与能力边界](../../../docs/dev/controller-input.md)
+
 ## 环境配置
 
 1. **Python 版本**：项目要求 Python 3.12

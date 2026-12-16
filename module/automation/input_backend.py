@@ -16,8 +16,15 @@ from module.logger import log
 
 @dataclass(frozen=True, slots=True)
 class InputBackend:
+    """
+    组合当前选中的输入设备、手势参数以及光标和空白点击策略。
+
+    屏蔽设备是否支持 `Cursor`、`Wheel` 可选接口的差异。
+    """
+
     device: Device
     gestures: Gestures
+    # 后台输入也会移动真实光标，所以默认复位。
     restore_by_default: bool = False
     blank_jitter: int = 10
     pause_between_blank_taps: bool = False
@@ -28,14 +35,25 @@ class InputBackend:
         return self.restore_by_default if move_back is None else move_back
 
     def position(self, move_back: bool | None, *, activate_first: bool = False) -> AbstractContextManager[bool]:
+        """
+        返回光标或窗口位置复位上下文，产出值表示结束时是否复位光标。
+
+        `move_back` 为 None 时沿用 `restore_by_default`；设备不支持 `Cursor` 时返回不执行任何动作的上下文。
+        """
         if isinstance(self.device, Cursor):
             return self.device.preserve_position(self._should_restore(move_back), activate_first=activate_first)
         return nullcontext(False)
 
     def move_cursor(self, point: Point, move_back: bool | None) -> bool:
+        """
+        将光标移到屏幕坐标 `point`，设备不支持 `Cursor` 时返回 False。
+        """
         return isinstance(self.device, Cursor) and self.device.move_cursor(point, self._should_restore(move_back))
 
     def wheel(self, direction: int) -> bool:
+        """
+        按 `direction`（正值向上、负值向下）滚动滚轮，设备不支持 `Wheel` 时返回 False。
+        """
         if not isinstance(self.device, Wheel):
             return False
         self.device.wheel(direction)
@@ -56,6 +74,11 @@ class InputBackend:
 
 
 def select_input() -> InputBackend | None:
+    """
+    按当前配置组装对应的 `InputBackend`。
+
+    配置为模拟器但尚未建立连接时返回 None，不会回退到 Windows 输入。
+    """
     if cfg.simulator:
         if cfg.simulator_type == 0:
             device = MumuControl.connection_device
@@ -80,6 +103,7 @@ def select_input() -> InputBackend | None:
         # 导入 auto 时模拟器可能还没连接，此时不能把操作发给 Windows。
         return None
 
+    # 窗口和按下时长用函数传进去，每次发送时再读：游戏重启后窗口对象会换，设置也可能在运行中修改。
     def window():
         return screen.handle
 
