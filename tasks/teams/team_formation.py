@@ -140,8 +140,8 @@ def select_battle_team(num):
         )
         reset_swipe_count = _team_list_reset_swipe_count(reset_distance, scale)
         for _ in range(reset_swipe_count):
-            auto.mouse_swipe_for_team_scroll(
-                my_position[0], my_position[1], dy=reset_distance, duration=0.3
+            auto.mouse_swipe_for_scroll(
+                my_position[0], my_position[1], dy=reset_distance, duration=0.3, precise=True
             )
         sleep(0.75)
         first_position = [position[0], position[1] + 70 * scale]
@@ -149,11 +149,12 @@ def select_battle_team(num):
             team_range, team_order = _ordered_team_location(num)
             for page_index in range(1, team_range + 1):
                 ordered_page_distance = _ordered_team_page_swipe_distance(page_index)
-                auto.mouse_swipe_for_team_scroll(
+                auto.mouse_swipe_for_scroll(
                     first_position[0],
                     first_position[1] + 375 * scale,
                     dy=-ordered_page_distance * scale,
                     duration=0.3,
+                    precise=True,
                 )
                 sleep(1)
             auto.mouse_click(
@@ -175,11 +176,12 @@ def select_battle_team(num):
                     auto.mouse_action_with_pos(team_position, offset=False)
                     find = True
                     break
-                auto.mouse_swipe_for_team_scroll(
+                auto.mouse_swipe_for_scroll(
                     first_position[0],
                     first_position[1] + 375 * scale,
                     dy=-NAMED_TEAM_PAGE_SWIPE_DISTANCE * scale,
                     duration=0.3,
+                    precise=True,
                 )
                 sleep(1)
                 while auto.take_screenshot() is None:
