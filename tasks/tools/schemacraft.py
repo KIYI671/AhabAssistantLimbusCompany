@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from re import IGNORECASE, findall, search
 from threading import Event
-from time import monotonic, time_ns
+from time import monotonic, sleep, time_ns
 from typing import Callable
 
 import cv2
@@ -40,6 +40,39 @@ RESULT_LIMIT_BOXES = ((1250, 120, 1750, 220), (1280, 100, 1720, 190))
 def image_edges(image):
     gray = image.astype(np.float32)
     return gray - cv2.GaussianBlur(gray, (7, 7), 0)
+
+
+def ensure_game_window_16_9():
+    """把游戏窗口客户区纠正为 16:9 并移入屏幕。
+
+    桌面分身的 RDP 会话里游戏窗口经常带着标题栏、或客户区被显示器边缘裁掉，
+    AALC 截图按客户区裁剪后就不是 16:9，图式构筑的模板会因此全部失配。
+    """
+    screen.handle.bring_window_into_view(not cfg.background_click)
+    width, height = screen.handle.width(True), screen.handle.height(True)
+    if width <= 0 or height <= 0:
+        return
+    if abs(width * 9 - height * 16) <= 16:
+        return
+
+    monitor_width, monitor_height = screen.handle.monitor_size(False)
+    target_height = min(height, monitor_height)
+    target_width = round(target_height * 16 / 9)
+    if target_width > monitor_width:
+        target_width = monitor_width
+        target_height = round(target_width * 9 / 16)
+    log.info(
+        f"图式构筑：窗口客户区 {width}x{height} 非 16:9，"
+        f"调整为 {target_width}x{target_height}"
+    )
+    screen.adjust_win_size((target_width, target_height))
+    sleep(0.8)
+    screen.handle.bring_window_into_view(not cfg.background_click)
+    sleep(0.3)
+    log.info(
+        f"图式构筑：调整后客户区 "
+        f"{screen.handle.width(True)}x{screen.handle.height(True)}"
+    )
 
 
 class SchemacraftFrame:
@@ -315,6 +348,7 @@ class SchemacraftRunner:
                 type(auto.input_handler).__name__,
                 bool(cfg.background_click),
             )
+            ensure_game_window_16_9()
         if auto.check_pause():
             raise RuntimeError("请先恢复 AALC 的输入")
         path_manager.initialize_paths(reset_eliminations=False)
@@ -350,9 +384,12 @@ class SchemacraftRunner:
             if (image := auto.take_screenshot(gray=False, interval=0)) is not None:
                 width, height = image.size
                 if hwnd is not None and (width, height) != (screen.handle.width(True), screen.handle.height(True)):
-                    raise RuntimeError("请让游戏窗口完整显示在同一块屏幕上")
+                    raise RuntimeError(
+                        f"请让游戏窗口完整显示在同一块屏幕上（截图 {width}x{height}，"
+                        f"窗口客户区 {screen.handle.width(True)}x{screen.handle.height(True)}）"
+                    )
                 if abs(width * 9 - height * 16) > 16:
-                    raise RuntimeError("请将游戏画面设为 16:9")
+                    raise RuntimeError(f"请将游戏画面设为 16:9（当前截图 {width}x{height}）")
                 was_in_battle = self.waiting_for_battle
                 frame = SchemacraftFrame(image, templates)
                 action = self.next_action(frame)
