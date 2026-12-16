@@ -3,7 +3,7 @@ import os
 from markdown_it import MarkdownIt
 from markdown_it.common.utils import escapeHtml
 from mdit_py_plugins.anchors import anchors_plugin
-from PySide6.QtCore import QCoreApplication, Qt, QUrl
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QEvent, QSize, Qt, QUrl
 from PySide6.QtGui import (
     QColor,
     QDesktopServices,
@@ -11,15 +11,17 @@ from PySide6.QtGui import (
     QPainter,
     QTextDocument,
 )
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 from qfluentwidgets import (
     Action,
+    CaptionLabel,
     InfoBar,
     InfoBarPosition,
     MessageBox,
     PopUpAniStackedWidget,
     RoundMenu,
     ScrollArea,
+    SimpleCardWidget,
     SmoothMode,
     TextBrowser,
     TransparentToolButton,
@@ -29,7 +31,16 @@ from qfluentwidgets import (
 )
 from qfluentwidgets import FluentIcon as FIF
 
-from app import *
+from app import (
+    all_teams,
+    coutinuous_times,
+    mediator,
+    set_lunacy_to_enkephalin_options,
+    set_reduce_miscontact_options,
+    set_win_position_options,
+    set_win_size_options,
+    team_toggle_button_group,
+)
 from app.base_combination import (
     CheckBoxWithComboBox,
     LabelWithComboBox,
@@ -39,9 +50,10 @@ from app.base_combination import (
     TextProgressBar,
 )
 from app.base_tools import BaseCheckBox, BaseComboBox
-from app.common.ui_config import get_theme_aware_text_browser_qss
+from app.common.theme import FLAT_TEXT_BROWSER_QSS, FontSize, Spacing, render_qss_pair, theme_palette
+from app.common.value_store import ValueStore
+from app.custom_pivot import FullWidthSegmentedWidget
 from app.language_manager import LanguageManager
-from app.widget.custom_segmented_widget import CustomSegmentedWidget
 from module.config import TeamSetting, cfg, theme_list
 from module.config.team_import_export import apply_team_settings, import_team_settings
 from module.help_links import OpenExternal, ScrollTo, ShowDoc, resolve_help_link
@@ -50,8 +62,28 @@ from utils.repo_info import REPO_URL
 
 from .markdown_it_imgdiv import imgdiv_plugin, render_div_close, render_div_open
 
+# Qt 的 QWIDGETSIZE_MAX，PySide6 没有导出
+_QWIDGETSIZE_MAX = (1 << 24) - 1
+
+GLOBAL_HINT = QT_TRANSLATE_NOOP("TaskPage", "以下设置对所有任务生效")
+
+
+class GlobalHint(CaptionLabel):
+    def __init__(self, text: str = GLOBAL_HINT, parent=None):
+        super().__init__(parent)
+        self.source_text = text
+        self.setContentsMargins(Spacing.XS, Spacing.M, 0, Spacing.XS)
+        self.setTextColor(theme_palette(False).text_muted, theme_palette(True).text_muted)
+        self.retranslateUi()
+
+    def retranslateUi(self):
+        self.setText(QCoreApplication.translate("TaskPage", self.source_text))
+
 
 class PageCard(QFrame):
+    # 右边距给悬浮滚动条留位置，左边跟着一样宽，内容才在页里居中；底下的常规/高级切换用同一组左右边距才能和设置行对齐
+    CONTENT_MARGINS = (Spacing.L, Spacing.S, Spacing.L, Spacing.S)
+
     def __init__(self, parent=None):
         super().__init__(parent=parent)
 
@@ -62,6 +94,9 @@ class PageCard(QFrame):
         self.page_advanced = QWidget()
         self.vbox_general = QVBoxLayout(self.page_general)
         self.vbox_advanced = QVBoxLayout(self.page_advanced)
+        self.card_layout.setContentsMargins(0, 0, 0, 0)
+        self.vbox_general.setContentsMargins(*self.CONTENT_MARGINS)
+        self.vbox_advanced.setContentsMargins(*self.CONTENT_MARGINS)
 
         self.scroll_general = ScrollArea(self)
         self.scroll_general.setWidgetResizable(True)
@@ -79,16 +114,44 @@ class PageCard(QFrame):
         self.all_page.addWidget(self.scroll_advanced, deltaX=76, deltaY=0)
 
         self.card_layout.addWidget(self.all_page)
-        self.card_layout.addWidget(self.pivot)
 
         self.scroll_general.enableTransparentBackground()
         self.scroll_advanced.enableTransparentBackground()
+        self.page_general.installEventFilter(self)
+        self.page_advanced.installEventFilter(self)
 
         self.__init_widget()
 
+    def minimumSizeHint(self):
+        # 滚动区默认的最小宽和内容无关，外层按 Tab 宽分配时会把设置行挤出右边
+        content = max(page.minimumSizeHint().width() for page in (self.page_general, self.page_advanced))
+        return super().minimumSizeHint().expandedTo(QSize(content, 0))
+
+    def sizeHint(self):
+        # 外层按 stretch 分宽度时，sizeHint 也算下限：只让放不下的内容撑宽页，页宽才不随内容变
+        hint = super().sizeHint()
+        hint.setWidth(self.minimumSizeHint().width())
+        return hint
+
+    def event(self, event):
+        # Fluent 勾选框的 QSS 带 29px 最小宽，布局会照这个把文字挤掉；外层按文字宽度算最小宽，放不下时整页放宽。
+        # 子类在 super().__init__ 之后才建设置行，要等第一次显示前的 Polish 才拿得到全部勾选框
+        if event.type() == QEvent.Type.Polish:
+            for check_box in self.findChildren(BaseCheckBox):
+                policy = check_box.sizePolicy()
+                policy.setHorizontalPolicy(QSizePolicy.Policy.Minimum)
+                check_box.setSizePolicy(policy)
+        return super().event(event)
+
+    def eventFilter(self, watched, event):
+        # 滚动区里的布局变化（比如切换语言）不会传到外层，要手动让外层重新算最小宽
+        if event.type() == QEvent.Type.LayoutRequest and watched in (self.page_general, self.page_advanced):
+            self.updateGeometry()
+        return super().eventFilter(watched, event)
+
     def set_pivot(self):
-        self.pivot = CustomSegmentedWidget(self)
-        self.pivot.setFixedHeight(36)
+        # 不放进本页布局：FarmingInterfaceCenter 把它放在翻页动画之外，换页时不跟着淡入淡出
+        self.pivot = FullWidthSegmentedWidget()
 
         self.pivot.addItem("general", "常规设置")
         self.pivot.addItem("advanced", "高级设置")
@@ -99,6 +162,13 @@ class PageCard(QFrame):
         self.card_layout.setAlignment(Qt.AlignTop)
         self.vbox_general.setAlignment(Qt.AlignTop)
         self.vbox_advanced.setAlignment(Qt.AlignTop)
+
+    def _connect_store(self):
+        for sig_name in ("rebound", "changed", "readOnlyChanged"):
+            sig = getattr(self.store, sig_name, None)
+            if sig is not None:
+                sig.connect(self.refresh_dependencies)
+        self.refresh_dependencies()
 
     def retranslateUi(self):
         self.pivot.setItemText("general", QCoreApplication.translate("PageCard", "常规设置"))
@@ -181,104 +251,156 @@ class PageSetWindows(PageCard):
 
 
 class PageDailyTask(PageCard):
-    def __init__(self, parent=None):
+    def __init__(self, store: ValueStore = cfg, parent=None):
         super().__init__(parent=parent)
+        self.store = store
+        self._dependencies: list[tuple[BaseCheckBox, list[QWidget]]] = []
 
         self.__init_card()
         self.__init_layout()
+        self._connect_store()
         self.setObjectName("page_daily_task")
 
     def __init_card(self):
         self.EXP_count = LabelWithSpinBox(
             QT_TRANSLATE_NOOP("LabelWithSpinBox", "经验本次数"),
-            "set_EXP_count",
+            "exp_count",
             min_value=0,
             min_step=1,
+            store=self.store,
         )
         self.thread_count = LabelWithSpinBox(
             QT_TRANSLATE_NOOP("LabelWithSpinBox", "纽本次数"),
-            "set_thread_count",
+            "thread_count",
             min_value=0,
             min_step=1,
+            store=self.store,
         )
         self.team_select = LabelWithComboBox(
-            QT_TRANSLATE_NOOP("LabelWithComboBox", "使用编队"), "daily_teams", all_teams
+            QT_TRANSLATE_NOOP("LabelWithComboBox", "使用编队"), "team", all_teams, store=self.store
         )
 
         self.coutinuous_combat = CheckBoxWithComboBox(
-            "use_continuous_combat",
+            "continuous_combat",
             QT_TRANSLATE_NOOP("CheckBoxWithComboBox", "使用连续作战"),
             None,
-            "use_continuous_combat_select",
+            "continuous_combat_max",
             tips=QT_TRANSLATE_NOOP("BaseCheckBox", "勾选后将使用连续作战模式，设置的值为最大连续作战场次"),
+            store=self.store,
         )
-        self.coutinuous_combat.box.setFixedWidth(200)
+        # 设置页只有一个 Tab 宽，勾选框不能写死宽度（会把下拉框挤出去，英文又比中文长）：按文字宽度占位，
+        # 多出的宽度留在勾选框里，下拉框靠右，左右和上面的输入框对齐
+        combat_box = self.coutinuous_combat.box
+        combat_box.setMinimumWidth(0)
+        combat_box.setMaximumWidth(_QWIDGETSIZE_MAX)
+        combat_box.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
+        combat_margins = self.coutinuous_combat.hBoxLayout.contentsMargins()
+        self.coutinuous_combat.hBoxLayout.setContentsMargins(0, combat_margins.top(), 0, combat_margins.bottom())
         self.coutinuous_combat.combo_box.setFixedWidth(100)
         self.coutinuous_combat.add_items(coutinuous_times, BaseComboBox.times_text)
 
         self.targeted_teaming_EXP = BaseCheckBox(
-            "targeted_teaming_EXP",
+            "exp_targeted",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "经验本针对性配队"),
             center=False,
+            store=self.store,
         )
         self.EXP_day_1_2 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "周一、周二（斩击）"),
-            "EXP_day_1_2",
+            "exp_team_1_2",
             all_teams,
+            store=self.store,
         )
         self.EXP_day_3_4 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "周三、周四（突刺）"),
-            "EXP_day_3_4",
+            "exp_team_3_4",
             all_teams,
+            store=self.store,
         )
         self.EXP_day_5_6 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "周五、周六（打击）"),
-            "EXP_day_5_6",
+            "exp_team_5_6",
             all_teams,
+            store=self.store,
         )
-        self.EXP_day_7 = LabelWithComboBox(QT_TRANSLATE_NOOP("LabelWithComboBox", "周日"), "EXP_day_7", all_teams)
+        self.EXP_day_7 = LabelWithComboBox(
+            QT_TRANSLATE_NOOP("LabelWithComboBox", "周日"), "exp_team_7", all_teams, store=self.store
+        )
         self.targeted_teaming_thread = BaseCheckBox(
-            "targeted_teaming_thread",
+            "thread_targeted",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "纽本针对性配队"),
             center=False,
+            store=self.store,
         )
         self.thread_day_1 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周一（色欲）"),
-            "thread_day_1",
+            "thread_team_1",
             all_teams,
+            store=self.store,
         )
         self.thread_day_2 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周二（怠惰）"),
-            "thread_day_2",
+            "thread_team_2",
             all_teams,
+            store=self.store,
         )
         self.thread_day_3 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周三（暴食）"),
-            "thread_day_3",
+            "thread_team_3",
             all_teams,
+            store=self.store,
         )
         self.thread_day_4 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周四（忧郁）"),
-            "thread_day_4",
+            "thread_team_4",
             all_teams,
+            store=self.store,
         )
         self.thread_day_5 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周五（傲慢）"),
-            "thread_day_5",
+            "thread_team_5",
             all_teams,
+            store=self.store,
         )
         self.thread_day_6 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周六（嫉妒）"),
-            "thread_day_6",
+            "thread_team_6",
             all_teams,
+            store=self.store,
         )
         self.thread_day_7 = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "纽本周日（暴怒）"),
-            "thread_day_7",
+            "thread_team_7",
             all_teams,
+            store=self.store,
         )
+
+        self._dependencies = [
+            (self.targeted_teaming_EXP, [self.EXP_day_1_2, self.EXP_day_3_4, self.EXP_day_5_6, self.EXP_day_7]),
+            (
+                self.targeted_teaming_thread,
+                [
+                    self.thread_day_1,
+                    self.thread_day_2,
+                    self.thread_day_3,
+                    self.thread_day_4,
+                    self.thread_day_5,
+                    self.thread_day_6,
+                    self.thread_day_7,
+                ],
+            ),
+        ]
+        for controller, _ in self._dependencies:
+            controller.check_box.toggled.connect(self.refresh_dependencies)
+
+    def refresh_dependencies(self, *_args):
+        read_only = bool(getattr(self.store, "is_read_only", False))
+        for controller, dependents in self._dependencies:
+            enabled = controller.check_box.isChecked() and not read_only
+            for widget in dependents:
+                widget.setEnabled(enabled)
 
     def __init_layout(self):
         self.vbox_general.addWidget(self.EXP_count)
@@ -291,7 +413,7 @@ class PageDailyTask(PageCard):
         self.vbox_advanced.addWidget(self.EXP_day_3_4)
         self.vbox_advanced.addWidget(self.EXP_day_5_6)
         self.vbox_advanced.addWidget(self.EXP_day_7)
-        self.vbox_advanced.addSpacing(30)
+        self.vbox_advanced.addSpacing(Spacing.XXL)
         self.vbox_advanced.addWidget(self.targeted_teaming_thread)
         self.vbox_advanced.addWidget(self.thread_day_1)
         self.vbox_advanced.addWidget(self.thread_day_2)
@@ -322,8 +444,9 @@ class PageDailyTask(PageCard):
 
 
 class PageGetPrize(PageCard):
-    def __init__(self, parent=None):
+    def __init__(self, store: ValueStore = cfg, parent=None):
         super().__init__(parent=parent)
+        self.store = store
 
         self.__init_card()
         self.__init_layout()
@@ -331,19 +454,22 @@ class PageGetPrize(PageCard):
 
     def __init_card(self):
         self.claim_mission_rewards = BaseCheckBox(
-            "claim_mission_rewards", None, QT_TRANSLATE_NOOP("BaseCheckBox", "日常/周常"), center=False
+            "missions", None, QT_TRANSLATE_NOOP("BaseCheckBox", "日常/周常"), center=False, store=self.store
         )
         self.claim_battle_pass_rewards = BaseCheckBox(
-            "claim_battle_pass_rewards", None, QT_TRANSLATE_NOOP("BaseCheckBox", "通行证奖励"), center=False
+            "battle_pass", None, QT_TRANSLATE_NOOP("BaseCheckBox", "通行证奖励"), center=False, store=self.store
         )
         self.claim_mail_rewards = BaseCheckBox(
-            "claim_mail_rewards", None, QT_TRANSLATE_NOOP("BaseCheckBox", "邮件"), center=False
+            "mail", None, QT_TRANSLATE_NOOP("BaseCheckBox", "邮件"), center=False, store=self.store
         )
 
     def __init_layout(self):
         self.vbox_general.addWidget(self.claim_mission_rewards)
         self.vbox_general.addWidget(self.claim_battle_pass_rewards)
         self.vbox_general.addWidget(self.claim_mail_rewards)
+
+    def refresh_dependencies(self, *_args):
+        pass
 
     def retranslateUi(self):
         self.claim_mission_rewards.retranslateUi()
@@ -353,8 +479,9 @@ class PageGetPrize(PageCard):
 
 
 class PageLunacyToEnkephalin(PageCard):
-    def __init__(self, parent=None):
+    def __init__(self, store: ValueStore = cfg, parent=None):
         super().__init__(parent=parent)
+        self.store = store
 
         self.__init_card()
         self.__init_layout()
@@ -363,17 +490,20 @@ class PageLunacyToEnkephalin(PageCard):
     def __init_card(self):
         self.set_lunacy_to_enkephalin = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "狂气换体"),
-            "set_lunacy_to_enkephalin",
+            "lunacy_times",
             set_lunacy_to_enkephalin_options,
+            store=self.store,
         )
 
         self.Dr_Grandet_mode = BaseCheckBox(
-            "Dr_Grandet_mode",
+            "dr_grandet",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "葛朗台模式"),
             center=False,
+            store=self.store,
         )
 
+        self.global_hint = GlobalHint()
         self.skip_enkephalin = BaseCheckBox(
             "skip_enkephalin",
             None,
@@ -386,40 +516,41 @@ class PageLunacyToEnkephalin(PageCard):
         self.vbox_general.addWidget(self.set_lunacy_to_enkephalin)
 
         self.vbox_advanced.addWidget(self.Dr_Grandet_mode)
+        self.vbox_advanced.addWidget(self.global_hint)
         self.vbox_advanced.addWidget(self.skip_enkephalin)
+
+    def refresh_dependencies(self, *_args):
+        pass
 
     def retranslateUi(self):
         self.set_lunacy_to_enkephalin.retranslateUi()
         self.Dr_Grandet_mode.retranslateUi()
+        self.global_hint.retranslateUi()
         self.skip_enkephalin.retranslateUi()
         super().retranslateUi()
 
 
 class PageMirror(PageCard):
-    def __init__(self, parent=None):
+    def __init__(self, store: ValueStore = cfg, parent=None):
         super().__init__(parent=parent)
+        self.store = store
+        self._bar_hard = False
 
         self.setObjectName("page_mirror")
         self.__init_card()
         self.__init_layout()
+        self._connect_store()
 
         self.get_setting()
         self.refresh()
         self.bar = None
-        self.bar_layout = None
         self.connect_mediator()
         self.retranslateUi()
 
     def __init_card(self):
-        self.team = MirrorTeamCombination(
-            1,
-            "the_team_1",
-            QT_TRANSLATE_NOOP("MirrorTeamCombination", "编队1"),
-            None,
-            "team1_setting",
-        )
+        self.team = MirrorTeamCombination(1, "the_team_1", None, "team1_setting")
 
-        self.mirror_count = MirrorSpinBox(QT_TRANSLATE_NOOP("MirrorSpinBox", "坐牢次数"), "set_mirror_count")
+        self.mirror_count = MirrorSpinBox(QT_TRANSLATE_NOOP("MirrorSpinBox", "坐牢次数"), "count", store=self.store)
 
         self.add_team = QHBoxLayout()
         self.add_team_button = TransparentToolButton(FIF.ADD, None)
@@ -433,9 +564,10 @@ class PageMirror(PageCard):
             center=False,
             tips=QT_TRANSLATE_NOOP(
                 "BaseCheckBox",
-                "仅本次运行期间有效，重启AALC后失效\n右键可设置为永久生效\n注: 自动困牢会关闭本功能",
+                "仅本次运行期间有效，重启AALC后失效\n右键可设置为永久生效\n开启自动困牢时，有剩余困牢次数就会打困牢",
             ),
             temporary=True,
+            store=self.store,
         )
         self.no_weekly_bonuses = BaseCheckBox(
             "no_weekly_bonuses",
@@ -447,18 +579,21 @@ class PageMirror(PageCard):
                 "仅本次运行期间有效，重启AALC后失效\n右键可设置为永久生效",
             ),
             temporary=True,
+            store=self.store,
         )
         self.floor_3_exit = BaseCheckBox(
             "floor_3_exit",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "只打三层"),
             center=False,
+            store=self.store,
         )
         self.infinite_dungeons = BaseCheckBox(
-            "infinite_dungeons",
+            "infinite",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "无限坐牢"),
             center=False,
+            store=self.store,
         )
         self.save_rewards = BaseCheckBox(
             "save_rewards",
@@ -466,43 +601,44 @@ class PageMirror(PageCard):
             QT_TRANSLATE_NOOP("BaseCheckBox", "保存困牢奖励"),
             tips=QT_TRANSLATE_NOOP("BaseCheckBox", "仅在进行困难镜牢时生效，普通难度不生效"),
             center=False,
+            store=self.store,
         )
         self.hard_mirror_single_bonuses = BaseCheckBox(
-            "hard_mirror_single_bonuses",
+            "hard_single_bonuses",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "困牢单次加成"),
             center=False,
+            store=self.store,
         )
         self.select_event_pack = BaseCheckBox(
             "select_event_pack",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "第五层选择（最左边）活动卡包"),
             center=False,
+            store=self.store,
         )
         self.skip_event_pack = BaseCheckBox(
             "skip_event_pack",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "第五层跳过（最左边）活动卡包"),
             center=False,
-        )
-        self.re_claim_rewards = BaseCheckBox(
-            "re_claim_rewards",
-            None,
-            QT_TRANSLATE_NOOP("BaseCheckBox", "再次领取奖励"),
-            center=False,
+            store=self.store,
         )
         self.not_skip_whitegossypium = BaseCheckBox(
             "not_skip_whitegossypium",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "不跳过白棉花"),
             center=False,
+            store=self.store,
         )
         self.fight_to_last_man = BaseCheckBox(
             "fight_to_last_man",
             None,
             QT_TRANSLATE_NOOP("BaseCheckBox", "战斗直到全灭"),
             center=False,
+            store=self.store,
         )
+        self.global_hint = GlobalHint()
         self.mirror_keyboard_navigation = BaseCheckBox(
             "mirror_keyboard_navigation",
             None,
@@ -516,15 +652,20 @@ class PageMirror(PageCard):
             center=False,
         )
 
-        self.mirror_keyboard_navigation.check_box.toggled.connect(
-            self._on_keyboard_navigation_toggled
-        )
+        self.mirror_keyboard_navigation.check_box.toggled.connect(self._on_keyboard_navigation_toggled)
         self._on_keyboard_navigation_toggled(cfg.mirror_keyboard_navigation)
+
+    def refresh_dependencies(self, *_args):
+        read_only = bool(getattr(self.store, "is_read_only", False))
+        self.mirror_keyboard_simple_pathfinding.set_box_enabled(
+            self.mirror_keyboard_navigation.check_box.isChecked() and not read_only
+        )
 
     def _on_keyboard_navigation_toggled(self, checked: bool):
         if not checked and cfg.mirror_keyboard_simple_pathfinding:
             self.mirror_keyboard_simple_pathfinding.set_check_false()
-        self.mirror_keyboard_simple_pathfinding.set_box_enabled(checked)
+        read_only = bool(getattr(self.store, "is_read_only", False))
+        self.mirror_keyboard_simple_pathfinding.set_box_enabled(checked and not read_only)
 
     def __init_layout(self):
         self.vbox_general.addWidget(self.team)
@@ -540,38 +681,40 @@ class PageMirror(PageCard):
         self.vbox_advanced.addWidget(self.hard_mirror_single_bonuses)
         self.vbox_advanced.addWidget(self.select_event_pack)
         self.vbox_advanced.addWidget(self.skip_event_pack)
-        self.vbox_advanced.addWidget(self.re_claim_rewards)
         self.vbox_advanced.addWidget(self.not_skip_whitegossypium)
         self.vbox_advanced.addWidget(self.fight_to_last_man)
+        self.vbox_advanced.addWidget(self.global_hint)
         self.vbox_advanced.addWidget(self.mirror_keyboard_navigation)
         self.vbox_advanced.addWidget(self.mirror_keyboard_simple_pathfinding)
 
-        self.card_layout.insertWidget(self.card_layout.count() - 1, self.mirror_count)
+        # 两个页签共用一个边框，把会滚动的列表和下面的控件分开；左右边缘和下面的常规/高级切换对齐
+        left, _, right, _ = self.CONTENT_MARGINS
+        self.list_frame = SimpleCardWidget(self)
+        frame_layout = QVBoxLayout(self.list_frame)
+        frame_layout.setContentsMargins(0, 0, 0, 0)
+        self.card_layout.replaceWidget(self.all_page, self.list_frame)
+        frame_layout.addWidget(self.all_page)
+        self.card_layout.setContentsMargins(left, 0, right, 0)
+        # 框里四边留白一样宽：右边本来就要给悬浮滚动条留 L，左边跟着用 L；行自带 XS 上下边距，上下用 M 补齐到 L
+        for page in (self.vbox_general, self.vbox_advanced):
+            page.setContentsMargins(Spacing.L, Spacing.M, Spacing.L, Spacing.M)
 
-    def _create_mirror_bar(self, current: int, total: int) -> TextProgressBar:
+        # 列表下面的控件之间的距离只由 card_layout 的间距决定，控件自己不带上下边距
+        self.card_layout.setSpacing(Spacing.M)
+        self.card_layout.addWidget(self.mirror_count)
+
+    def _create_mirror_bar(self, current: int, total: int, hard: bool = False) -> TextProgressBar:
         """创建进度条"""
+        self._bar_hard = hard
         bar = TextProgressBar(self)
-        self.bar_layout = QVBoxLayout()
-        self.bar_layout.addWidget(bar)
-
-        bar_width = int(200)
-        bar_height = int(bar_width / 10)
-        bar.setFixedHeight(bar_height)
-        bar.setFixedWidth(bar_width)
-        self.bar_layout.setAlignment(Qt.AlignRight)
-        self.bar_layout.setContentsMargins(0, 0, 32, 0)
-        self.card_layout.insertLayout(1, self.bar_layout)
-
-        QT_TRANSLATE_NOOP("PageCard", "镜 牢 进 度 ")
-        if cfg.hard_mirror:
-            text = self.tr("镜 牢 进 度 ( 困 难 ) ")
-        else:
-            text = self.tr("镜 牢 进 度 ( 普 通 ) ")
+        # Fluent 进度条默认只有 4px 高，要放下一行进度文字
+        bar.setFixedHeight(bar.fontMetrics().height() + Spacing.XS)
+        self.card_layout.insertWidget(self.card_layout.indexOf(self.mirror_count), bar)
 
         if total >= 9000:
-            bar.setFormat(f"{text}: %v / ∞")
+            bar.setFormat(f"{self._progress_label()}%v / ∞")
         else:
-            bar.setFormat(f"{text}: %v / %m")
+            bar.setFormat(f"{self._progress_label()}%v / %m")
 
         bar.show()
         bar.setRange(0, total)
@@ -579,43 +722,41 @@ class PageMirror(PageCard):
 
         return bar
 
-    def update_mirror_bar(self, current: int, total: int):
+    def _progress_label(self) -> str:
+        return self.tr("镜牢进度（困难）：") if self._bar_hard else self.tr("镜牢进度（普通）：")
+
+    def update_mirror_bar(self, current: int, total: int, hard: bool = False):
         """更新进度条 若不存在则新建"""
+        self._bar_hard = hard
         if self.bar is not None:
-            if cfg.hard_mirror:
-                text = self.tr("镜 牢 进 度 ( 困 难 ) ")
-            else:
-                text = self.tr("镜 牢 进 度 ( 普 通 ) ")
+            text = self._progress_label()
             if total > self.bar.maximum() and total > 0:
                 self.bar.setRange(0, total)
             self.bar.setValue(current)
             if total >= 9000:
                 self.bar.specialValue = current
-                self.bar.setFormat(f"{text}: %raw / ∞")
+                self.bar.setFormat(f"{text}%raw / ∞")
                 self.bar.setValue(total)
                 self.bar.setUseAni(False)
             elif total <= 0:
                 self.bar.hide()
-                self.bar.setFormat(f"{text}: %v / %m")
+                self.bar.setFormat(f"{text}%v / %m")
             else:
                 if self.bar.isHidden():
                     self.bar.show()
                 self.bar.setUseAni(True)
-                self.bar.setFormat(f"{text}: %v / %m")
+                self.bar.setFormat(f"{text}%v / %m")
         else:
-            self.bar = self._create_mirror_bar(current, total)
+            self.bar = self._create_mirror_bar(current, total, hard)
 
     def destroy_mirror_bar(self):
         """销毁进度条"""
         if self.bar is not None:
             log.info(
-                f"已完成{'困难镜牢' if cfg.hard_mirror else '普通镜牢'}进度 {self.bar.value() if self.bar.maximum() < 9000 else self.bar.specialValue} / {self.bar.maximum()}"
+                f"已完成{'困难镜牢' if self._bar_hard else '普通镜牢'}进度 {self.bar.value() if self.bar.maximum() < 9000 else self.bar.specialValue} / {self.bar.maximum()}"
             )
             self.bar.deleteLater()
             self.bar = None
-        if self.bar_layout is not None:
-            self.bar_layout.deleteLater()
-            self.bar_layout = None
 
     def get_setting(self):
         team_toggle_button_group.clear()
@@ -628,11 +769,10 @@ class PageMirror(PageCard):
                 if cfg.config.teams.get(f"{i}", None) is not None:
                     self.vbox_general.insertWidget(
                         self.vbox_general.count() - 1,
-                        MirrorTeamCombination(i, f"the_team_{i}", f"编队{i}", None, f"team{i}_setting"),
+                        MirrorTeamCombination(i, f"the_team_{i}", None, f"team{i}_setting"),
                     )
         finally:
             self.page_general.setUpdatesEnabled(True)
-        QT_TRANSLATE_NOOP("MirrorTeamCombination", "编队")
         self.refresh()
 
     def new_team(self):
@@ -640,13 +780,7 @@ class PageMirror(PageCard):
         if number < 20:
             self.page_general.setUpdatesEnabled(False)
             try:
-                newTeamComb = MirrorTeamCombination(
-                    number,
-                    f"the_team_{number}",
-                    f"编队{number}",
-                    None,
-                    f"team{number}_setting",
-                )
+                newTeamComb = MirrorTeamCombination(number, f"the_team_{number}", None, f"team{number}_setting")
 
                 newTeamComb.retranslateUi()
                 self.vbox_general.insertWidget(self.vbox_general.count() - 1, newTeamComb)
@@ -817,9 +951,9 @@ class PageMirror(PageCard):
         self.hard_mirror_single_bonuses.retranslateUi()
         self.select_event_pack.retranslateUi()
         self.skip_event_pack.retranslateUi()
-        self.re_claim_rewards.retranslateUi()
         self.not_skip_whitegossypium.retranslateUi()
         self.fight_to_last_man.retranslateUi()
+        self.global_hint.retranslateUi()
         self.mirror_keyboard_navigation.retranslateUi()
         self.mirror_keyboard_simple_pathfinding.retranslateUi()
         self.add_team_button.setToolTip(self.tr("添加队伍"))
@@ -853,6 +987,7 @@ def transform_image_url(self, tokens, idx, options, env):
     return self.image(tokens, idx, options, env)
 
 
+# qfluentwidgets TextBrowser 自带底色，深色主题下和窗口不一致，改成 $window
 class ThemeAwareTextBrowser(TextBrowser):
     """
     支持主题感知图片渲染的自定义 TextBrowser。
@@ -868,8 +1003,7 @@ class ThemeAwareTextBrowser(TextBrowser):
     def _apply_theme_style(self):
         """设置 HTML body 一致的背景色"""
         self.layer.hide()  # 隐藏指示线
-        light, dark = get_theme_aware_text_browser_qss()
-        setCustomStyleSheet(self, light, dark)
+        setCustomStyleSheet(self, *render_qss_pair(FLAT_TEXT_BROWSER_QSS))
 
     def _dimImage(self, image: QImage, opacity: int = 128) -> QImage:
         """对图片应用暗化效果"""
@@ -879,7 +1013,9 @@ class ThemeAwareTextBrowser(TextBrowser):
         painter = QPainter(dimmed)
         painter.drawImage(0, 0, image)
         painter.setCompositionMode(QPainter.CompositionMode_SourceOver)
-        painter.fillRect(dimmed.rect(), QColor(0, 0, 0, opacity))
+        overlay = QColor(Qt.GlobalColor.black)
+        overlay.setAlpha(opacity)
+        painter.fillRect(dimmed.rect(), overlay)
         painter.end()
         return dimmed
 
@@ -963,7 +1099,7 @@ class MarkdownViewer(QWidget):
         默认字号要和 CSS 正文一样是 16px，否则 h4 会比正文还小（14px）。"""
         document = self.text_browser.document()
         font = document.defaultFont()
-        font.setPixelSize(16)
+        font.setPixelSize(FontSize.BODY_LARGE)
         document.setDefaultFont(font)
 
     def handle_link_clicked(self, url: QUrl):

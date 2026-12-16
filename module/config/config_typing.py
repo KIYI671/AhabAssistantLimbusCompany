@@ -1,10 +1,12 @@
-from typing import List, Optional
+from pydantic import BaseModel, ConfigDict
 
-from pydantic import BaseModel, field_validator
+from module.config.task_queue import TaskItem
 
 
 class TeamSetting(BaseModel):
     """单个队伍设置"""
+
+    model_config = ConfigDict(validate_assignment=True)
 
     team_system: int = 0
     """队伍使用的体系"""
@@ -18,10 +20,10 @@ class TeamSetting(BaseModel):
     sinners_be_select: int = 0
     """有几名罪人被选中"""
 
-    chosen_sinners: List[int] = [0] * 12
+    chosen_sinners: list[int] = [0] * 12
     """有哪几名罪人被选中"""
 
-    sinner_order: List[int] = [0] * 12
+    sinner_order: list[int] = [0] * 12
     """罪人被选中的顺序"""
 
     system_burn: bool = False
@@ -120,7 +122,7 @@ class TeamSetting(BaseModel):
     reward_cards_select: int = 0
     """自定义奖励卡优先度"""
 
-    opening_bonus: List[int] = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+    opening_bonus: list[int] = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
     """开局星光加成：0 未选中，1 基础，2 +，3 ++"""
 
     after_level_IV: bool = False
@@ -153,13 +155,13 @@ class TeamSetting(BaseModel):
     second_system_setting: int = 0
     """第二体系启用时间"""
 
-    second_system_action: List[int] = [0] * 4
+    second_system_action: list[int] = [0] * 4
     """第二体系行动模式"""
 
     observe_ego_gift: bool = False
     """是否启用观测EGO饰品"""
 
-    observe_ego_gift_selected: List[str] = []
+    observe_ego_gift_selected: list[str] = []
     """用户选择的观测EGO饰品列表"""
 
     skill_replacement: bool = False
@@ -171,7 +173,7 @@ class TeamSetting(BaseModel):
     skill_replacement_mode: int = 0
     """技能替换模式：0=1→3，1=2→3，2=1→2，3=全换3（先2→3，再1→3），4=全换3（先1→3，再2→3）"""
 
-    ignore_shop: List[int] = [0] * 5
+    ignore_shop: list[int] = [0] * 5
     """忽略商店楼层"""
 
     max_keyword_refresh: int = 1
@@ -180,7 +182,7 @@ class TeamSetting(BaseModel):
     max_normal_refresh: int = 1
     """每次商店普通刷新最大次数"""
 
-    remark_name: Optional[str] = None
+    remark_name: str | None = None
     """队伍备注名"""
 
     use_custom_theme_pack_weight: bool = False
@@ -192,20 +194,23 @@ class TeamSetting(BaseModel):
     team_code: str = ""
     """编队码字符串"""
 
-    total_mirror_time_hard: List[float] = [0.0, 0.0, 0.0]
+    total_mirror_time_hard: list[float] = [0.0, 0.0, 0.0]
     """困难镜牢总用时"""
 
     mirror_hard_count: int = 0
     """困难镜牢次数"""
 
-    total_mirror_time_normal: List[float] = [0.0, 0.0, 0.0]
+    total_mirror_time_normal: list[float] = [0.0, 0.0, 0.0]
     """普通镜牢总用时"""
 
     mirror_normal_count: int = 0
     """普通镜牢次数"""
 
+
 class ConfigModel(BaseModel):
     """配置模型"""
+
+    model_config = ConfigDict(validate_assignment=True)
 
     config_version: int
     """配置文件版本号（时间戳）"""
@@ -219,14 +224,11 @@ class ConfigModel(BaseModel):
     game_path: str
     """游戏启动路径"""
 
-    after_completion_actions: List[str]
+    after_completion_actions: list[str]
     """脚本结束后的前置动作（可多选）：exit_game/exit_emulator/exit_aalc"""
 
     after_completion_power_action: str
     """脚本结束后的最终动作（单选）：none/sleep/hibernate/lock/shutdown"""
-
-    keep_after_completion: bool
-    """是否保持脚本结束后的操作"""
 
     language_in_program: str
     """程序语言"""
@@ -279,10 +281,10 @@ class ConfigModel(BaseModel):
     autodaily: bool
     """启用定时执行"""
 
-    autodaily_task: List[bool]
+    autodaily_task: list[bool]
     """定时任务列表"""
 
-    autodaily_task_exit: List[bool]
+    autodaily_task_exit: list[bool]
     """定时任务退出列表: [exit_game, exit_aalc, sleep, hibernate, shutdown, lock, exit_emulator]"""
 
     autodaily_time: str
@@ -291,10 +293,10 @@ class ConfigModel(BaseModel):
     autodaily2: bool
     """启用定时执行2"""
 
-    autodaily2_task: List[bool]
+    autodaily2_task: list[bool]
     """定时任务2列表"""
 
-    autodaily2_task_exit: List[bool]
+    autodaily2_task_exit: list[bool]
     """定时任务2退出列表: [exit_game, exit_aalc, sleep, hibernate, shutdown, lock, exit_emulator]"""
 
     autodaily_time2: str
@@ -303,10 +305,10 @@ class ConfigModel(BaseModel):
     autodaily3: bool
     """启用定时执行3"""
 
-    autodaily3_task: List[bool]
+    autodaily3_task: list[bool]
     """定时任务3列表"""
 
-    autodaily3_task_exit: List[bool]
+    autodaily3_task_exit: list[bool]
     """定时任务3退出列表: [exit_game, exit_aalc, sleep, hibernate, shutdown, lock, exit_emulator]"""
 
     autodaily_time3: str
@@ -315,10 +317,10 @@ class ConfigModel(BaseModel):
     autodaily4: bool
     """启用定时执行4"""
 
-    autodaily4_task: List[bool]
+    autodaily4_task: list[bool]
     """定时任务4列表"""
 
-    autodaily4_task_exit: List[bool]
+    autodaily4_task_exit: list[bool]
     """定时任务4退出列表: [exit_game, exit_aalc, sleep, hibernate, shutdown, lock, exit_emulator]"""
 
     autodaily_time4: str
@@ -393,9 +395,6 @@ class ConfigModel(BaseModel):
     image_resource_source: str
     """图片资源同步源"""
 
-    default_page: int
-    """保存启动后的页面"""
-
     set_windows: bool
     """是否进行自动窗口设置"""
 
@@ -411,136 +410,19 @@ class ConfigModel(BaseModel):
     select_team_by_order: bool
     """是否按顺序（而非名称）选择队伍"""
 
-    daily_task: bool
-    """是否进行日常本"""
-
-    set_EXP_count: int
-    """设置经验本的次数"""
-
-    set_thread_count: int
-    """设置纽本的次数"""
-
-    daily_teams: int
-    """设置日常本使用的队伍"""
-
-    targeted_teaming_EXP: bool
-    """经验本指定队伍"""
-
-    EXP_day_1_2: int
-    """周一/二经验本队伍"""
-
-    EXP_day_3_4: int
-    """周三/四经验本队伍"""
-
-    EXP_day_5_6: int
-    """周五/六经验本队伍"""
-
-    EXP_day_7: int
-    """周日经验本队伍"""
-
-    targeted_teaming_thread: bool
-    """纽本指定队伍"""
-
-    use_continuous_combat: bool
-    """是否使用连续作战"""
-
-    use_continuous_combat_select: int
-    """一场连续作战的最大次数"""
-
-    thread_day_1: int
-    """周一纽本队伍"""
-
-    thread_day_2: int
-    """周二纽本队伍"""
-
-    thread_day_3: int
-    """周三纽本队伍"""
-
-    thread_day_4: int
-    """周四纽本队伍"""
-
-    thread_day_5: int
-    """周五纽本队伍"""
-
-    thread_day_6: int
-    """周六纽本队伍"""
-
-    thread_day_7: int
-    """周日纽本队伍"""
-
-    get_reward: bool
-    """是否进行获取奖励"""
-
-    claim_mission_rewards: bool
-    """领取日常、周常及赛季任务奖励"""
-
-    claim_battle_pass_rewards: bool
-    """领取通行证奖励"""
-
-    claim_mail_rewards: bool
-    """领取邮件奖励"""
-
-    buy_enkephalin: bool
-    """是否自动购买体力"""
-
-    set_lunacy_to_enkephalin: int
-    """购买体力次数"""
-
-    Dr_Grandet_mode: bool
-    """葛朗台模式"""
-
     skip_enkephalin: bool
     """跳过换体"""
-
-    mirror: bool
-    """是否进行自动镜牢"""
-
-    set_mirror_count: int
-    """镜牢的次数"""
-
-    hard_mirror: int | bool
-    """进行困难镜牢"""
-
-    no_weekly_bonuses: int | bool
-    """不使用每周加成"""
-
-    floor_3_exit: bool
-    """只打三层"""
-
-    infinite_dungeons: bool
-    """无限刷牢"""
-
-    save_rewards: bool
-    """保存奖励不领"""
-
-    hard_mirror_single_bonuses: bool
-    """困难镜牢使用单次加成"""
-
-    select_event_pack: bool
-    """第五层选择活动卡包"""
-
-    skip_event_pack: bool
-    """第五层跳过活动卡包"""
-
-    re_claim_rewards: bool
-    """再次执行领取奖励任务"""
-
-    not_skip_whitegossypium: bool
-    """不跳过白棉花"""
-
-    fight_to_last_man: bool
-    """战斗直到全灭"""
 
     teams_be_select_num: int
     """被选中的队伍数量"""
 
-    teams_be_select: List[bool]
+    teams_be_select: list[bool]
     """被选中的队伍"""
 
-    teams_order: List[int]
+    teams_order: list[int]
     """队伍的顺序"""
 
-    teams_active_queue: List[int]
+    teams_active_queue: list[int]
     """镜牢启用队伍的执行队列（单一事实源）"""
 
     mirror_keyboard_navigation: bool
@@ -552,9 +434,8 @@ class ConfigModel(BaseModel):
     teams: dict[str, TeamSetting]
     """队伍设置"""
 
-    @field_validator("use_continuous_combat_select")
-    @classmethod
-    def _coerce_continuous_combat_select(cls, v: int) -> int:
-        if v < 1:
-            return 1
-        return v
+    task_queue: list[TaskItem]
+    """主界面的任务列表（按顺序执行）"""
+
+    last_selected_task: str
+    """主界面上次选中的项：任务 id，或 "set_windows" """

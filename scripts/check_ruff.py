@@ -11,11 +11,9 @@ LEGACY_RUFF_ALLOWLIST = frozenset(
     {
         "app/base_combination.py",
         "app/base_tools.py",
-        "app/farming_interface.py",
         "app/markdown_it_imgdiv.py",
         "app/my_app.py",
         "app/observe_ego_gift_selection.py",
-        "app/page_card.py",
         "app/team_setting_card.py",
         "app/theme_pack_setting_interface.py",
         "app/windows_toast.py",

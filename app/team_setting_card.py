@@ -1256,7 +1256,7 @@ class ObserveEgoGiftModule(QFrame):
         self.preview_hint_button.setCursor(Qt.ArrowCursor)
         self.preview_hint_button.setToolTip(self._preview_hint_tooltip())
         self.preview_hint_button.installEventFilter(
-            ToolTipFilter(self.preview_hint_button, showDelay=0, position=ToolTipPosition.BOTTOM_LEFT)
+            ToolTipFilter(self.preview_hint_button, showDelay=0, position=ToolTipPosition.TOP_LEFT)
         )
         self.selected_preview_layout.addWidget(self.preview_hint_button)
 

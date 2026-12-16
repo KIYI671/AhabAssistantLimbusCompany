@@ -24,16 +24,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from qfluentwidgets import (
+    CaptionLabel,
+    FluentTitleBar,
     ProgressRing,
     RoundMenu,
     Theme,
-    isDarkTheme,
     qconfig,
     setTheme,
     setThemeColor,
 )
 from qfluentwidgets.components.widgets.frameless_window import FramelessWindow
-from qframelesswindow import StandardTitleBar
 from qframelesswindow.titlebar.title_bar_buttons import TitleBarButtonState
 
 from app import AnnouncementStatus, mediator
@@ -48,14 +48,10 @@ from app.resource_sync_coordinator import ResourceSyncCoordinator
 from app.setting_interface import SettingInterface
 from app.team_setting_card import TeamSettingCard
 from app.tools_interface import ToolsInterface
-from module.after_completion_types import (
-    LEGACY_AFTER_COMPLETION_TO_CONFIG,
-    POWER_ACTION_NONE,
-    normalize_after_completion_config,
-)
 from module.config import cfg
 from module.logger import log
-from module.system_actions import autodaily_exit_to_after_completion_config, suspend_completion_actions
+from module.start_command import parse_start_command
+from module.system_actions import suspend_completion_actions
 
 # WinRT toast / Win32 焦点切换存在异步回跳，这里保留一次延迟补偿。
 _FOREGROUND_RETRY_DELAY_MS = 600
@@ -70,11 +66,9 @@ class Language(Enum):
     AUTO = QLocale()
 
 
-from app.common.ui_config import (
-    apply_font_config,
-    get_main_window_style,
-    get_title_bar_style,
-)
+from app.common.fluent_tooltip import install_fluent_tooltips
+from app.common.theme import TITLE_BAR_HEIGHT, Spacing, render_qss, theme_palette
+from app.common.ui_config import apply_font_config
 from app.widget.dev_watermark import DevWatermark
 
 
@@ -95,11 +89,15 @@ class MainWindow(FramelessWindow):
         self._pending_start_commands: list[list[str]] = []
         self._scheduled_start_pending = False
         self._scheduled_start_command: list[str] | None = None
+        self._scheduled_start_request = None
 
         # 应用全局字体配置
         apply_font_config()
+        install_fluent_tooltips(QApplication.instance())
 
-        self.setTitleBar(StandardTitleBar(self))
+        self.setTitleBar(FluentTitleBar(self))
+        self.titleBar.setFixedHeight(TITLE_BAR_HEIGHT)
+        self.titleBar.hBoxLayout.insertSpacing(0, Spacing.XL)
         self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
         self.setWindowTitle(f"Ahab Assistant Limbus Company - {cfg.version}")
         self.setObjectName("MainWindow")
@@ -124,12 +122,13 @@ class MainWindow(FramelessWindow):
         self.progress_ring.hide()
 
         # 展示有可更新图片资源，默认隐藏，仅在检查到更新或同步完成后显示。
-        self.resource_sync_status_label = QLabel(self.titleBar)
+        self.resource_sync_status_label = CaptionLabel(self.titleBar)
+        self.resource_sync_status_label.setTextColor(theme_palette(False).attention, theme_palette(True).attention)
         self.resource_sync_status_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.resource_sync_status_label.hide()
         self.titleBar.hBoxLayout.insertWidget(3, self.resource_sync_status_label, 0, Qt.AlignLeft)
 
-        self.resize(1080, 600)
+        self.resize(1080, min(780, QApplication.primaryScreen().availableGeometry().height()))
         # 恢复窗口位置
         saved_x = cfg.get_value("window_position_x", None)
         saved_y = cfg.get_value("window_position_y", None)
@@ -187,11 +186,12 @@ class MainWindow(FramelessWindow):
         # self.addSubInterface(self.team_setting, 'team_setting', '队伍设置')
 
         self.HBoxLayout.addWidget(self.pivot)
-        self.vBoxLayout.addSpacing(10)
+        self.vBoxLayout.setSpacing(0)
         self.vBoxLayout.addLayout(self.HBoxLayout, 0)
+        self.vBoxLayout.addSpacing(Spacing.L)
         self.vBoxLayout.addWidget(self.stackedWidget)
-        self.vBoxLayout.setContentsMargins(30, 20, 30, 0)
-        self.pivot.setMaximumHeight(50)
+        # 标题栏浮在窗口上、不在布局里，顶部边距要先让出它的高度
+        self.vBoxLayout.setContentsMargins(Spacing.XL, self.titleBar.height() + Spacing.M, Spacing.XL, Spacing.XL)
 
         # Tab 切换逻辑：点击 Tab 时切换对应页面
         self.pivot.currentItemChanged.connect(lambda k: self.stackedWidget.setCurrentWidget(self.findChild(QWidget, k)))
@@ -360,86 +360,14 @@ class MainWindow(FramelessWindow):
             )
             return
 
-        skip_arg_times = 0
-        start_flag = False
-        exit_flag = False
-        exit_type = 0
-        parsed_actions = None
-        parsed_power_action = None
-        last_cmd = ""
-        # 读取输入参数
-        for index, arg in enumerate(argv):
-            if index == 0:
-                # 跳过第一个参数（程序路径）
-                continue
-            if skip_arg_times > 0:
-                # 读取参数后可以跳过的次数
-                # 运行一个控制语句读取多个参数
-                skip_arg_times -= 1
-                continue
-            if arg == "start":
-                start_flag = True
-                last_cmd = "start"
-                continue
-            if arg == "--exit" and last_cmd == "start":
-                exit_flag = True
-                skip_arg_times = 1
-                exit_type = 5
-                try:
-                    if isinstance(argv[index + 1], str) and argv[index + 1].startswith("autodaily"):
-                        exit_task = cfg.get_value(argv[index + 1] + "_task_exit")
-                        actions, power_action = autodaily_exit_to_after_completion_config(exit_task)
-                        parsed_actions = actions
-                        parsed_power_action = power_action
-                        exit_type = 0
-                        autodaily_task = cfg.get_value(argv[index + 1] + "_task")
-                        if autodaily_task[0]:
-                            self.farming_interface.interface_left.daily_task.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.daily_task.box.set_check_false()
-                        if autodaily_task[1]:
-                            self.farming_interface.interface_left.get_reward.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.get_reward.box.set_check_false()
-                        if autodaily_task[2]:
-                            self.farming_interface.interface_left.buy_enkephalin.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.buy_enkephalin.box.set_check_false()
-                        if autodaily_task[3]:
-                            self.farming_interface.interface_left.mirror.box.set_check_true()
-                        else:
-                            self.farming_interface.interface_left.mirror.box.set_check_false()
-                    else:
-                        exit_type = int(argv[index + 1])
-                        if exit_type < 0 or exit_type > 8:
-                            exit_type = 0
-                            log.error(f'命令行参数 --exit 后输入值"{argv[index + 1]}"越界')
-                except (IndexError, ValueError):
-                    # 由于输入值为可选, 所以在强制int失败或缺少时将跳过参数数值重置为0
-                    skip_arg_times = 0
-                    log.info("命令行参数 --exit 后缺少退出类型，默认为5, 即退出AALC")
-                except Exception as e:
-                    exit_type = 0
-                    skip_arg_times = 0
-                    log.error(f"命令行参数 --exit 未知错误: {e}")
-                continue
-
-        # 最终执行操作
-        if exit_flag:
-            if parsed_actions is not None and parsed_power_action is not None:
-                actions, power_action = parsed_actions, parsed_power_action
-            else:
-                # 兼容旧命令行数字参数
-                actions, power_action = normalize_after_completion_config(
-                    *LEGACY_AFTER_COMPLETION_TO_CONFIG.get(exit_type, ((), POWER_ACTION_NONE))
-                )
-            self.farming_interface.interface_left.after_completion_selector.set_from_external(actions, power_action)
-
-        if start_flag:
-            log.info("开始通过命令行参数启动程序")
-            self._scheduled_start_pending = True
-            self._scheduled_start_command = list(argv)
-            QTimer.singleShot(3000, self._emit_scheduled_start)
+        request = parse_start_command(argv)
+        if not request.start:
+            return
+        log.info("开始通过命令行参数启动程序")
+        self._scheduled_start_pending = True
+        self._scheduled_start_command = list(argv)
+        self._scheduled_start_request = request
+        QTimer.singleShot(3000, self._emit_scheduled_start)
 
     @staticmethod
     def _is_start_command(argv: list[str]) -> bool:
@@ -456,12 +384,15 @@ class MainWindow(FramelessWindow):
                 )
             self._scheduled_start_pending = False
             self._scheduled_start_command = None
+            self._scheduled_start_request = None
             return
 
+        request = self._scheduled_start_request
         self._scheduled_start_pending = False
         self._scheduled_start_command = None
+        self._scheduled_start_request = None
         self._set_completion_actions_suspended(bool(self._pending_start_commands))
-        mediator.finished_signal.emit()
+        mediator.finished_signal.emit(request)
         if not self._has_running_script():
             self._schedule_next_queued_start()
 
@@ -493,22 +424,7 @@ class MainWindow(FramelessWindow):
             self._set_completion_actions_suspended(True)
 
     def _apply_theme_styles(self):
-        is_dark = isDarkTheme()
-        mainWindow_style = get_main_window_style(is_dark)
-        titleBar_style = get_title_bar_style(is_dark)
-
-        self.setStyleSheet(f"MainWindow {{ background-color: {mainWindow_style['bg_color']}; }}")
-        self.titleBar.titleLabel.setStyleSheet(
-            f"QLabel {{ background: transparent; font-size: 13px; padding: 0 4px; color: {titleBar_style['text_color']}; }}"
-        )
-        for btn in [self.titleBar.minBtn, self.titleBar.maxBtn, self.titleBar.closeBtn]:
-            btn.setNormalColor(titleBar_style["btn_color"])
-            btn.setHoverColor(titleBar_style["btn_color"])
-            btn.setPressedColor(titleBar_style["btn_color"])
-        if not is_dark:
-            self.titleBar.closeBtn.setHoverColor(Qt.white)
-        if hasattr(self, "resource_sync_coordinator"):
-            self.resource_sync_coordinator.apply_status_style(is_dark)
+        self.setStyleSheet(render_qss("MainWindow { background-color: $window; }"))
 
     def closeEvent(self, e):
         # 保存窗口位置

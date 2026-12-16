@@ -8,6 +8,8 @@ from PySide6.QtCore import (
     QObject,
     QPropertyAnimation,
     QRect,
+    QRectF,
+    QSize,
     QTime,
     QUrl,
     Signal,
@@ -19,13 +21,13 @@ from PySide6.QtGui import (
     QKeyEvent,
     QKeySequence,
     QPainter,
+    QPainterPath,
     QPixmap,
 )
 from PySide6.QtWidgets import (
     QFrame,
     QGraphicsDropShadowEffect,
     QLabel,
-    QPushButton,
     QWidget,
 )
 from qfluentwidgets import (
@@ -43,14 +45,20 @@ from qfluentwidgets import (
     PushSettingCard,
     SettingCard,
     SettingCardGroup,
+    SimpleCardWidget,
     SwitchButton,
     TeachingTipTailPosition,
     TimePicker,
+    ToolTipFilter,
+    ToolTipPosition,
+    TransparentToolButton,
+    qconfig,
     setCustomStyleSheet,
+    setFont,
 )
 
 from app.base_tools import *
-from app.base_tools import FluentIconBase, QIcon
+from app.base_tools import GEAR_ICON_SIZE, FluentIconBase, QIcon
 from app.card.messagebox_custom import (
     BaseInfoBar,
     MessageBoxDate,
@@ -58,6 +66,9 @@ from app.card.messagebox_custom import (
     MessageBoxSpinbox,
 )
 from app.common.font_manager import font_manager
+from app.common.icons import AppIcons, LiveColoredIcon
+from app.common.theme import FontSize, Spacing, attention_markup, on_accent, theme_palette
+from app.common.value_store import ValueStore
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
     OBSERVE_COL_VALUES,
@@ -71,22 +82,53 @@ from module.my_error.my_error import settingsTypeError
 from utils.utils import decrypt_string, encrypt_string
 
 
-class CheckBoxWithButton(QFrame):
+# 一键长草任务列表的行：排得紧凑好放下更多任务；左边多留一点，悬停浅底不贴着勾选框
+TASK_ROW_HEIGHT = 32
+TASK_ROW_MARGINS = (Spacing.S, 0, Spacing.XS, 0)
+TASK_ROW_BUTTON_SIZE = TASK_ROW_HEIGHT - Spacing.XS
+
+
+def fit_task_row_button(button: TransparentToolButton) -> None:
+    button.setFixedSize(TASK_ROW_BUTTON_SIZE, TASK_ROW_BUTTON_SIZE)
+    # 整行悬停时已经有浅底，按钮自己再画一块底会叠成一个方框
+    qss = "TransparentToolButton:hover, TransparentToolButton:pressed { background-color: transparent; }"
+    setCustomStyleSheet(button, qss, qss)
+
+
+class CheckBoxWithButton(HoverRow):
     def __init__(
         self,
         check_box_name,
         check_box_title,
         check_box_icon: Union[str, QIcon, FluentIconBase, None],
-        button_name,
+        button_name: str | None,
         parent=None,
+        tips: str | None = None,
     ):
+        """button_name 为 None 时这一项没有设置页，右边放一个问号，悬停显示 tips"""
         super().__init__(parent)
-        # self.setFixedHeight(80)
-
+        self.setFixedHeight(TASK_ROW_HEIGHT)
         self.hBoxLayout = QHBoxLayout(self)
+        self.hBoxLayout.setContentsMargins(*TASK_ROW_MARGINS)
         self.box_text = check_box_title
+        self.tips = tips
         self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self, center=False)
-        self.button = ChangePageButton(button_name, parent=self)
+        # BaseCheckBox 末尾有 16px 固定空白；这里勾选框已经占满齿轮左边的宽度，留着它窄栏里会先把文字挤掉
+        trailing = self.box.hBoxLayout.itemAt(self.box.hBoxLayout.count() - 1)
+        if trailing.spacerItem() is not None:
+            self.box.hBoxLayout.removeItem(trailing)
+        if button_name is None:
+            self.button = TransparentToolButton(
+                LiveColoredIcon(AppIcons.QUESTION_CIRCLE, lambda: theme_palette().icon_secondary), self
+            )
+            self.button.setIconSize(QSize(GEAR_ICON_SIZE, GEAR_ICON_SIZE))
+            self.button.installEventFilter(ToolTipFilter(self.button, showDelay=0, position=ToolTipPosition.TOP))
+            self.button.setToolTip(self.tr(tips))
+            tool_button = self.button
+        else:
+            self.button = ChangePageButton(button_name, parent=self)
+            tool_button = self.button.button
+        fit_task_row_button(tool_button)
         self.hBoxLayout.addWidget(self.box, stretch=1)
         self.hBoxLayout.addWidget(self.button)
         task_check_box.append(self.box.check_box)
@@ -96,6 +138,8 @@ class CheckBoxWithButton(QFrame):
 
     def retranslateUi(self):
         self.box.check_box.setText(self.tr(self.box_text))
+        if self.tips is not None:
+            self.button.setToolTip(self.tr(self.tips))
 
 
 class CheckBoxWithComboBox(QFrame):
@@ -108,22 +152,26 @@ class CheckBoxWithComboBox(QFrame):
         combo_box_width=None,
         tips=None,
         parent=None,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent)
         # self.setFixedHeight(80)
+        self._store = store
         self.additional_combo_box = None
         self.hBoxLayout = QHBoxLayout(self)
         self.box_text = check_box_title
-        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self, center=False, tips=tips)
+        self.box = BaseCheckBox(
+            check_box_name, check_box_icon, check_box_title, parent=self, center=False, tips=tips, store=store
+        )
         self.box.setFixedWidth(150)
-        self.combo_box = BaseComboBox(combo_box_name, combo_box_width)
+        self.combo_box = BaseComboBox(combo_box_name, combo_box_width, store=store)
         self.combo_box.setFixedWidth(300)
         self.hBoxLayout.addWidget(self.box, Qt.AlignLeft)
         self.hBoxLayout.addWidget(self.combo_box)
         self.hBoxLayout.setAlignment(Qt.AlignCenter)
 
     def add_combobox(self, config_name, combo_box_width=None):
-        self.additional_combo_box = BaseComboBox(config_name, combo_box_width)
+        self.additional_combo_box = BaseComboBox(config_name, combo_box_width, store=self._store)
         self.hBoxLayout.addWidget(self.additional_combo_box)
 
     def add_items(self, items, item_text=None):
@@ -152,6 +200,7 @@ class LabelWithComboBox(QFrame):
         vbox=True,
         parent=None,
         tips: str | None = None,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent)
         self.setObjectName(config_name)
@@ -165,14 +214,13 @@ class LabelWithComboBox(QFrame):
             self.layout_ = QHBoxLayout(self)
         self.layout_.setContentsMargins(0, 0, 0, 0)
         self.label = BaseLabel(label_text)
-        self.combo_box = BaseComboBox(config_name)
+        self.combo_box = BaseComboBox(config_name, store=store)
         self.combo_box.add_items(items)
         self.layout_.addWidget(self.label)
         if vbox is not True:
-            self.layout_.addSpacing(10)
+            self.layout_.addSpacing(Spacing.S)
         self.layout_.addWidget(self.combo_box, Qt.AlignmentFlag.AlignLeft)
         self.layout_.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setMaximumHeight(80)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
 
         if tips:
@@ -197,17 +245,18 @@ class LabelWithSpinBox(QFrame):
         min_value=0.1,
         min_step=0.01,
         tips: str | None = None,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent)
         self.vbox_layout = QVBoxLayout(self)
+        self.vbox_layout.setContentsMargins(0, 0, 0, 0)
         self.tips = tips
         self.text = label_text
         self.label = BaseLabel(label_text)
-        self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step)
+        self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step, store=store)
         self.vbox_layout.addWidget(self.label)
         self.vbox_layout.addWidget(self.box)
         self.vbox_layout.setAlignment(Qt.AlignCenter)
-        self.setMaximumHeight(100)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
 
         if tips:
@@ -221,15 +270,25 @@ class LabelWithSpinBox(QFrame):
 
 
 class MirrorSpinBox(QFrame):
-    def __init__(self, label_text, box_name, parent=None, double=False, min_value=0, min_step=1):
+    def __init__(
+        self,
+        label_text,
+        box_name,
+        parent=None,
+        double=False,
+        min_value=0,
+        min_step=1,
+        store: ValueStore | None = None,
+    ):
         super().__init__(parent)
         self.box_layout = QHBoxLayout(self)
+        self.box_layout.setContentsMargins(0, 0, 0, 0)
         self.text = label_text
         self.label = BaseLabel(label_text)
-        self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step)
+        setFont(self.label.label, FontSize.BODY_LARGE)
+        self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step, store=store)
         self.box_layout.addWidget(self.label, stretch=1)
         self.box_layout.addWidget(self.box, stretch=2)
-        self.setMaximumHeight(70)
 
     def retranslateUi(self):
         self.label.label.setText(self.tr(self.text))
@@ -240,7 +299,6 @@ class MirrorTeamCombination(QFrame):
         self,
         team_number: int,
         check_box_name,
-        check_box_title,
         check_box_icon: Union[str, QIcon, FluentIconBase, None],
         button_name,
         parent=None,
@@ -248,29 +306,31 @@ class MirrorTeamCombination(QFrame):
         super().__init__(parent)
         self.setObjectName(f"team_{team_number}")
 
-        self.box_text = check_box_title
-
         self.hBoxLayout = QHBoxLayout(self)
-        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self)
+        self.hBoxLayout.setContentsMargins(0, Spacing.XS, 0, Spacing.XS)
+        self.hBoxLayout.setSpacing(Spacing.S)
+        self.team_number = team_number
+        self.box = BaseCheckBox(check_box_name, check_box_icon, self._title(team_number), parent=self, center=False)
         self.button = ToSettingButton(button_name, parent=self)
 
-        self.hBoxLayout.setAlignment(Qt.AlignCenter)
-
-        self.team_number = team_number
-
         self.remark_name = LineEdit()
-        self.remark_name.setAlignment(Qt.AlignCenter)
         self.remark_name.setPlaceholderText("备注名")
-        self.remark_name.setMaximumWidth(100)
         self.remark_name.textChanged.connect(self.remark_name_changed)
 
+        # 只显示勾选后的出战顺序，不可编辑，不该抢焦点
         self.order = LineEdit()
         self.order.setAlignment(Qt.AlignCenter)
         self.order.setReadOnly(True)
-        self.order.setMaximumWidth(60)
+        self.order.setFocusPolicy(Qt.NoFocus)
+        self.order.setPlaceholderText("-")
+        self.order.setFixedWidth(48)
+        self.order.setToolTip(self.tr("出战顺序"))
+        self.order.installEventFilter(ToolTipFilter(self.order, showDelay=300, position=ToolTipPosition.TOP))
+        # 设置按钮默认比输入框高，一行里要一样高
+        self.button.button.setFixedHeight(self.remark_name.maximumHeight())
 
         self.hBoxLayout.addWidget(self.box)
-        self.hBoxLayout.addWidget(self.remark_name)
+        self.hBoxLayout.addWidget(self.remark_name, 1)
         self.hBoxLayout.addWidget(self.order)
         self.hBoxLayout.addWidget(self.button)
 
@@ -280,6 +340,7 @@ class MirrorTeamCombination(QFrame):
         self.button.paste_settings.triggered.connect(self.paste_team_settings)
 
         self.refresh_remark_name()
+        self.retranslateUi()
 
     def copy_team_settings(self):
         setting = cfg.config.teams[f"{self.team_number}"].model_dump_json()
@@ -384,17 +445,21 @@ class MirrorTeamCombination(QFrame):
 
     def retranslateUi(self):
         self.remark_name.setPlaceholderText(self.tr("备注名"))
+        self.order.setToolTip(self.tr("出战顺序"))
         self.button.retranslateUi()
-        if self.team_number == 1:
-            self.box.check_box.setText(self.tr(self.box_text))
-        elif self.team_number <= 9:
-            text = self.box_text[:-1]
-            box_text = f"{self.tr(text)}{self.team_number}"
-            self.box.check_box.setText(box_text)
-        else:
-            text = self.box_text[:-2]
-            box_text = f"{self.tr(text)}{self.team_number}"
-            self.box.check_box.setText(box_text)
+        self.box.check_box.setText(self._title(self.team_number))
+        # 编队号最多两位；一位数的行也按两位数留宽，各行勾选框一样宽，右边的输入框才对得齐。
+        # 最小宽设在外层：勾选框自己的最小宽会在重新套用 QSS 时被 min-width 盖掉。
+        # 量文字用 TextShowMnemonic，和 QCheckBox.sizeHint 一样，否则差 1px 的取整
+        metrics = self.box.check_box.fontMetrics()
+        two_digits, current = (
+            metrics.size(Qt.TextFlag.TextShowMnemonic, text).width()
+            for text in (self._title(10), self.box.check_box.text())
+        )
+        self.box.setMinimumWidth(self.box.sizeHint().width() + max(0, two_digits - current))
+
+    def _title(self, team_number: int) -> str:
+        return self.tr("编队{0}").format(team_number)
 
     def retranslateTempUi(self, message_box: MessageBoxEdit):
         message_box.retranslateUi()
@@ -428,9 +493,7 @@ class SinnerSelect(QFrame):
         self.label_pic.setStyleSheet(
             f"""
             QFrame {{
-                background-color: transparent;
                 border-image: url({img_path}/Sinner.png) 0 0 0 0 stretch stretch;
-                border-width: 0px;
             }}"""
         )
 
@@ -507,10 +570,6 @@ class SinnerSelect(QFrame):
             """
             QFrame[checked="true"] {
                 background-color: rgba(28, 28, 28, 0.4); /* 半透明深色遮罩 */
-                border-radius: 12px;
-            }
-            QFrame[checked="false"] {
-                background-color: transparent;
                 border-radius: 12px;
             }
         """
@@ -692,10 +751,13 @@ class ComboBoxSettingCard(SettingCard):
         self.title = title
         self.content = content
         self.texts = texts
+        self.setContent(content or "")
+        # 说明文字里的提醒色跟着主题换
+        qconfig.themeChanged.connect(self.retranslateUi)
 
         self.comboBox = ComboBox(self)
         self.hBoxLayout.addWidget(self.comboBox, 0, Qt.AlignRight)
-        self.hBoxLayout.addSpacing(16)
+        self.hBoxLayout.addSpacing(Spacing.L)
 
         for key, value in texts.items():
             self.comboBox.addItem(key, userData=value)
@@ -709,6 +771,9 @@ class ComboBoxSettingCard(SettingCard):
         cfg.set_value(self.config_name, self.comboBox.itemData(index))
         if self.config_name == "language_in_program":
             LanguageManager().set_language(self.comboBox.itemData(index))
+
+    def setContent(self, content: str):
+        super().setContent(attention_markup(content))
 
     def retranslateUi(self):
         self.setTitle(self.tr(self.title))
@@ -730,37 +795,60 @@ class BaseSettingCardGroup(SettingCardGroup):
 
 
 class BasePushSettingCard(PushSettingCard):
-    def __init__(self, text, icon: str | QIcon | FluentIconBase, title, content=None, parent=None):
+    def __init__(self, text, icon: str | QIcon | FluentIconBase, title, content=None, parent=None, running_text=None):
         super().__init__(text, icon, title, content, parent)
         self.text = text
         self.title = title
         self.content = content
+        self.idle_text = text
+        self.running_text = running_text
+        self.is_running = False
+        self._keep_button_width()
 
-        lt_qss = """
-        QPushButton[isRunning="true"] {
-            background-color: --ThemeColorPrimary;
-            color: white;
-        }"""
-        dk_qss = """
-        QPushButton[isRunning="true"] {
-            background-color: --ThemeColorPrimary;
-            color: black;
-        }"""
-        self.button.setProperty("isRunning", "false")
-        setCustomStyleSheet(self, lt_qss, dk_qss)
+    def add_value_box(self, value: str, max_width: int) -> LineEdit:
+        """按钮左边放一个只读值框；LineEdit 固定 33px，按钮高度随字体变化，两者要对齐"""
+        box = LineEdit()
+        box.setAlignment(Qt.AlignCenter)
+        box.setReadOnly(True)
+        box.setMaximumWidth(max_width)
+        box.setFixedHeight(self.button.sizeHint().height())
+        box.setText(value)
+        index = self.hBoxLayout.count() - 2
+        self.hBoxLayout.insertWidget(index, box)
+        self.hBoxLayout.insertSpacing(index + 1, Spacing.S)
+        return box
 
     def update_button(self, is_running: bool):
-        self.button.setProperty("isRunning", "true" if is_running else "false")
-        self.text = self.button.text()
+        self.is_running = is_running
+        self._show_state(is_running)
+
+    def _show_state(self, is_running: bool):
+        # primaryButton 是 qfluentwidgets setting_card.qss 里 PrimaryPushSettingCard 按钮的样式
+        self.text = self.running_text if is_running else self.idle_text
+        self.button.setObjectName("primaryButton" if is_running else "")
         self.button.setText(self.tr(self.text))
         self.button.style().unpolish(self.button)
         self.button.style().polish(self.button)
         self.button.update()
 
+    def _keep_button_width(self):
+        # primaryButton 左右 padding 12px，普通按钮 36px，两种状态的文字也不一样长；
+        # 按较宽的那种定最小宽，切换状态时按钮宽度不变
+        if self.running_text is None:
+            return
+        self.button.setMinimumWidth(0)
+        widths = []
+        for is_running in (True, False):
+            self._show_state(is_running)
+            widths.append(self.button.sizeHint().width())
+        self._show_state(self.is_running)
+        self.button.setMinimumWidth(max(widths))
+
     def retranslateUi(self):
         self.titleLabel.setText(self.tr(self.title))
         self.contentLabel.setText(self.tr(self.content))
         self.button.setText(self.tr(self.text))
+        self._keep_button_width()
 
 
 class BasePrimaryPushSettingCard(PrimaryPushSettingCard):
@@ -794,15 +882,14 @@ class PushSettingCardMirrorchyan(SettingCard):
         self.button_text = text
         self.config_name = config_name
 
-        self.button2 = QPushButton("获取 CDK", self)
-        self.button2.setObjectName("primaryButton")
+        self.button2 = PrimaryPushButton("获取 CDK", self)
         self.hBoxLayout.addWidget(self.button2, 0, Qt.AlignRight)
-        self.hBoxLayout.addSpacing(10)
+        self.hBoxLayout.addSpacing(Spacing.S)
         self.button2.clicked.connect(self.__onclicked2)
 
-        self.button = QPushButton(text, self)
+        self.button = PushButton(text, self)
         self.hBoxLayout.addWidget(self.button, 0, Qt.AlignRight)
-        self.hBoxLayout.addSpacing(16)
+        self.hBoxLayout.addSpacing(Spacing.L)
         self.button.clicked.connect(self.__onclicked)
 
     def __onclicked(self):
@@ -852,10 +939,13 @@ class SwitchSettingCard(SettingCard):
 
         self.title = title
         self.content = content
+        self.setContent(content or "")
+        # 说明文字里的提醒色跟着主题换
+        qconfig.themeChanged.connect(self.retranslateUi)
 
         # add switch button to layout
         self.hBoxLayout.addWidget(self.switchButton, 0, Qt.AlignRight)
-        self.hBoxLayout.addSpacing(16)
+        self.hBoxLayout.addSpacing(Spacing.L)
 
         self.switchButton.checkedChanged.connect(self.__onCheckedChanged)
 
@@ -868,10 +958,13 @@ class SwitchSettingCard(SettingCard):
         self.switchButton.setChecked(isChecked)
         self.switchButton.setText(self.tr("开") if isChecked else self.tr("关"))
 
+    def setContent(self, content: str):
+        super().setContent(attention_markup(content))
+
     def retranslateUi(self):
         self.switchButton.setText(self.tr("开") if self.switchButton.checked else self.tr("关"))
         self.titleLabel.setText(self.tr(self.title))
-        self.contentLabel.setText(self.tr(self.content))
+        self.setContent(self.tr(self.content))
 
 
 class PushSettingCardDate(BasePushSettingCard):
@@ -915,13 +1008,7 @@ class PushSettingCardChance(BasePushSettingCard):
         self.min_value = min_value
         self.max_value = max_value
         self.on_confirm = on_confirm
-        self.line_text = LineEdit()
-        self.line_text.setAlignment(Qt.AlignCenter)
-        self.line_text.setReadOnly(True)
-        self.line_text.setMaximumWidth(100)
-        self.line_text.setText(str(cfg.get_value(self.config_name)))
-        current_count = self.hBoxLayout.count()
-        self.hBoxLayout.insertWidget(current_count - 2, self.line_text)
+        self.line_text = self.add_value_box(str(cfg.get_value(self.config_name)), 100)
         self.button.clicked.connect(self.__onclicked)
 
     def __onclicked(self):
@@ -954,13 +1041,7 @@ class PushSettingCardText(BasePushSettingCard):
         super().__init__(text, icon, title, content, parent)
         self.config_name = config_name
         self.validator = validator
-        self.line_text = LineEdit()
-        self.line_text.setAlignment(Qt.AlignCenter)
-        self.line_text.setReadOnly(True)
-        self.line_text.setMaximumWidth(180)
-        self.line_text.setText(str(cfg.get_value(self.config_name)))
-        current_count = self.hBoxLayout.count()
-        self.hBoxLayout.insertWidget(current_count - 2, self.line_text)
+        self.line_text = self.add_value_box(str(cfg.get_value(self.config_name)), 180)
         self.button.clicked.connect(self.__onclicked)
 
     def __onclicked(self):
@@ -1056,8 +1137,8 @@ class AutoDailyView(FlyoutViewBase):
         for cb in self.checkboxes:
             cb.check_box.clicked.connect(self.__on_checkbox_clicked)
 
-        self.vBoxLayout.setSpacing(12)
-        self.vBoxLayout.setContentsMargins(20, 16, 20, 16)
+        self.vBoxLayout.setSpacing(Spacing.M)
+        self.vBoxLayout.setContentsMargins(Spacing.L, Spacing.L, Spacing.L, Spacing.L)
         self.vBoxLayout.addWidget(self.label)
         self.vBoxLayout.addWidget(self.line_1_box)
         self.vBoxLayout.addWidget(self.label2)
@@ -1183,10 +1264,10 @@ class DailySettingCard(SwitchSettingCard):
         self.button = PushButton(self.button_text, self)
         current_count = self.hBoxLayout.count()
         self.hBoxLayout.insertWidget(current_count - 2, self.autodaily_timepicker)
-        self.hBoxLayout.insertSpacing(current_count - 1, 20)
+        self.hBoxLayout.insertSpacing(current_count - 1, Spacing.L)
         current_count = self.hBoxLayout.count()
         self.hBoxLayout.insertWidget(current_count - 2, self.button)
-        self.hBoxLayout.insertSpacing(current_count - 1, 20)
+        self.hBoxLayout.insertSpacing(current_count - 1, Spacing.L)
         self.autodaily_timepicker.setDisabled(not self.switchButton.isChecked())
         self.autodaily_timepicker.timeChanged.connect(self.__onAutoDailyTimepickerChanged)
         self.button.clicked.connect(self.__show_view)
@@ -1422,7 +1503,7 @@ class HotketInputCard(MessageBox):
         self.contentLabel.setText(self.tr("按下键盘以设置快捷键, 部分特殊按键可能无法使用"))
 
         self.key_widget = QWidget()
-        self.key_widget.setFixedSize(400, 200)
+        self.key_widget.setFixedSize(400, 96)
         self.key_layout = QHBoxLayout(self.key_widget)
         self.key_layout.setAlignment(Qt.AlignCenter)
 
@@ -1446,10 +1527,6 @@ class HotketInputCard(MessageBox):
             try:
                 key = key.capitalize()
                 key_button = KeyButton(key, self)
-                qss = """
-                KeyButton {font-size: 24px;}
-                """
-                setCustomStyleSheet(key_button, qss, qss)
                 self.kill_key_input.connect(key_button.deleteLater)
                 self.key_layout.addWidget(key_button)
             except Exception as e:
@@ -1515,19 +1592,15 @@ class TextProgressBar(ProgressBar):
             self.setObjectName(f"{parent.objectName()}::TextProgressBar")
         else:
             self.setObjectName("TextProgressBar")
-        self._text_color = QColor(0, 0, 0)
         self.specialValue = 0
-
-    def setTextColor(self, color):
-        """设置文本颜色"""
-        self._text_color = QColor(color)
-        self.update()
+        qconfig.themeChanged.connect(self.update)
 
     def paintEvent(self, e):
+        palette = theme_palette()
         painter = QPainter(self)
         painter.setRenderHints(QPainter.Antialiasing)
 
-        painter.setPen(QColor(114, 114, 114, int(255 / 2)))
+        painter.setPen(palette.border)
 
         r = self.height() / 2
         w = int(self.val / (self.maximum() - self.minimum()) * self.width())
@@ -1537,8 +1610,7 @@ class TextProgressBar(ProgressBar):
 
         painter.setPen(Qt.NoPen)
 
-        bc = QColor(255, 255, 255, int(255 / 2))
-        painter.setBrush(bc)
+        painter.setBrush(palette.fill_subtle)
 
         # 绘制背景
         painter.drawRoundedRect(0, 0, self.width(), self.height(), r + 2, r + 2)
@@ -1550,42 +1622,36 @@ class TextProgressBar(ProgressBar):
         painter.setPen(Qt.NoPen)
         painter.setBrush(self.barColor())
 
-        painter.drawRoundedRect(0, 0, w, self.height(), r, r)
+        fill = QPainterPath()
+        fill.addRoundedRect(0, 0, w, self.height(), r, r)
+        painter.drawPath(fill)
         # 然后绘制文本
         if self.isTextVisible():
-            painter.setPen(self._text_color)
             painter.setFont(self.font())
 
-            # 使用格式化文本
-            text = (
-                self.format()
-                .replace("%p", str(self.percentage()))
-                .replace("%v", str(self.value()))
-                .replace("%m", str(self.maximum()))
-                .replace("%raw", str(self.specialValue))
-            )
+            text = self.text()
 
-            # 添加字体描边效果
-
-            painter.setPen(QColor(255, 255, 255, 155))
-            offsets = [
-                (-1, -1),
-                (-1, 0),
-                (-1, 1),
-                (0, -1),
-                (0, 1),
-                (1, -1),
-                (1, 0),
-                (1, 1),
-            ]
-
-            for dx, dy in offsets:
-                rect = self.rect().translated(dx, dy)
-                painter.drawText(rect, Qt.AlignCenter, text)
-
-            # 绘制主体文本
-            painter.setPen(self._text_color)
+            # 文字横跨填充色和底色：分两次画，各自只画在自己那一段，填充段用强调色上的前景色。
+            # 两段都按填充的圆角形状裁剪；按直角矩形裁，圆头上下两角外的字会用强调色上的前景色画在底色上，看不清
+            painter.save()
+            painter.setClipPath(fill)
+            painter.setPen(on_accent(self.barColor()))
             painter.drawText(self.rect(), Qt.AlignCenter, text)
+            painter.restore()
+            track = QPainterPath()
+            track.addRect(QRectF(self.rect()))
+            painter.setClipPath(track.subtracted(fill))
+            painter.setPen(palette.text_primary)
+            painter.drawText(self.rect(), Qt.AlignCenter, text)
+
+    def text(self) -> str:
+        return (
+            self.format()
+            .replace("%p", str(self.percentage()))
+            .replace("%v", str(self.value()))
+            .replace("%m", str(self.maximum()))
+            .replace("%raw", str(self.specialValue))
+        )
 
     def percentage(self):
         """计算百分比"""
@@ -1594,7 +1660,7 @@ class TextProgressBar(ProgressBar):
         return int((self.value() - self.minimum()) * 100 / (self.maximum() - self.minimum()))
 
 
-class ObserveGiftSelectionRow(QFrame):
+class ObserveGiftSelectionRow(SimpleCardWidget):
     selectionChanged = Signal(int, object)
     removeRequested = Signal(int)
 
@@ -1603,11 +1669,10 @@ class ObserveGiftSelectionRow(QFrame):
         self.row_index = row_index
         self._system_options = system_options
         self._labels = labels
-        self.setObjectName("ObserveGiftSelectionRow")
 
         self.layout_ = QHBoxLayout(self)
-        self.layout_.setContentsMargins(16, 6, 12, 6)
-        self.layout_.setSpacing(18)
+        self.layout_.setContentsMargins(Spacing.L, Spacing.XS, Spacing.M, Spacing.XS)
+        self.layout_.setSpacing(Spacing.L)
         self.layout_.setAlignment(Qt.AlignLeft)
 
         self.system_label = BodyLabel()
@@ -1634,7 +1699,6 @@ class ObserveGiftSelectionRow(QFrame):
         self.level_combo.setFixedWidth(80)
         self.row_combo.setFixedWidth(90)
         self.col_combo.setFixedWidth(90)
-        self.remove_button.setFixedWidth(34)
         self.remove_button.setToolTip(self.tr("移除或清空当前控件组"))
 
         self._init_group_layout(self.system_group, self.system_label, self.system_combo)
@@ -1680,7 +1744,7 @@ class ObserveGiftSelectionRow(QFrame):
     def _init_group_layout(self, group_widget: QWidget, label: QLabel, combo: ComboBox):
         group_layout = QHBoxLayout(group_widget)
         group_layout.setContentsMargins(0, 0, 0, 0)
-        group_layout.setSpacing(6)
+        group_layout.setSpacing(Spacing.S)
         group_layout.addWidget(label)
         group_layout.addWidget(combo)
         group_layout.setAlignment(Qt.AlignLeft)
@@ -1715,8 +1779,6 @@ class ObserveGiftSelectionRow(QFrame):
         for combo in (self.system_combo, self.level_combo, self.row_combo, self.col_combo):
             combo.blockSignals(False)
 
-        self._refresh_style()
-
     def retranslate_row(self, labels: dict[str, str], system_options: list[tuple[str, str]]):
         self._labels = labels
         self._system_options = system_options
@@ -1731,7 +1793,3 @@ class ObserveGiftSelectionRow(QFrame):
         self._populate_system_combo()
         self.system_combo.blockSignals(False)
         self.set_selection(current_selection)
-
-    def _refresh_style(self):
-        style = "border: 1px solid rgba(128,128,128,0.18); border-radius: 6px; background-color: transparent;"
-        self.setStyleSheet(f"QFrame#ObserveGiftSelectionRow {{{style}}}")

@@ -4,62 +4,62 @@
 <context>
     <name>AfterCompletionActionEditor</name>
     <message>
-        <location filename="../app/farming_interface.py" line="72"/>
+        <location filename="../app/farming_interface.py" line="88"/>
         <source>退出游戏</source>
         <translation>Exit Game</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="73"/>
+        <location filename="../app/farming_interface.py" line="89"/>
         <source>退出模拟器</source>
         <translation>Exit Emulator</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="74"/>
+        <location filename="../app/farming_interface.py" line="90"/>
         <source>退出AALC</source>
         <translation>Exit AALC</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="77"/>
+        <location filename="../app/farming_interface.py" line="93"/>
         <source>无</source>
         <translation>None</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="78"/>
+        <location filename="../app/farming_interface.py" line="94"/>
         <source>睡眠</source>
         <translation>Sleep</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="79"/>
+        <location filename="../app/farming_interface.py" line="95"/>
         <source>休眠</source>
         <translation>Hibernate</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="80"/>
+        <location filename="../app/farming_interface.py" line="96"/>
         <source>锁屏</source>
         <translation>Lock</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="81"/>
+        <location filename="../app/farming_interface.py" line="97"/>
         <source>关机</source>
         <translation>Shut Down</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="84"/>
+        <location filename="../app/farming_interface.py" line="100"/>
         <source>前置动作（可多选）</source>
         <translation>Preliminary Actions (Select Multiple)</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="85"/>
+        <location filename="../app/farming_interface.py" line="101"/>
         <source>最终动作（单选）</source>
         <translation>Final Action (Select One)</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="86"/>
+        <location filename="../app/farming_interface.py" line="102"/>
         <source>仅本次生效</source>
         <translation>Apply Once</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="88"/>
+        <location filename="../app/farming_interface.py" line="104"/>
         <source>保存为默认</source>
         <translation>Save as Default</translation>
     </message>
@@ -67,103 +67,118 @@
 <context>
     <name>AfterCompletionSelector</name>
     <message>
-        <location filename="../app/farming_interface.py" line="168"/>
-        <location filename="../app/farming_interface.py" line="174"/>
+        <location filename="../app/farming_interface.py" line="201"/>
+        <location filename="../app/farming_interface.py" line="207"/>
         <source>无</source>
         <translation>None</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="169"/>
+        <location filename="../app/farming_interface.py" line="202"/>
         <source>退出游戏</source>
         <translation>Exit Game</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="170"/>
+        <location filename="../app/farming_interface.py" line="203"/>
         <source>退出模拟器</source>
         <translation>Exit Emulator</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="171"/>
+        <location filename="../app/farming_interface.py" line="204"/>
         <source>退出AALC</source>
         <translation>Exit AALC</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="175"/>
+        <location filename="../app/farming_interface.py" line="208"/>
         <source>睡眠</source>
         <translation>Sleep</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="176"/>
+        <location filename="../app/farming_interface.py" line="209"/>
         <source>休眠</source>
         <translation>Hibernate</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="177"/>
+        <location filename="../app/farming_interface.py" line="210"/>
         <source>锁屏</source>
         <translation>Lock</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="178"/>
+        <location filename="../app/farming_interface.py" line="211"/>
         <source>关机</source>
         <translation>Shut Down</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="181"/>
+        <location filename="../app/farming_interface.py" line="214"/>
         <source>编辑</source>
         <translation>Edit</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="182"/>
+        <location filename="../app/farming_interface.py" line="215"/>
         <source>默认</source>
         <translation>Default</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="183"/>
+        <location filename="../app/farming_interface.py" line="216"/>
         <source>本次</source>
         <translation>This Run</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="184"/>
+        <location filename="../app/farming_interface.py" line="217"/>
         <source>退出</source>
         <translation>Exit </translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="185"/>
+        <location filename="../app/farming_interface.py" line="218"/>
         <source>与</source>
         <translation> and </translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="186"/>
+        <location filename="../app/farming_interface.py" line="219"/>
         <source>后，再{0}</source>
         <translation>, then {0}</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="187"/>
+        <location filename="../app/farming_interface.py" line="220"/>
         <source>执行{0}</source>
         <translation>{0}</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="188"/>
+        <location filename="../app/farming_interface.py" line="221"/>
         <source>什么也不干</source>
         <translation>Do Nothing</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="191"/>
+        <location filename="../app/farming_interface.py" line="224"/>
         <source>支持组合动作：退出目标后再执行电源动作，可选择仅本次或保存默认</source>
         <translation>Exit the selected apps first, then perform the power action. Apply the selection for this run or save it as the default.</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="192"/>
+        <location filename="../app/farming_interface.py" line="225"/>
+        <source>定时任务「{0}」：{1}</source>
+        <translation>Schedule "{0}": {1}</translation>
+    </message>
+    <message>
+        <location filename="../app/farming_interface.py" line="226"/>
+        <source>命令行指定：{0}</source>
+        <translation>From command line: {0}</translation>
+    </message>
+    <message>
+        <location filename="../app/farming_interface.py" line="227"/>
+        <source>定时执行 {0}</source>
+        <translation>Schedule {0}</translation>
+    </message>
+    <message>
+        <location filename="../app/farming_interface.py" line="228"/>
         <source>存在另一定时任务</source>
         <translation>Another Scheduled Task Is Queued</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="197"/>
+        <location filename="../app/farming_interface.py" line="233"/>
         <source>还有排队中的自动任务，本次任务结束后不会执行收尾动作，待全部任务完成后由最后一个任务执行</source>
         <translation>An automatic task is queued. Post-run actions will run after the last queued task finishes.</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="273"/>
+        <location filename="../app/farming_interface.py" line="308"/>
         <source>结束后操作</source>
         <translation>Post-Run Actions</translation>
     </message>
@@ -171,36 +186,36 @@
 <context>
     <name>AnnouncementBoard</name>
     <message>
-        <location filename="../app/announcement_board.py" line="203"/>
+        <location filename="../app/announcement_board.py" line="233"/>
         <source>公告</source>
         <translation>Announcement Board</translation>
     </message>
     <message>
-        <location filename="../app/announcement_board.py" line="227"/>
-        <location filename="../app/announcement_board.py" line="276"/>
-        <location filename="../app/announcement_board.py" line="284"/>
-        <location filename="../app/announcement_board.py" line="345"/>
-        <location filename="../app/announcement_board.py" line="429"/>
+        <location filename="../app/announcement_board.py" line="257"/>
+        <location filename="../app/announcement_board.py" line="305"/>
+        <location filename="../app/announcement_board.py" line="313"/>
+        <location filename="../app/announcement_board.py" line="374"/>
+        <location filename="../app/announcement_board.py" line="464"/>
         <source>ALL~ 全部公告</source>
         <translation>All Announcements</translation>
     </message>
     <message>
-        <location filename="../app/announcement_board.py" line="249"/>
+        <location filename="../app/announcement_board.py" line="278"/>
         <source>下次公告更新前不再显示</source>
         <translation>Don&apos;t show again until the next announcement update</translation>
     </message>
     <message>
-        <location filename="../app/announcement_board.py" line="254"/>
+        <location filename="../app/announcement_board.py" line="283"/>
         <source>确认</source>
         <translation>Confirm</translation>
     </message>
     <message>
-        <location filename="../app/announcement_board.py" line="273"/>
+        <location filename="../app/announcement_board.py" line="302"/>
         <source>滚动至底部可关闭公告</source>
         <translation>Scroll to the bottom to close the announcement.</translation>
     </message>
     <message>
-        <location filename="../app/announcement_board.py" line="314"/>
+        <location filename="../app/announcement_board.py" line="343"/>
         <source>长期公告</source>
         <translation>Long-Term Announcement</translation>
     </message>
@@ -208,17 +223,17 @@
 <context>
     <name>AutoDailyView</name>
     <message>
-        <location filename="../app/base_combination.py" line="993"/>
+        <location filename="../app/base_combination.py" line="1062"/>
         <source>选择执行的行动</source>
         <translation>Select Actions to Run</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1018"/>
+        <location filename="../app/base_combination.py" line="1087"/>
         <source>运行结束后</source>
         <translation>Post-Run Actions</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1051"/>
+        <location filename="../app/base_combination.py" line="1120"/>
         <source>保存</source>
         <translation>Save</translation>
     </message>
@@ -226,118 +241,126 @@
 <context>
     <name>BaseCheckBox</name>
     <message>
-        <location filename="../app/page_card.py" line="333"/>
+        <location filename="../app/page_card.py" line="457"/>
         <source>日常/周常</source>
         <translation>Daily/Weekly</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="336"/>
+        <location filename="../app/page_card.py" line="460"/>
         <source>通行证奖励</source>
         <translation>Battle Pass Rewards</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="339"/>
+        <location filename="../app/page_card.py" line="463"/>
         <source>邮件</source>
         <translation>Mail</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="212"/>
+        <location filename="../app/page_card.py" line="281"/>
         <source>勾选后将使用连续作战模式，设置的值为最大连续作战场次</source>
         <translation>When enabled, the selected value sets the maximum number of consecutive battles.</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="221"/>
+        <location filename="../app/page_card.py" line="298"/>
         <source>经验本针对性配队</source>
         <translation>EXP Luxcavation Teams</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="243"/>
+        <location filename="../app/page_card.py" line="326"/>
         <source>纽本针对性配队</source>
         <translation>Thread Luxcavation Teams</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="372"/>
+        <location filename="../app/page_card.py" line="501"/>
         <source>葛朗台模式</source>
         <translation>Grandet mode</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="379"/>
+        <location filename="../app/page_card.py" line="510"/>
         <source>不自动兑换脑啡肽 (?)</source>
-        <translation>Skip Auto Enkephalin Module Assembly (?)</translation>
+        <translation>Skip Auto Module Assembly (?)</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="380"/>
+        <location filename="../app/page_card.py" line="511"/>
         <source>勾选后除狂气换体以外不执行兑换脑啡肽的操作</source>
         <translation>When enabled, AALC skips automatic Enkephalin Module assembly. It can still refill Enkephalin using Lunacy.</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="431"/>
+        <location filename="../app/page_card.py" line="563"/>
         <source>使用困难镜牢*</source>
         <translation>Use Hard Mode*</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="436"/>
         <source>仅本次运行期间有效，重启AALC后失效
 右键可设置为永久生效
 注: 自动困牢会关闭本功能</source>
-        <translation>Applies until AALC restarts.
+        <translation type="vanished">Applies until AALC restarts.
 Right-click to save this setting as the default.
 Auto Hard Mode disables this option.</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="442"/>
+        <location filename="../app/page_card.py" line="568"/>
+        <source>仅本次运行期间有效，重启AALC后失效
+右键可设置为永久生效
+开启自动困牢时，有剩余困牢次数就会打困牢</source>
+        <translation>Applies until AALC restarts.
+Right-click to save this setting as the default.
+With Auto Hard Mode on, Hard Mode is used while hard runs remain.</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="575"/>
         <source>不使用每周加成*</source>
         <translation>Skip Weekly Bonus*</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="447"/>
+        <location filename="../app/page_card.py" line="580"/>
         <source>仅本次运行期间有效，重启AALC后失效
 右键可设置为永久生效</source>
         <translation>Applies until AALC restarts.
 Right-click to save this setting as the default.</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="453"/>
+        <location filename="../app/page_card.py" line="587"/>
         <source>只打三层</source>
         <translation>Stop After Floor 3</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="459"/>
+        <location filename="../app/page_card.py" line="594"/>
         <source>无限坐牢</source>
         <translation>Farm Indefinitely</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="465"/>
+        <location filename="../app/page_card.py" line="601"/>
         <source>保存困牢奖励</source>
         <translation>Save Hard Mode Rewards</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="472"/>
+        <location filename="../app/page_card.py" line="609"/>
         <source>困牢单次加成</source>
         <translation>Use One Weekly Bonus per Hard Run</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="484"/>
+        <location filename="../app/page_card.py" line="623"/>
         <source>第五层跳过（最左边）活动卡包</source>
         <translation>Skip the Leftmost Event Theme Pack on Floor 5</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="496"/>
+        <location filename="../app/page_card.py" line="630"/>
         <source>不跳过白棉花</source>
         <translation>Don&apos;t Skip White Gossypium</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="502"/>
+        <location filename="../app/page_card.py" line="637"/>
         <source>战斗直到全灭</source>
         <translation>Fight Until All Sinners Fall</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="508"/>
+        <location filename="../app/page_card.py" line="645"/>
         <source>使用键盘进行镜牢寻路</source>
         <translation>Use Keyboard Pathfinding in Mirror Dungeons</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="514"/>
+        <location filename="../app/page_card.py" line="651"/>
         <source>简单键盘寻路（始终按↑键，避免鼠标拖动）</source>
         <translation>Press ↑ to navigate without dragging the mouse.</translation>
     </message>
@@ -466,12 +489,12 @@ Right-click to save this setting as the default.</translation>
         <translation>Use Fusion Recipes Only</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="466"/>
+        <location filename="../app/page_card.py" line="602"/>
         <source>仅在进行困难镜牢时生效，普通难度不生效</source>
         <translation>Applies to Hard Mode.</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="478"/>
+        <location filename="../app/page_card.py" line="616"/>
         <source>第五层选择（最左边）活动卡包</source>
         <translation>Select the Leftmost Event Pack on Floor 5</translation>
     </message>
@@ -496,62 +519,57 @@ Right-click to save this setting as the default.</translation>
         <translation>Have the whole team defend for the specified number of consecutive turns in each Mirror Dungeon run.</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="490"/>
-        <source>再次领取奖励</source>
-        <translation>Claim Rewards Again</translation>
-    </message>
-    <message>
-        <location filename="../app/base_combination.py" line="1000"/>
+        <location filename="../app/base_combination.py" line="1069"/>
         <source>自动执行日常</source>
         <translation>Run Daily Tasks</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1004"/>
+        <location filename="../app/base_combination.py" line="1073"/>
         <source>自动获取奖励</source>
         <translation>Claim Rewards Automatically</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1009"/>
+        <location filename="../app/base_combination.py" line="1078"/>
         <source>自动狂气换体</source>
         <translation>Auto-Refill Enkephalin using Lunacy</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1011"/>
+        <location filename="../app/base_combination.py" line="1080"/>
         <source>自动镜牢</source>
         <translation>Run Mirror Dungeon Automatically</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1030"/>
+        <location filename="../app/base_combination.py" line="1099"/>
         <source>退出游戏</source>
         <translation>Exit Game</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1033"/>
+        <location filename="../app/base_combination.py" line="1102"/>
         <source>退出模拟器</source>
         <translation>Exit Emulator</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1034"/>
+        <location filename="../app/base_combination.py" line="1103"/>
         <source>退出AALC</source>
         <translation>Exit AALC</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1035"/>
+        <location filename="../app/base_combination.py" line="1104"/>
         <source>睡眠</source>
         <translation>Sleep</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1036"/>
+        <location filename="../app/base_combination.py" line="1105"/>
         <source>休眠</source>
         <translation>Hibernate</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1037"/>
+        <location filename="../app/base_combination.py" line="1106"/>
         <source>关机</source>
         <translation>Shut Down</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1038"/>
+        <location filename="../app/base_combination.py" line="1107"/>
         <source>锁屏</source>
         <translation>Lock</translation>
     </message>
@@ -640,7 +658,7 @@ Right-click to save this setting as the default.</translation>
     </message>
     <message>
         <location filename="../app/__init__.py" line="41"/>
-        <location filename="../app/page_card.py" line="156"/>
+        <location filename="../app/page_card.py" line="220"/>
         <source>是</source>
         <translation>Yes</translation>
     </message>
@@ -859,12 +877,12 @@ Right-click to save this setting as the default.</translation>
         <translation type="vanished">Yes (Default)</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="156"/>
+        <location filename="../app/page_card.py" line="220"/>
         <source>否 (默认)</source>
         <translation>No (Default)</translation>
     </message>
     <message numerus="yes">
-        <location filename="../app/base_tools.py" line="428"/>
+        <location filename="../app/base_tools.py" line="484"/>
         <source>%n 次</source>
         <translation>
             <numerusform>%n Time</numerusform>
@@ -875,12 +893,12 @@ Right-click to save this setting as the default.</translation>
 <context>
     <name>BaseInfoBar</name>
     <message>
-        <location filename="../module/update/check_update.py" line="335"/>
+        <location filename="../module/update/check_update.py" line="341"/>
         <source>当前是最新版本(＾∀＾●)</source>
         <translation>You&apos;re up to date (＾∀＾●)</translation>
     </message>
     <message>
-        <location filename="../module/update/check_update.py" line="349"/>
+        <location filename="../module/update/check_update.py" line="355"/>
         <source>检测更新失败(╥﹏╥)</source>
         <translation>Failed to check for updates (╥﹏╥)</translation>
     </message>
@@ -889,43 +907,43 @@ Right-click to save this setting as the default.</translation>
         <translation type="vanished">Failed to check for updates (╥╯﹏╰╥)</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="735"/>
+        <location filename="../app/setting_interface.py" line="743"/>
         <source>更改将在重新启动后生效</source>
         <translation>Changes take effect after you restart AALC.</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="290"/>
+        <location filename="../app/base_combination.py" line="351"/>
         <source>已复制到剪切板</source>
         <translation>Copied to clipboard.</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="308"/>
+        <location filename="../app/base_combination.py" line="369"/>
         <source>该设置不属于 AALC</source>
         <translation>These settings are for a different application.</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="319"/>
+        <location filename="../app/base_combination.py" line="380"/>
         <source>不是有效的 AALC 设置</source>
         <translation>Invalid AALC settings.</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="336"/>
+        <location filename="../app/base_combination.py" line="397"/>
         <source>导入数据失败，可能是因为设置版本过旧或过新</source>
         <translation>Couldn&apos;t import the data. The settings may be from an incompatible version.</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="349"/>
+        <location filename="../app/base_combination.py" line="410"/>
         <source>已粘贴设置</source>
         <translation>Settings pasted.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="683"/>
+        <location filename="../app/setting_interface.py" line="691"/>
         <source>10次截图平均耗时 {time:.2f} ms</source>
         <translation>Average screenshot time over 10 attempts: {time:.2f} ms</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="684"/>
-        <location filename="../app/setting_interface.py" line="696"/>
+        <location filename="../app/setting_interface.py" line="692"/>
+        <location filename="../app/setting_interface.py" line="704"/>
         <source>截图测试结束</source>
         <translation>Screenshot test complete.</translation>
     </message>
@@ -934,17 +952,17 @@ Right-click to save this setting as the default.</translation>
         <translation type="vanished">Screenshot performance test failed</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="145"/>
+        <location filename="../app/tools_interface.py" line="133"/>
         <source>截图完成</source>
         <translation>Screenshot captured.</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="146"/>
+        <location filename="../app/tools_interface.py" line="134"/>
         <source>图片保存为 AALC &gt; screenshot_{time_str}.png</source>
         <translation>Screenshot saved as AALC &gt; screenshot_{time_str}.png</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="695"/>
+        <location filename="../app/setting_interface.py" line="703"/>
         <source>请确保LimbusCompany正在运行</source>
         <translation>Make sure Limbus Company is running.</translation>
     </message>
@@ -952,7 +970,11 @@ Right-click to save this setting as the default.</translation>
 <context>
     <name>BaseLabel</name>
     <message>
-        <location filename="../app/farming_interface.py" line="495"/>
+        <source>窗口设置</source>
+        <translation type="vanished">Window Settings</translation>
+    </message>
+    <message>
+        <location filename="../app/farming_interface.py" line="539"/>
         <source>之后</source>
         <translation>After the Run</translation>
     </message>
@@ -965,79 +987,79 @@ Right-click to save this setting as the default.</translation>
 <context>
     <name>BasePrimaryPushSettingCard</name>
     <message>
-        <location filename="../app/setting_interface.py" line="430"/>
+        <location filename="../app/setting_interface.py" line="431"/>
         <source>日志</source>
         <translation>Logs</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="432"/>
+        <location filename="../app/setting_interface.py" line="433"/>
         <source>打开日志文件夹</source>
         <translation>Open Logs Folder</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="438"/>
-        <location filename="../app/setting_interface.py" line="440"/>
+        <location filename="../app/setting_interface.py" line="439"/>
+        <location filename="../app/setting_interface.py" line="441"/>
         <source>项目主页</source>
         <translation>Project Homepage</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="444"/>
+        <location filename="../app/setting_interface.py" line="445"/>
         <source>加入群聊</source>
         <translation>Join Discord Server</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="446"/>
+        <location filename="../app/setting_interface.py" line="447"/>
         <source>discord群</source>
         <translation>Discord</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="450"/>
-        <location filename="../app/setting_interface.py" line="452"/>
+        <location filename="../app/setting_interface.py" line="451"/>
+        <location filename="../app/setting_interface.py" line="453"/>
         <source>提供反馈</source>
         <translation>Feedback</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="453"/>
+        <location filename="../app/setting_interface.py" line="454"/>
         <source>帮助我们改进 AhabAssistantLimbusCompany</source>
         <translation>Help us improve Ahab Assistant Limbus Company.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="172"/>
+        <location filename="../app/setting_interface.py" line="173"/>
         <source>截图测试</source>
         <translation>Screenshot Test</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="174"/>
+        <location filename="../app/setting_interface.py" line="175"/>
         <source>截图性能测试</source>
         <translation>Screenshot Performance Test</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="175"/>
+        <location filename="../app/setting_interface.py" line="176"/>
         <source>测试截图功能的性能</source>
         <translation>Measure how long it takes to capture a screenshot.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="419"/>
+        <location filename="../app/setting_interface.py" line="420"/>
         <source>立即检查</source>
         <translation>Check Now</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="421"/>
+        <location filename="../app/setting_interface.py" line="422"/>
         <source>手动检查资源更新</source>
         <translation>Check for Resource Updates Manually</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="461"/>
+        <location filename="../app/setting_interface.py" line="462"/>
         <source>配置</source>
         <translation>Configure</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="463"/>
+        <location filename="../app/setting_interface.py" line="464"/>
         <source>主题包权重配置</source>
         <translation>Theme Pack Weight Configuration</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="467"/>
+        <location filename="../app/setting_interface.py" line="468"/>
         <source>配置镜牢主题包的选择优先级权重</source>
         <translation>Set the selection priority for Mirror Dungeon Theme Packs.</translation>
     </message>
@@ -1045,87 +1067,89 @@ Right-click to save this setting as the default.</translation>
 <context>
     <name>BasePushSettingCard</name>
     <message>
-        <location filename="../app/setting_interface.py" line="261"/>
-        <location filename="../app/setting_interface.py" line="359"/>
+        <location filename="../app/setting_interface.py" line="262"/>
+        <location filename="../app/setting_interface.py" line="360"/>
         <source>修改</source>
         <translation>Edit</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="263"/>
+        <location filename="../app/setting_interface.py" line="264"/>
         <source>游戏路径</source>
         <translation>Game Path</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="361"/>
+        <location filename="../app/setting_interface.py" line="362"/>
         <source>快捷键设置</source>
         <translation>Hotkey Settings</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="363"/>
+        <location filename="../app/setting_interface.py" line="364"/>
         <source>结束运行的脚本</source>
         <translation>Stop Script</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="364"/>
+        <location filename="../app/setting_interface.py" line="365"/>
         <source>暂停脚本运行</source>
         <translation>Pause Script</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="365"/>
+        <location filename="../app/setting_interface.py" line="366"/>
         <source>恢复脚本运行</source>
         <translation>Resume Script</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="41"/>
-        <location filename="../app/tools_interface.py" line="51"/>
-        <location filename="../app/tools_interface.py" line="58"/>
-        <location filename="../app/tools_interface.py" line="65"/>
-        <location filename="../app/tools_interface.py" line="140"/>
+        <location filename="../app/tools_interface.py" line="44"/>
+        <location filename="../app/tools_interface.py" line="55"/>
+        <location filename="../app/tools_interface.py" line="63"/>
+        <location filename="../app/tools_interface.py" line="71"/>
         <source>运行</source>
         <translation>Run</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="43"/>
+        <location filename="../app/tools_interface.py" line="46"/>
         <source>自动战斗</source>
         <translation>Auto Battle</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="47"/>
+        <location filename="../app/tools_interface.py" line="50"/>
         <source>这只是一个为你自动按下P键和Enter键的小工具，不要怀抱太多期待</source>
         <translation>Automatically presses P and Enter for you. Results may vary.</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="53"/>
+        <location filename="../app/tools_interface.py" line="57"/>
         <source>自动体力换饼</source>
         <translation>Auto-Assemble Enkephalin to Modules</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="54"/>
+        <location filename="../app/tools_interface.py" line="58"/>
         <source>辅助自动换饼小工具，防止体力溢出</source>
         <translation>Automatically assembles Enkephalin to modules before it reaches the cap.</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="60"/>
+        <location filename="../app/tools_interface.py" line="65"/>
         <source>图式构筑</source>
         <translation>Schemacraft</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="61"/>
+        <location filename="../app/tools_interface.py" line="66"/>
         <source>击败第一层首领后结算图式构筑通行证经验，并自动重开</source>
         <translation>Claims Schemacraft Pass EXP after defeating the Floor 1 boss and automatically restarts.</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="67"/>
+        <location filename="../app/tools_interface.py" line="73"/>
         <source>截图小工具</source>
         <translation>Screenshot Tool</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="68"/>
+        <location filename="../app/tools_interface.py" line="74"/>
         <source>辅助截图小工具</source>
         <translation>Capture a screenshot of the game.</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="136"/>
+        <location filename="../app/tools_interface.py" line="52"/>
+        <location filename="../app/tools_interface.py" line="60"/>
+        <location filename="../app/tools_interface.py" line="68"/>
+        <location filename="../app/tools_interface.py" line="76"/>
         <source>运行中</source>
         <translation>Running</translation>
     </message>
@@ -1133,57 +1157,57 @@ Right-click to save this setting as the default.</translation>
 <context>
     <name>BaseSettingCardGroup</name>
     <message>
-        <location filename="../app/setting_interface.py" line="112"/>
+        <location filename="../app/setting_interface.py" line="113"/>
         <source>游戏设置</source>
         <translation>Game Settings</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="180"/>
+        <location filename="../app/setting_interface.py" line="181"/>
         <source>模拟器设置</source>
         <translation>Emulator Settings</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="258"/>
+        <location filename="../app/setting_interface.py" line="259"/>
         <source>启动游戏</source>
         <translation>Start Game</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="275"/>
+        <location filename="../app/setting_interface.py" line="276"/>
         <source>定时执行 AALC</source>
         <translation>Scheduled Tasks</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="318"/>
+        <location filename="../app/setting_interface.py" line="319"/>
         <source>个性化</source>
         <translation>Personalization</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="371"/>
+        <location filename="../app/setting_interface.py" line="372"/>
         <source>更新设置</source>
         <translation>Update Settings</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="427"/>
+        <location filename="../app/setting_interface.py" line="428"/>
         <source>日志设置</source>
         <translation>Logs Settings</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="436"/>
+        <location filename="../app/setting_interface.py" line="437"/>
         <source>关于</source>
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../app/tools_interface.py" line="39"/>
+        <location filename="../app/tools_interface.py" line="42"/>
         <source>工具箱</source>
         <translation>Toolbox</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="472"/>
+        <location filename="../app/setting_interface.py" line="473"/>
         <source>实验性内容</source>
         <translation>Experimental Features</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="457"/>
+        <location filename="../app/setting_interface.py" line="458"/>
         <source>镜牢主题包设置</source>
         <translation>Mirror Dungeon Theme Pack Settings</translation>
     </message>
@@ -1191,32 +1215,32 @@ Right-click to save this setting as the default.</translation>
 <context>
     <name>CheckBoxWithButton</name>
     <message>
-        <location filename="../app/farming_interface.py" line="449"/>
+        <location filename="../app/farming_interface.py" line="535"/>
+        <source>都是你的错，以实玛利！</source>
+        <translation>The fault lies with you, Ishmael!</translation>
+    </message>
+    <message>
         <source>窗口设置</source>
-        <translation>Window Settings</translation>
+        <translation type="vanished">Window Settings</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="457"/>
         <source>日常任务</source>
-        <translation>Daily Tasks</translation>
+        <translation type="vanished">Daily Tasks</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="464"/>
         <source>领取奖励</source>
-        <translation>Claim Rewards</translation>
+        <translation type="vanished">Claim Rewards</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="470"/>
         <source>狂气换体</source>
-        <translation>Refill Enkephalin</translation>
+        <translation type="vanished">Refill Enkephalin</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="476"/>
         <source>坐牢设置</source>
-        <translation>Mirror Dungeon Config</translation>
+        <translation type="vanished">Mirror Dungeon Config</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="482"/>
+        <location filename="../app/farming_interface.py" line="532"/>
         <source>亚哈共鸣</source>
         <translation>Ahab-Res</translation>
     </message>
@@ -1259,7 +1283,7 @@ Right-click to save this setting as the default.</translation>
         <translation>Fixed Team Setup Usage</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="209"/>
+        <location filename="../app/page_card.py" line="278"/>
         <source>使用连续作战</source>
         <translation>Continuous Combat</translation>
     </message>
@@ -1267,113 +1291,113 @@ Right-click to save this setting as the default.</translation>
 <context>
     <name>ComboBoxSettingCard</name>
     <message>
-        <location filename="../app/setting_interface.py" line="117"/>
+        <location filename="../app/setting_interface.py" line="118"/>
         <source>选择队伍方式</source>
         <translation>Team Selection Method</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="123"/>
+        <location filename="../app/setting_interface.py" line="124"/>
         <source>使用队伍名</source>
         <translation>By Team Name</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="124"/>
+        <location filename="../app/setting_interface.py" line="125"/>
         <source>使用队伍序号</source>
         <translation>By Position in List</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="192"/>
+        <location filename="../app/setting_interface.py" line="193"/>
         <source>模拟器连接配置</source>
         <translation>Emulator Connection Settings</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="193"/>
+        <location filename="../app/setting_interface.py" line="194"/>
         <source>选择使用的模拟器</source>
         <translation>Emulator Type</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="195"/>
+        <location filename="../app/setting_interface.py" line="196"/>
         <source>MuMu模拟器(推荐)</source>
         <translation>MuMu (Recommended)</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="196"/>
+        <location filename="../app/setting_interface.py" line="197"/>
         <source>BlueStacks 5</source>
         <translation>BlueStacks 5</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="197"/>
+        <location filename="../app/setting_interface.py" line="198"/>
         <source>其他模拟器</source>
         <translation>Other Emulator</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="323"/>
+        <location filename="../app/setting_interface.py" line="324"/>
         <source>语言</source>
         <translation>Language</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="324"/>
+        <location filename="../app/setting_interface.py" line="325"/>
         <source>设置程序 UI 使用的语言</source>
         <translation>Choose the language used in the app.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="331"/>
+        <location filename="../app/setting_interface.py" line="332"/>
         <source>应用主题</source>
         <translation>App Theme</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="332"/>
+        <location filename="../app/setting_interface.py" line="333"/>
         <source>调整应用的主题外观</source>
         <translation>Change the app&apos;s appearance.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="335"/>
+        <location filename="../app/setting_interface.py" line="336"/>
         <source>亮色模式</source>
         <translation>Light Mode</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="336"/>
+        <location filename="../app/setting_interface.py" line="337"/>
         <source>深色模式</source>
         <translation>Dark Mode</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="383"/>
+        <location filename="../app/setting_interface.py" line="384"/>
         <source>更新源</source>
         <translation>Update Source</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="384"/>
+        <location filename="../app/setting_interface.py" line="385"/>
         <source>选择更新源</source>
         <translation>Choose where to download updates.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="386"/>
+        <location filename="../app/setting_interface.py" line="387"/>
         <source>Github源</source>
         <translation>GitHub</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="387"/>
+        <location filename="../app/setting_interface.py" line="388"/>
         <source>Mirror 酱</source>
         <translation>MirrorChyan</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="343"/>
+        <location filename="../app/setting_interface.py" line="344"/>
         <source>缩放</source>
         <translation>Zoom</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="344"/>
+        <location filename="../app/setting_interface.py" line="345"/>
         <source>设置程序 UI 使用的缩放</source>
         <translation>Adjust the app&apos;s display scale.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="334"/>
-        <location filename="../app/setting_interface.py" line="346"/>
+        <location filename="../app/setting_interface.py" line="335"/>
+        <location filename="../app/setting_interface.py" line="347"/>
         <source>跟随系统</source>
         <translation>Follow System</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="121"/>
+        <location filename="../app/setting_interface.py" line="122"/>
         <source>使用队伍名为识别“TEAMS#XX”/“编队#XX”的队伍，使用序号为使用从上到下第X个队伍</source>
         <translation>Select teams by their “TEAMS#XX” or “编队#XX” name, or by their position in the list from top to bottom.</translation>
     </message>
@@ -1393,47 +1417,47 @@ Right-click to save this setting as the default.</translation>
         <translation>Enhanced Background Mode (pywin32 + set_window_pos)</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="156"/>
+        <location filename="../app/setting_interface.py" line="157"/>
         <source>操控方式</source>
         <translation>Control Method</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="410"/>
+        <location filename="../app/setting_interface.py" line="411"/>
         <source>图片更新源</source>
         <translation>Image Update Source</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="412"/>
+        <location filename="../app/setting_interface.py" line="413"/>
         <source>自动</source>
         <translation>Auto</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="413"/>
+        <location filename="../app/setting_interface.py" line="414"/>
         <source>Gitee</source>
         <translation>Gitee</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="414"/>
+        <location filename="../app/setting_interface.py" line="415"/>
         <source>GitHub</source>
         <translation>GitHub</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="712"/>
+        <location filename="../app/setting_interface.py" line="720"/>
         <source>后台模式，游戏可以在后台运行，但是&lt;font color=red&gt;游戏不能处于最小化状态!!&lt;/font&gt;</source>
         <translation>The game can run in the background. &lt;font color=red&gt;Keep the game window open and unminimized.&lt;/font&gt;</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="715"/>
+        <location filename="../app/setting_interface.py" line="723"/>
         <source>前台模式，游戏必须在显示在最上方</source>
         <translation>Keep the game window in front when using foreground mode.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="721"/>
+        <location filename="../app/setting_interface.py" line="729"/>
         <source>基于移动窗口的后台模式，有效规避了后台模式需要移动鼠标的情况，&lt;br/&gt;但是性能和稳定性较差，&lt;font color=red&gt;不推荐长时间无人使用&lt;/font&gt;</source>
         <translation>This mode moves the game window to avoid moving the mouse pointer, but may be slower and less stable.&lt;br/&gt;&lt;font color=red&gt;Avoid leaving it unattended for long periods.&lt;/font&gt;</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="725"/>
+        <location filename="../app/setting_interface.py" line="733"/>
         <source>未知的输入模式，发生了错误</source>
         <translation>Unrecognized control mode.</translation>
     </message>
@@ -1595,52 +1619,52 @@ The code will overwrite your current team settings.</translation>
         <translation>Maximum number of Normal Refreshes per shop visit.</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="193"/>
+        <location filename="../app/common/ui_config.py" line="32"/>
         <source>起始之星</source>
         <translation>Star of the Beginning</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="194"/>
+        <location filename="../app/common/ui_config.py" line="33"/>
         <source>层积星云</source>
         <translation>Cumulating Starcloud</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="195"/>
+        <location filename="../app/common/ui_config.py" line="34"/>
         <source>星际旅行</source>
         <translation>Interstellar Travel</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="196"/>
+        <location filename="../app/common/ui_config.py" line="35"/>
         <source>倾落的流星雨</source>
         <translation>Star-shower</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="197"/>
+        <location filename="../app/common/ui_config.py" line="36"/>
         <source>双星商店</source>
         <translation>Binary Star-shop</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="198"/>
+        <location filename="../app/common/ui_config.py" line="37"/>
         <source>卫星商店</source>
         <translation>Moon Star-shop</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="199"/>
+        <location filename="../app/common/ui_config.py" line="38"/>
         <source>星云的宠爱</source>
         <translation>Favor of the Nebulae</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="200"/>
+        <location filename="../app/common/ui_config.py" line="39"/>
         <source>星芒的引导</source>
         <translation>Starlight Guidance</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="201"/>
+        <location filename="../app/common/ui_config.py" line="40"/>
         <source>偶然的彗星</source>
         <translation>Chance Comet</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="202"/>
+        <location filename="../app/common/ui_config.py" line="41"/>
         <source>全面的可能性</source>
         <translation>Perfected Possibility</translation>
     </message>
@@ -1652,32 +1676,32 @@ The code will overwrite your current team settings.</translation>
         <translation type="vanished">Scheduled Tasks</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="280"/>
+        <location filename="../app/setting_interface.py" line="281"/>
         <source>定时执行 1</source>
         <translation>Scheduled Task 1</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="281"/>
+        <location filename="../app/setting_interface.py" line="282"/>
         <source>如果计算机处于启动状态，将在指定时间执行 AALC 任务</source>
         <translation>AALC runs the task at the specified time if the computer is on.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="287"/>
+        <location filename="../app/setting_interface.py" line="288"/>
         <source>定时执行 2</source>
         <translation>Scheduled Task 2</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="294"/>
+        <location filename="../app/setting_interface.py" line="295"/>
         <source>定时执行 3</source>
         <translation>Scheduled Task 3</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="301"/>
+        <location filename="../app/setting_interface.py" line="302"/>
         <source>定时执行 4</source>
         <translation>Scheduled Task 4</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1178"/>
+        <location filename="../app/base_combination.py" line="1247"/>
         <source>设置任务项</source>
         <translation>Configure Tasks</translation>
     </message>
@@ -1685,27 +1709,27 @@ The code will overwrite your current team settings.</translation>
 <context>
     <name>FarmingInterfaceLeft</name>
     <message>
-        <location filename="../app/farming_interface.py" line="597"/>
+        <location filename="../app/farming_interface.py" line="619"/>
         <source>存在未配置角色选择的队伍：TEAM_{0}</source>
         <translation>TEAM_{0} has no Sinners selected.</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="588"/>
+        <location filename="../app/farming_interface.py" line="618"/>
         <source>没有启用任何队伍，请选择一个队伍进行镜牢任务</source>
         <translation>Select a team to start the Mirror Dungeon run.</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="618"/>
+        <location filename="../app/farming_interface.py" line="622"/>
         <source>启用了困牢，但是无可用于困牢的队伍</source>
         <translation>Hard Mode is enabled, but no team is available for it.</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="620"/>
+        <location filename="../app/farming_interface.py" line="624"/>
         <source>启用了普牢，但是无可用于普牢的队伍</source>
         <translation>Normal Mode is enabled, but no team is available for it.</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="790"/>
+        <location filename="../app/farming_interface.py" line="824"/>
         <source>继续</source>
         <translation>Continue</translation>
     </message>
@@ -1715,24 +1739,32 @@ The code will overwrite your current team settings.</translation>
     </message>
 </context>
 <context>
+    <name>FarmingInterfaceRight</name>
+    <message>
+        <location filename="../app/farming_interface.py" line="1026"/>
+        <source>任务开始后，日志显示在这里</source>
+        <translation>Logs appear here once a task starts</translation>
+    </message>
+</context>
+<context>
     <name>HotketInputCard</name>
     <message>
-        <location filename="../app/base_combination.py" line="1418"/>
+        <location filename="../app/base_combination.py" line="1487"/>
         <source>保存</source>
         <translation>Save</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1419"/>
+        <location filename="../app/base_combination.py" line="1488"/>
         <source>重置</source>
         <translation>Reset</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1421"/>
+        <location filename="../app/base_combination.py" line="1490"/>
         <source>取消</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="1422"/>
+        <location filename="../app/base_combination.py" line="1491"/>
         <source>按下键盘以设置快捷键, 部分特殊按键可能无法使用</source>
         <translation>Press a key to set the shortcut. Some special keys may be unavailable.</translation>
     </message>
@@ -1740,7 +1772,7 @@ The code will overwrite your current team settings.</translation>
 <context>
     <name>HotkeyEditCard</name>
     <message>
-        <location filename="../app/base_combination.py" line="1375"/>
+        <location filename="../app/base_combination.py" line="1444"/>
         <source>返回</source>
         <translation>Back</translation>
     </message>
@@ -1748,42 +1780,42 @@ The code will overwrite your current team settings.</translation>
 <context>
     <name>InfiniteBattles</name>
     <message>
-        <location filename="../tasks/tools/infinite_battle.py" line="139"/>
+        <location filename="../tasks/tools/infinite_battle.py" line="137"/>
         <source>开始战斗</source>
         <translation>Start Battle</translation>
     </message>
     <message>
-        <location filename="../tasks/tools/infinite_battle.py" line="141"/>
+        <location filename="../tasks/tools/infinite_battle.py" line="139"/>
         <source>无限守备</source>
         <translation>Defend Every Turn</translation>
     </message>
     <message>
-        <location filename="../tasks/tools/infinite_battle.py" line="142"/>
+        <location filename="../tasks/tools/infinite_battle.py" line="140"/>
         <source>第一回合开启守备</source>
         <translation>Defend on the First Turn</translation>
     </message>
     <message>
-        <location filename="../tasks/tools/infinite_battle.py" line="179"/>
+        <location filename="../tasks/tools/infinite_battle.py" line="173"/>
         <source>停止战斗</source>
         <translation>Stop Battle</translation>
     </message>
     <message>
-        <location filename="../tasks/tools/infinite_battle.py" line="189"/>
+        <location filename="../tasks/tools/infinite_battle.py" line="183"/>
         <source>状态：战斗中...</source>
         <translation>Status: In battle…</translation>
     </message>
     <message>
-        <location filename="../tasks/tools/infinite_battle.py" line="223"/>
+        <location filename="../tasks/tools/infinite_battle.py" line="217"/>
         <source>状态：正在战斗...</source>
         <translation>Status: In battle…</translation>
     </message>
     <message>
-        <location filename="../tasks/tools/infinite_battle.py" line="229"/>
+        <location filename="../tasks/tools/infinite_battle.py" line="223"/>
         <source>战斗操作执行</source>
         <translation>Combat Actions</translation>
     </message>
     <message>
-        <location filename="../tasks/tools/infinite_battle.py" line="143"/>
+        <location filename="../tasks/tools/infinite_battle.py" line="141"/>
         <source>不处理事件</source>
         <translation>Skip Events</translation>
     </message>
@@ -1791,7 +1823,7 @@ The code will overwrite your current team settings.</translation>
 <context>
     <name>KeyEditButton</name>
     <message>
-        <location filename="../app/base_combination.py" line="1342"/>
+        <location filename="../app/base_combination.py" line="1411"/>
         <source>设置快捷键</source>
         <translation>Set Shortcut</translation>
     </message>
@@ -1804,32 +1836,32 @@ The code will overwrite your current team settings.</translation>
         <translation>Floor to Switch to Hard Mode</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="121"/>
+        <location filename="../app/page_card.py" line="185"/>
         <source>窗口分辨率</source>
         <translation>Window Resolution</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="126"/>
+        <location filename="../app/page_card.py" line="190"/>
         <source>窗口位置</source>
         <translation>Window Position</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="131"/>
+        <location filename="../app/page_card.py" line="195"/>
         <source>结束后恢复窗口</source>
         <translation>Restore Window After the Run</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="157"/>
+        <location filename="../app/page_card.py" line="221"/>
         <source>提高点击速度，但是对硬件与网络有一定需求，否则可能出现漏点</source>
         <translation>Clicks faster, but may miss clicks on slower computers or connections.</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="239"/>
+        <location filename="../app/page_card.py" line="321"/>
         <source>周日</source>
         <translation>Sun</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="204"/>
+        <location filename="../app/page_card.py" line="273"/>
         <source>使用编队</source>
         <translation>Team to Use</translation>
     </message>
@@ -1838,17 +1870,17 @@ The code will overwrite your current team settings.</translation>
         <translation type="vanished">Claim Rewards</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="364"/>
+        <location filename="../app/page_card.py" line="492"/>
         <source>狂气换体</source>
         <translation>Refill Enkephalin using Lunacy</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="225"/>
+        <location filename="../app/page_card.py" line="303"/>
         <source>周一、周二（斩击）</source>
         <translation>Mon &amp; Tue (Slash)</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="154"/>
+        <location filename="../app/page_card.py" line="218"/>
         <source>使用异步方法进行键鼠输入</source>
         <translation>Use Asynchronous Input</translation>
     </message>
@@ -1861,47 +1893,47 @@ The code will overwrite your current team settings.</translation>
         <translation type="vanished">No</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="230"/>
+        <location filename="../app/page_card.py" line="309"/>
         <source>周三、周四（突刺）</source>
         <translation>Wed &amp; Thu (Pierce)</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="235"/>
+        <location filename="../app/page_card.py" line="315"/>
         <source>周五、周六（打击）</source>
         <translation>Fri &amp; Sat (Blunt)</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="247"/>
+        <location filename="../app/page_card.py" line="331"/>
         <source>纽本周一（色欲）</source>
         <translation>Thread: Mon (Lust)</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="252"/>
+        <location filename="../app/page_card.py" line="337"/>
         <source>纽本周二（怠惰）</source>
         <translation>Thread: Tue (Sloth)</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="257"/>
+        <location filename="../app/page_card.py" line="343"/>
         <source>纽本周三（暴食）</source>
         <translation>Thread: Wed (Gluttony)</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="262"/>
+        <location filename="../app/page_card.py" line="349"/>
         <source>纽本周四（忧郁）</source>
         <translation>Thread: Thu (Gloom)</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="267"/>
+        <location filename="../app/page_card.py" line="355"/>
         <source>纽本周五（傲慢）</source>
         <translation>Thread: Fri (Pride)</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="272"/>
+        <location filename="../app/page_card.py" line="361"/>
         <source>纽本周六（嫉妒）</source>
         <translation>Thread: Sat (Envy)</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="277"/>
+        <location filename="../app/page_card.py" line="367"/>
         <source>纽本周日（暴怒）</source>
         <translation>Thread: Sun (Wrath)</translation>
     </message>
@@ -1919,32 +1951,32 @@ The code will overwrite your current team settings.</translation>
 <context>
     <name>LabelWithSpinBox</name>
     <message>
-        <location filename="../app/page_card.py" line="136"/>
+        <location filename="../app/page_card.py" line="200"/>
         <source>截图间隔</source>
         <translation>Screenshot Interval</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="141"/>
+        <location filename="../app/page_card.py" line="205"/>
         <source>鼠标活动间隔</source>
         <translation>Mouse Activity Interval</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="146"/>
+        <location filename="../app/page_card.py" line="210"/>
         <source>鼠标按下持续时间</source>
         <translation>Mouse Press Duration</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="151"/>
+        <location filename="../app/page_card.py" line="215"/>
         <source>仅在使用异步方法进行鼠标输入时生效，单位为秒，每次鼠标按下都会增加对应的延迟</source>
         <translation>Applies only to asynchronous mouse input. Each mouse press adds the specified delay in seconds.</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="192"/>
+        <location filename="../app/page_card.py" line="259"/>
         <source>经验本次数</source>
         <translation>EXP Luxcavation Runs</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="198"/>
+        <location filename="../app/page_card.py" line="266"/>
         <source>纽本次数</source>
         <translation>Thread Luxcavation Runs</translation>
     </message>
@@ -1960,73 +1992,73 @@ The code will overwrite your current team settings.</translation>
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../app/my_app.py" line="566"/>
-        <location filename="../app/my_app.py" line="712"/>
+        <location filename="../app/my_app.py" line="501"/>
+        <location filename="../app/my_app.py" line="651"/>
         <source>队伍设置</source>
         <translation>Team Settings</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="706"/>
+        <location filename="../app/my_app.py" line="645"/>
         <source>一键长草</source>
         <translation>One-Click Auto Farming</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="707"/>
+        <location filename="../app/my_app.py" line="646"/>
         <source>帮助</source>
         <translation>Help</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="709"/>
+        <location filename="../app/my_app.py" line="648"/>
         <source>设置</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="595"/>
+        <location filename="../app/my_app.py" line="530"/>
         <source>设置未保存</source>
         <translation>Unsaved Settings</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="307"/>
+        <location filename="../app/my_app.py" line="325"/>
         <source>打开主窗口</source>
         <translation>Open Main Window</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="309"/>
+        <location filename="../app/my_app.py" line="327"/>
         <source>退出</source>
         <translation>Exit</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="511"/>
+        <location filename="../app/my_app.py" line="445"/>
         <source>有正在进行的任务</source>
         <translation>Task in Progress</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="512"/>
+        <location filename="../app/my_app.py" line="446"/>
         <source>脚本正在运行中，确定要退出程序吗？</source>
         <translation>A script is running. Do you want to exit AALC?</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="523"/>
+        <location filename="../app/my_app.py" line="457"/>
         <source>有正在运行的工具</source>
         <translation>Tools Running</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="524"/>
+        <location filename="../app/my_app.py" line="458"/>
         <source>有工具正在运行中，确定要退出程序吗？</source>
         <translation>Tools are running. Do you want to exit AALC?</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="596"/>
+        <location filename="../app/my_app.py" line="531"/>
         <source>存在未保存的设置，请执行保存或取消操作</source>
         <translation>Save or cancel your changes before continuing.</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="606"/>
+        <location filename="../app/my_app.py" line="541"/>
         <source>检测到 HDR 已开启</source>
         <translation>HDR Is Enabled</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="611"/>
+        <location filename="../app/my_app.py" line="546"/>
         <source>检测到游戏所在显示器已开启 HDR。开启 HDR 可能导致图像识别问题；如果运行中遇到识别异常，请先关闭 Windows HDR 后重试。
 
 如果不想再看到本通知，请在“设置 &gt; 实验性内容”中关闭“HDR 检测警告”。</source>
@@ -2035,37 +2067,37 @@ The code will overwrite your current team settings.</translation>
 To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Experimental Features.</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="708"/>
+        <location filename="../app/my_app.py" line="647"/>
         <source>小工具</source>
         <translation>Tools</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="699"/>
+        <location filename="../app/my_app.py" line="638"/>
         <source>更新提醒</source>
         <translation>Update Notice</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="699"/>
+        <location filename="../app/my_app.py" line="638"/>
         <source>下载已经完成，是否开始更新</source>
         <translation>The download is complete. Install the update now?</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="621"/>
+        <location filename="../app/my_app.py" line="556"/>
         <source>任务设置出错</source>
         <translation>Invalid Task Settings</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="622"/>
+        <location filename="../app/my_app.py" line="557"/>
         <source>未设置任何任务，请勾选主页面左边的选项框需要执行的任务</source>
         <translation>Select at least one task from the checkboxes on the left of the main page.</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="601"/>
+        <location filename="../app/my_app.py" line="536"/>
         <source>警告！</source>
         <translation>Warning!</translation>
     </message>
     <message>
-        <location filename="../app/my_app.py" line="562"/>
+        <location filename="../app/my_app.py" line="497"/>
         <source>存在未保存的队伍设置</source>
         <translation>You have unsaved team settings.</translation>
     </message>
@@ -2073,12 +2105,12 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
 <context>
     <name>MessageBoxConfirm</name>
     <message>
-        <location filename="../app/card/messagebox_custom.py" line="116"/>
+        <location filename="../app/card/messagebox_custom.py" line="120"/>
         <source>确认</source>
         <translation>Confirm</translation>
     </message>
     <message>
-        <location filename="../app/card/messagebox_custom.py" line="117"/>
+        <location filename="../app/card/messagebox_custom.py" line="121"/>
         <source>取消</source>
         <translation>Cancel</translation>
     </message>
@@ -2086,30 +2118,35 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
 <context>
     <name>MessageBoxDate</name>
     <message>
-        <location filename="../app/card/messagebox_custom.py" line="420"/>
+        <location filename="../app/card/messagebox_custom.py" line="331"/>
         <source>确认</source>
         <translation>Confirm</translation>
     </message>
     <message>
-        <location filename="../app/card/messagebox_custom.py" line="421"/>
+        <location filename="../app/card/messagebox_custom.py" line="332"/>
         <source>取消</source>
         <translation>Cancel</translation>
+    </message>
+    <message>
+        <location filename="../app/card/messagebox_custom.py" line="346"/>
+        <source>早于 {0} 的日期会按 {0} 保存</source>
+        <translation>Dates before {0} are saved as {0}</translation>
     </message>
 </context>
 <context>
     <name>MessageBoxEdit</name>
     <message>
-        <location filename="../app/base_combination.py" line="366"/>
+        <location filename="../app/base_combination.py" line="427"/>
         <source>设置备注名</source>
         <translation>Set a Custom Name</translation>
     </message>
     <message>
-        <location filename="../app/card/messagebox_custom.py" line="132"/>
+        <location filename="../app/card/messagebox_custom.py" line="136"/>
         <source>确认</source>
         <translation>Confirm</translation>
     </message>
     <message>
-        <location filename="../app/card/messagebox_custom.py" line="133"/>
+        <location filename="../app/card/messagebox_custom.py" line="137"/>
         <source>取消</source>
         <translation>Cancel</translation>
     </message>
@@ -2117,12 +2154,12 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
 <context>
     <name>MessageBoxSpinbox</name>
     <message>
-        <location filename="../app/card/messagebox_custom.py" line="443"/>
+        <location filename="../app/card/messagebox_custom.py" line="373"/>
         <source>确认</source>
         <translation>Confirm</translation>
     </message>
     <message>
-        <location filename="../app/card/messagebox_custom.py" line="444"/>
+        <location filename="../app/card/messagebox_custom.py" line="374"/>
         <source>取消</source>
         <translation>Cancel</translation>
     </message>
@@ -2130,17 +2167,17 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
 <context>
     <name>MessageBoxUpdate</name>
     <message>
-        <location filename="../app/card/messagebox_custom.py" line="92"/>
+        <location filename="../app/card/messagebox_custom.py" line="96"/>
         <source>下载</source>
         <translation>Download</translation>
     </message>
     <message>
-        <location filename="../app/card/messagebox_custom.py" line="93"/>
+        <location filename="../app/card/messagebox_custom.py" line="97"/>
         <source>好的</source>
         <translation>OK</translation>
     </message>
     <message>
-        <location filename="../app/card/messagebox_custom.py" line="94"/>
+        <location filename="../app/card/messagebox_custom.py" line="98"/>
         <source>跳转</source>
         <translation>Open Link</translation>
     </message>
@@ -2148,7 +2185,7 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
 <context>
     <name>MessageBoxWarning</name>
     <message>
-        <location filename="../app/card/messagebox_custom.py" line="157"/>
+        <location filename="../app/card/messagebox_custom.py" line="161"/>
         <source>我已了解以上信息</source>
         <translation>I Understand</translation>
     </message>
@@ -2156,7 +2193,7 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
 <context>
     <name>MirrorSpinBox</name>
     <message>
-        <location filename="../app/page_card.py" line="421"/>
+        <location filename="../app/page_card.py" line="553"/>
         <source>坐牢次数</source>
         <translation>MD Runs</translation>
     </message>
@@ -2164,70 +2201,71 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
 <context>
     <name>MirrorTeamCombination</name>
     <message>
-        <location filename="../app/base_combination.py" line="386"/>
+        <location filename="../app/base_combination.py" line="447"/>
         <source>备注名</source>
         <translation>Nickname</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="416"/>
-        <source>编队1</source>
-        <translation>Team 1</translation>
+        <location filename="../app/base_combination.py" line="327"/>
+        <location filename="../app/base_combination.py" line="448"/>
+        <source>出战顺序</source>
+        <translation>Run order</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="635"/>
-        <source>编队</source>
-        <translation>Team</translation>
+        <location filename="../app/base_combination.py" line="462"/>
+        <source>编队{0}</source>
+        <translation>Team {0}</translation>
     </message>
 </context>
 <context>
     <name>Nav</name>
     <message>
-        <location filename="../app/setting_interface.py" line="577"/>
+        <location filename="../app/setting_interface.py" line="586"/>
         <source>游戏设置</source>
         <translation>Game Settings</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="580"/>
+        <location filename="../app/setting_interface.py" line="589"/>
         <source>镜牢主题包</source>
         <translation>Theme Packs</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="585"/>
+        <location filename="../app/setting_interface.py" line="594"/>
         <source>模拟器设置</source>
         <translation>Emulator Settings</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="588"/>
+        <location filename="../app/setting_interface.py" line="597"/>
         <source>启动游戏</source>
         <translation>Start Game</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="589"/>
+        <location filename="../app/setting_interface.py" line="598"/>
         <source>定时执行</source>
         <translation>Scheduled Tasks</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="590"/>
+        <location filename="../app/setting_interface.py" line="599"/>
         <source>个性化</source>
         <translation>Personalization</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="591"/>
+        <location filename="../app/setting_interface.py" line="600"/>
         <source>更新设置</source>
         <translation>Update Settings</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="592"/>
+        <location filename="../app/setting_interface.py" line="601"/>
         <source>日志设置</source>
         <translation>Logs Settings</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="593"/>
+        <location filename="../app/setting_interface.py" line="602"/>
         <source>关于</source>
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="596"/>
+        <location filename="../app/setting_interface.py" line="605"/>
         <source>实验性</source>
         <translation>Experimental Features</translation>
     </message>
@@ -2235,17 +2273,17 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
 <context>
     <name>NormalTextButton</name>
     <message>
-        <location filename="../app/farming_interface.py" line="489"/>
+        <location filename="../app/task_queue/queue_panel.py" line="116"/>
         <source>全选</source>
         <translation>Select All</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="492"/>
+        <location filename="../app/task_queue/queue_panel.py" line="117"/>
         <source>清空</source>
         <translation>Clear All</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="501"/>
+        <location filename="../app/farming_interface.py" line="547"/>
         <source>暂停</source>
         <translation>Pause</translation>
     </message>
@@ -2353,8 +2391,8 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
 <context>
     <name>ObserveGiftSelectionRow</name>
     <message>
-        <location filename="../app/base_combination.py" line="1638"/>
-        <location filename="../app/base_combination.py" line="1727"/>
+        <location filename="../app/base_combination.py" line="1690"/>
+        <location filename="../app/base_combination.py" line="1777"/>
         <source>移除或清空当前控件组</source>
         <translation>Remove or clear this selection group.</translation>
     </message>
@@ -2362,61 +2400,55 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
 <context>
     <name>PageCard</name>
     <message>
-        <location filename="../app/page_card.py" line="103"/>
+        <location filename="../app/page_card.py" line="167"/>
         <source>常规设置</source>
         <translation>General</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="104"/>
+        <location filename="../app/page_card.py" line="168"/>
         <source>高级设置</source>
         <translation>Advanced</translation>
-    </message>
-    <message>
-        <location filename="../app/page_card.py" line="565"/>
-        <source>镜 牢 进 度 </source>
-        <translation>MD Progress</translation>
     </message>
 </context>
 <context>
     <name>PageMirror</name>
     <message>
-        <location filename="../app/page_card.py" line="570"/>
-        <location filename="../app/page_card.py" line="588"/>
-        <source>镜 牢 进 度 ( 普 通 ) </source>
-        <translation>MD Progress (Normal)</translation>
+        <location filename="../app/page_card.py" line="735"/>
+        <source>镜牢进度（普通）：</source>
+        <translation>MD Progress (Normal): </translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="664"/>
+        <location filename="../app/page_card.py" line="806"/>
         <source>创建空白队伍</source>
         <translation>Create Empty Team</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="668"/>
+        <location filename="../app/page_card.py" line="810"/>
         <source>从现有配置创建</source>
         <translation>Create from Configuration</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="678"/>
+        <location filename="../app/page_card.py" line="820"/>
         <source>选择队伍配置文件</source>
         <translation>Select Team Configuration File</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="687"/>
+        <location filename="../app/page_card.py" line="829"/>
         <source>导入失败</source>
         <translation>Import Failed</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="687"/>
+        <location filename="../app/page_card.py" line="829"/>
         <source>无法读取配置文件，请检查文件格式是否正确。</source>
         <translation>Couldn&apos;t read the configuration file. Check the file format.</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="694"/>
+        <location filename="../app/page_card.py" line="836"/>
         <source>缺少字段</source>
         <translation>Missing Fields</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="695"/>
+        <location filename="../app/page_card.py" line="837"/>
         <source>配置文件中缺少以下字段：
 - {missing_text}
 
@@ -2427,71 +2459,70 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
 Use the default values and continue?</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="698"/>
+        <location filename="../app/page_card.py" line="840"/>
         <source>继续</source>
         <translation>Continue</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="699"/>
+        <location filename="../app/page_card.py" line="841"/>
         <source>取消</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="714"/>
+        <location filename="../app/page_card.py" line="856"/>
         <source>无可用队伍槽位</source>
         <translation>No Available Team Slots</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="714"/>
+        <location filename="../app/page_card.py" line="856"/>
         <source>已达到最大队伍数量（20个），无法创建新队伍。</source>
         <translation>All 20 team slots are in use. Free a slot to create a team.</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="731"/>
+        <location filename="../app/page_card.py" line="873"/>
         <source>导入成功</source>
         <translation>Import Successful</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="732"/>
+        <location filename="../app/page_card.py" line="874"/>
         <source>已成功从文件创建队伍 {team_num}</source>
         <translation>Team {team_num} was created from the file.</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="741"/>
+        <location filename="../app/page_card.py" line="883"/>
         <source>创建失败</source>
         <translation>Creation Failed</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="741"/>
+        <location filename="../app/page_card.py" line="883"/>
         <source>创建队伍时出错：{str(e)}</source>
         <translation>Error creating team: {str(e)}</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="824"/>
+        <location filename="../app/page_card.py" line="966"/>
         <source>添加队伍</source>
         <translation>Add Team</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="567"/>
-        <location filename="../app/page_card.py" line="586"/>
-        <source>镜 牢 进 度 ( 困 难 ) </source>
-        <translation>MD Progress (Hard)</translation>
+        <location filename="../app/page_card.py" line="733"/>
+        <source>镜牢进度（困难）：</source>
+        <translation>MD Progress (Hard): </translation>
     </message>
 </context>
 <context>
     <name>ProductionModule</name>
     <message>
-        <location filename="../tasks/tools/production_module.py" line="235"/>
+        <location filename="../tasks/tools/production_module.py" line="233"/>
         <source>开始任务</source>
         <translation>Start Task</translation>
     </message>
     <message>
-        <location filename="../tasks/tools/production_module.py" line="238"/>
+        <location filename="../tasks/tools/production_module.py" line="236"/>
         <source>等待期间关闭游戏</source>
         <translation>Close Game While Waiting</translation>
     </message>
     <message>
-        <location filename="../tasks/tools/production_module.py" line="270"/>
+        <location filename="../tasks/tools/production_module.py" line="264"/>
         <source>中止工作</source>
         <translation>Stop Task</translation>
     </message>
@@ -2499,40 +2530,40 @@ Use the default values and continue?</translation>
 <context>
     <name>PushSettingCardChance</name>
     <message>
-        <location filename="../app/setting_interface.py" line="150"/>
+        <location filename="../app/setting_interface.py" line="151"/>
         <source>第一次运行请手动设定，之后将自动修改</source>
         <translation>Set this manually before the first run. AALC updates it automatically after that.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="145"/>
-        <location filename="../app/setting_interface.py" line="225"/>
-        <location filename="../app/setting_interface.py" line="234"/>
-        <location filename="../app/setting_interface.py" line="244"/>
+        <location filename="../app/setting_interface.py" line="146"/>
+        <location filename="../app/setting_interface.py" line="226"/>
+        <location filename="../app/setting_interface.py" line="235"/>
+        <location filename="../app/setting_interface.py" line="245"/>
         <source>修改</source>
         <translation>Edit</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="147"/>
+        <location filename="../app/setting_interface.py" line="148"/>
         <source>困难模式剩余次数</source>
         <translation>Hard Mode Runs Remaining</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="227"/>
+        <location filename="../app/setting_interface.py" line="228"/>
         <source>使用的模拟器端口号</source>
         <translation>Emulator Port</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="236"/>
+        <location filename="../app/setting_interface.py" line="237"/>
         <source>MuMu/蓝叠启动模拟器超时时间(秒)</source>
         <translation>MuMu/BlueStacks Startup Timeout (Seconds)</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="246"/>
+        <location filename="../app/setting_interface.py" line="247"/>
         <source>任务卡死重启等待时间(秒)</source>
         <translation>Task Stall Timeout Before Restart (Seconds)</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="253"/>
+        <location filename="../app/setting_interface.py" line="254"/>
         <source>超时卡死时间设置，低性能PC/模拟器可设置更高</source>
         <translation>Increase the timeout if your PC or emulator is slow.</translation>
     </message>
@@ -2540,12 +2571,12 @@ Use the default values and continue?</translation>
 <context>
     <name>PushSettingCardDate</name>
     <message>
-        <location filename="../app/setting_interface.py" line="139"/>
+        <location filename="../app/setting_interface.py" line="140"/>
         <source>修改</source>
         <translation>Edit</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="141"/>
+        <location filename="../app/setting_interface.py" line="142"/>
         <source>上次自动切换困难镜牢的时间戳</source>
         <translation>Last Automatic Switch to Hard Mode</translation>
     </message>
@@ -2553,17 +2584,17 @@ Use the default values and continue?</translation>
 <context>
     <name>PushSettingCardMirrorchyan</name>
     <message>
-        <location filename="../app/setting_interface.py" line="392"/>
+        <location filename="../app/setting_interface.py" line="393"/>
         <source>修改</source>
         <translation>Edit</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="394"/>
+        <location filename="../app/setting_interface.py" line="395"/>
         <source>Mirror 酱 CDK</source>
         <translation>MirrorChyan CDK</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="829"/>
+        <location filename="../app/base_combination.py" line="910"/>
         <source>获取 CDK</source>
         <translation>Get CDK</translation>
     </message>
@@ -2571,28 +2602,28 @@ Use the default values and continue?</translation>
 <context>
     <name>PushSettingCardText</name>
     <message>
-        <location filename="../app/setting_interface.py" line="202"/>
-        <location filename="../app/setting_interface.py" line="213"/>
+        <location filename="../app/setting_interface.py" line="203"/>
+        <location filename="../app/setting_interface.py" line="214"/>
         <source>修改</source>
         <translation>Edit</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="204"/>
+        <location filename="../app/setting_interface.py" line="205"/>
         <source>蓝叠实例名</source>
         <translation>BlueStacks Instance</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="209"/>
+        <location filename="../app/setting_interface.py" line="210"/>
         <source>可留空自动选择；多开时填写内部实例名，例如 Pie64</source>
         <translation>Leave blank to select an instance automatically. If you use multiple instances, enter the internal name, such as Pie64.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="215"/>
+        <location filename="../app/setting_interface.py" line="216"/>
         <source>模拟器主机地址</source>
         <translation>Emulator Host</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="220"/>
+        <location filename="../app/setting_interface.py" line="221"/>
         <source>模拟器的 ADB 主机名/IP，除非你知道你在做什么，否则保持默认即可</source>
         <translation>ADB hostname or IP address for the emulator. Keep the default unless you need a different address.</translation>
     </message>
@@ -2601,7 +2632,7 @@ Use the default values and continue?</translation>
         <translation type="vanished">ADB hostname or IP address for BlueStacks or another emulator. For remote connections, enter the remote device address.</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="977"/>
+        <location filename="../app/base_combination.py" line="1046"/>
         <source>配置无效</source>
         <translation>Invalid Configuration</translation>
     </message>
@@ -2609,116 +2640,116 @@ Use the default values and continue?</translation>
 <context>
     <name>ResourceSyncCoordinator</name>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="85"/>
+        <location filename="../app/resource_sync_coordinator.py" line="84"/>
         <source>图片资源任务进行中</source>
         <translation>Image Resource Task in Progress</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="88"/>
+        <location filename="../app/resource_sync_coordinator.py" line="87"/>
         <source>当前已有图片资源检查或同步任务正在运行，请稍后再试</source>
         <translation>An image resource check or sync task is already running. Please try again later.</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="143"/>
+        <location filename="../app/resource_sync_coordinator.py" line="133"/>
         <source>启动阶段</source>
         <translation>Startup</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="145"/>
+        <location filename="../app/resource_sync_coordinator.py" line="135"/>
         <source>手动资源同步</source>
         <translation>Manual Resource Sync</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="185"/>
-        <location filename="../app/resource_sync_coordinator.py" line="197"/>
-        <location filename="../app/resource_sync_coordinator.py" line="210"/>
+        <location filename="../app/resource_sync_coordinator.py" line="175"/>
+        <location filename="../app/resource_sync_coordinator.py" line="187"/>
+        <location filename="../app/resource_sync_coordinator.py" line="200"/>
         <source>无法同步图片资源</source>
         <translation>Unable to Sync Image Resources</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="186"/>
+        <location filename="../app/resource_sync_coordinator.py" line="176"/>
         <source>当前为测试版本，不参与图片资源同步</source>
         <translation>This is a prerelease version and does not sync image resources.</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="192"/>
+        <location filename="../app/resource_sync_coordinator.py" line="182"/>
         <source>未知版本</source>
         <translation>Unknown Version</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="200"/>
+        <location filename="../app/resource_sync_coordinator.py" line="190"/>
         <source>软件版本检查失败，暂时无法确认当前版本是否为最新版本</source>
         <translation>Version check failed. Unable to confirm whether you are on the latest version.</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="213"/>
+        <location filename="../app/resource_sync_coordinator.py" line="203"/>
         <source>当前软件版本与最新版本不一致，请先更新软件后再同步图片资源</source>
         <translation>Your version does not match the latest release. Please update the app before syncing image resources.</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="381"/>
+        <location filename="../app/resource_sync_coordinator.py" line="371"/>
         <source>图片资源未配置</source>
         <translation>Image Resources Not Configured</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="394"/>
+        <location filename="../app/resource_sync_coordinator.py" line="384"/>
         <source>图片资源检查失败</source>
         <translation>Image Resource Check Failed</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="412"/>
+        <location filename="../app/resource_sync_coordinator.py" line="402"/>
         <source>图片资源已是最新</source>
         <translation>Image Resources Up to Date</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="413"/>
+        <location filename="../app/resource_sync_coordinator.py" line="403"/>
         <source>本地图片资源与远端清单一致</source>
         <translation>Local image resources match the remote manifest.</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="430"/>
+        <location filename="../app/resource_sync_coordinator.py" line="420"/>
         <source>图片资源状态已刷新</source>
         <translation>Image Resource Status Refreshed</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="433"/>
+        <location filename="../app/resource_sync_coordinator.py" line="423"/>
         <source>远端清单已更新，但本地图片无需重新下载</source>
         <translation>The remote manifest was updated, but no local images need to be re-downloaded.</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="451"/>
-        <location filename="../app/resource_sync_coordinator.py" line="586"/>
-        <location filename="../app/resource_sync_coordinator.py" line="633"/>
+        <location filename="../app/resource_sync_coordinator.py" line="441"/>
+        <location filename="../app/resource_sync_coordinator.py" line="576"/>
+        <location filename="../app/resource_sync_coordinator.py" line="614"/>
         <source>检测到图片资源更新</source>
         <translation>Image Resource Update Available</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="452"/>
+        <location filename="../app/resource_sync_coordinator.py" line="442"/>
         <source>当前有任务运行，请稍后更新资源</source>
         <translation>A task is currently running. Please update resources later.</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="495"/>
+        <location filename="../app/resource_sync_coordinator.py" line="485"/>
         <source>图片资源已同步</source>
         <translation>Image Resources Synced</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="496"/>
+        <location filename="../app/resource_sync_coordinator.py" line="486"/>
         <source>本地图片资源已经更新完成</source>
         <translation>Local image resources have been updated.</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="517"/>
+        <location filename="../app/resource_sync_coordinator.py" line="507"/>
         <source>图片资源同步失败</source>
         <translation>Image Resource Sync Failed</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="571"/>
+        <location filename="../app/resource_sync_coordinator.py" line="561"/>
         <source>新增 {add_count} 张，变更 {update_count} 张，删除 {delete_count} 张</source>
         <translation>{add_count} to add, {update_count} to update, {delete_count} to delete</translation>
     </message>
     <message>
-        <location filename="../app/resource_sync_coordinator.py" line="582"/>
+        <location filename="../app/resource_sync_coordinator.py" line="572"/>
         <source>{summary}
 是否立即同步？</source>
         <translation>{summary}
@@ -2728,7 +2759,7 @@ Sync now?</translation>
 <context>
     <name>StarlightBonus</name>
     <message>
-        <location filename="../app/common/ui_config.py" line="212"/>
+        <location filename="../app/common/ui_config.py" line="51"/>
         <source>buff：
 初始经费 +150
 主题卡包出现数量 +1
@@ -2741,7 +2772,7 @@ Shop E.G.O Gift Selection +1
 1 free Normal Refresh per shop</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="216"/>
+        <location filename="../app/common/ui_config.py" line="55"/>
         <source>buff+：
 初始经费 \yellow{+250}
 主题卡包出现数量 +1
@@ -2754,7 +2785,7 @@ Shop E.G.O Gift Selection +1
 1 free Normal Refresh per shop</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="220"/>
+        <location filename="../app/common/ui_config.py" line="59"/>
         <source>buff++：
 初始经费 \yellow{+250}
 主题卡包出现数量 +1
@@ -2767,7 +2798,7 @@ Shop E.G.O Gift Selection +1
 \yellow{2} free Normal Refreshes per shop</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="226"/>
+        <location filename="../app/common/ui_config.py" line="65"/>
         <source>buff：
 进入下个阶段时，增加当前经费的10%(最多100)
 售卖饰品所得经费增加50%(每个商店1次)</source>
@@ -2776,7 +2807,7 @@ When moving to the next floor, increase current Cost balance by 10% (max 100)
 Increase E.G.O Gift sale price by 50% (once per Shop)</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="230"/>
+        <location filename="../app/common/ui_config.py" line="69"/>
         <source>buff+：
 进入下个阶段时，增加当前经费的\yellow{20%(最多125)}
 售卖饰品所得经费增加\yellow{75%(每个商店1次)}</source>
@@ -2785,7 +2816,7 @@ When moving to the next floor, increase current Cost balance by \yellow{20% (max
 Increase E.G.O Gift sale price by \yellow{75% (once per Shop)}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="234"/>
+        <location filename="../app/common/ui_config.py" line="73"/>
         <source>buff++：
 进入下个阶段时，增加当前经费的\yellow{30%(最多150)}
 售卖饰品所得经费增加\yellow{100%(每个商店1次)}</source>
@@ -2794,7 +2825,7 @@ When moving to the next floor, increase current Cost balance by \yellow{30% (max
 Increase E.G.O Gift sale price by \yellow{100% (once per Shop)}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="240"/>
+        <location filename="../app/common/ui_config.py" line="79"/>
         <source>buff：
 主题卡包出现数量 +1
 主题卡包刷新次数 +2
@@ -2805,7 +2836,7 @@ Theme Pack Refresh Chance +2
 When choosing a new Theme Pack for the first time, all Identities gain 3 levels (max 9)</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="244"/>
+        <location filename="../app/common/ui_config.py" line="83"/>
         <source>buff+：
 主题卡包出现数量 +1
 主题卡包刷新次数 \yellow{+3}
@@ -2818,7 +2849,7 @@ When choosing a new Theme Pack for the first time, all Identities gain 3 levels 
 \yellow{If 45+ Theme Packs are unlocked in the Theme Pack Compendium, gain 1 Clash Power Up}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="248"/>
+        <location filename="../app/common/ui_config.py" line="87"/>
         <source>buff++：
 主题卡包出现数量 +1
 主题卡包刷新次数 \yellow{+4}
@@ -2831,7 +2862,7 @@ When choosing a new Theme Pack for the first time, all Identities gain 3 levels 
 \yellow{If 45+ Theme Packs are unlocked in the Theme Pack Compendium, gain 2 Clash Power Up}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="254"/>
+        <location filename="../app/common/ui_config.py" line="93"/>
         <source>buff：
 初始经费 +400
 初始饰品可选择数 +1</source>
@@ -2840,7 +2871,7 @@ Starting Cost +400
 Starting E.G.O Gift Choice +1</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="258"/>
+        <location filename="../app/common/ui_config.py" line="97"/>
         <source>buff+：
 初始经费 \yellow{+500}
 初始饰品可选择数 +1
@@ -2851,7 +2882,7 @@ Starting E.G.O Gift Choice +1
 \yellow{When choosing Starlight from Encounter Reward Cards, Cost +75}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="262"/>
+        <location filename="../app/common/ui_config.py" line="101"/>
         <source>buff++：
 初始经费 \yellow{+700}
 初始饰品可选择数 +1
@@ -2862,7 +2893,7 @@ Starting E.G.O Gift Choice +1
 \yellow{When choosing Starlight from Encounter Reward Cards, Cost +150}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="268"/>
+        <location filename="../app/common/ui_config.py" line="107"/>
         <source>buff：
 商店里展出的饰品数量 +1
 战斗胜利时获得的经费 +20%
@@ -2873,7 +2904,7 @@ Encounter Reward Cost +20%
 Greater chance for higher-tier E.G.O Gifts to appear in Shops</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="272"/>
+        <location filename="../app/common/ui_config.py" line="111"/>
         <source>buff+：
 商店里展出的饰品数量 +1
 战斗胜利时获得的经费 \yellow{+30%}
@@ -2886,7 +2917,7 @@ Greater chance for higher-tier E.G.O Gifts to appear in Shops
 \yellow{Upon entering a shop, gain Cost equal to the sum of the tiers of your E.G.O Gifts (max 75)}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="276"/>
+        <location filename="../app/common/ui_config.py" line="115"/>
         <source>buff++：
 商店里展出的饰品数量 +1
 战斗胜利时获得的经费 \yellow{+40%}
@@ -2899,7 +2930,7 @@ Greater chance for higher-tier E.G.O Gifts to appear in Shops
 \yellow{Upon entering a shop, gain Cost equal to the sum of the tiers of your E.G.O Gifts (max 150)}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="282"/>
+        <location filename="../app/common/ui_config.py" line="121"/>
         <source>buff：
 可免费进行商店关键词刷新 1次
 进入第1层时，随机获得1件1级饰品</source>
@@ -2908,7 +2939,7 @@ Greater chance for higher-tier E.G.O Gifts to appear in Shops
 Upon entering Floor 1, gain 1 random Tier 1 E.G.O Gift</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="286"/>
+        <location filename="../app/common/ui_config.py" line="125"/>
         <source>buff+：
 可免费进行商店关键词刷新 1次
 进入第1层时，随机获得\yellow{2件}1级饰品
@@ -2919,7 +2950,7 @@ Upon entering Floor 1, gain \yellow{2} random Tier 1 E.G.O Gifts
 \yellow{+10% chance for Super Shop to appear}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="290"/>
+        <location filename="../app/common/ui_config.py" line="129"/>
         <source>buff++：
 可免费进行商店关键词刷新 \yellow{2次}
 进入第1层时，随机获得\yellow{3件}1级饰品
@@ -2930,7 +2961,7 @@ Upon entering Floor 1, gain \yellow{3} random Tier 1 E.G.O Gifts
 \yellow{+25% chance for Super Shop to appear}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="296"/>
+        <location filename="../app/common/ui_config.py" line="135"/>
         <source>buff：
 进入第1层时，人格等级 +3
 通过阶段时，人格等级 +1(最多+5)</source>
@@ -2939,7 +2970,7 @@ Upon entering Floor 1, all Identities gain 3 levels
 After clearing a floor, all Identities gain 1 level (max 5)</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="300"/>
+        <location filename="../app/common/ui_config.py" line="139"/>
         <source>buff+：
 进入第1层时，人格等级 +3
 通过阶段时，人格等级 +1\yellow{(最多+9)}</source>
@@ -2948,7 +2979,7 @@ Upon entering Floor 1, all Identities gain 3 levels
 After clearing a floor, all Identities gain 1 level \yellow{(max 9)}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="304"/>
+        <location filename="../app/common/ui_config.py" line="143"/>
         <source>buff++：
 进入第1层时，人格等级 +3
 \yellow{进入第6层时，人格等级 +3}
@@ -2959,7 +2990,7 @@ Upon entering Floor 1, all Identities gain 3 levels
 After clearing a floor, all Identities gain 1 level \yellow{(max 9)}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="310"/>
+        <location filename="../app/common/ui_config.py" line="149"/>
         <source>buff：
 最大速度值 +2
 获得1层 拼点威力提升
@@ -2972,7 +3003,7 @@ Gain 1 Damage Up
 Gain 1 Protection</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="314"/>
+        <location filename="../app/common/ui_config.py" line="153"/>
         <source>buff+：
 最大速度值 \yellow{+3}
 获得\yellow{2层} 拼点威力提升
@@ -2985,7 +3016,7 @@ Gain 1 Damage Up
 Gain 1 Protection</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="318"/>
+        <location filename="../app/common/ui_config.py" line="157"/>
         <source>buff++：
 最大速度值 \yellow{+3}
 获得\yellow{2层} 拼点威力提升
@@ -2998,7 +3029,7 @@ Gain \yellow{2} Damage Up
 Gain \yellow{2} Protection</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="324"/>
+        <location filename="../app/common/ui_config.py" line="163"/>
         <source>buff：
 进入商店时，随机获得1件3级及以下的合成/售卖专用饰品
 进入第3层时，随机获得1件3级饰品
@@ -3009,7 +3040,7 @@ Upon entering Floor 3, gain 1 random Tier 3 E.G.O Gift
 When fusing, gain a random additional E.G.O Gift 2 Tiers below the fusion result (must be Tier 3 or higher) (once per Shop)</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="328"/>
+        <location filename="../app/common/ui_config.py" line="167"/>
         <source>buff+：
 进入商店时，随机获得1件3级及以下的合成・售卖专用E.G.O饰品
 第5层及以下：\yellow{1~3级}
@@ -3024,7 +3055,7 @@ Upon entering Floor 3 \yellow{and Floor 5}, gain 1 random Tier 3 E.G.O Gift from
 When fusing, gain a random additional E.G.O Gift 2 Tiers below the fusion result (must be Tier 3 or higher) (once per Shop)</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="332"/>
+        <location filename="../app/common/ui_config.py" line="171"/>
         <source>buff++：
 进入商店时，随机获得1件3级及以下的合成・售卖专用E.G.O饰品
 第5层及以下：\yellow{2~3级}
@@ -3039,7 +3070,7 @@ Upon entering Floors 3, 5, \yellow{and 7}, gain 1 random Tier \yellow{4} E.G.O G
 When fusing, gain a random additional E.G.O Gift \yellow{1 Tier below} the fusion result (must be Tier 3 or higher) (once per Shop)</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="338"/>
+        <location filename="../app/common/ui_config.py" line="177"/>
         <source>buff：
 主题卡包出现数量 +1
 初始饰品可选择数 +1
@@ -3052,7 +3083,7 @@ Upon entry, choose 1 Tier 3 E.G.O Gift for the selected Keyword (if no remaining
 Upon entry, gain 1 Dark Vestige</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="342"/>
+        <location filename="../app/common/ui_config.py" line="181"/>
         <source>buff+：
 主题卡包出现数量 +1
 初始饰品可选择数 +1
@@ -3065,7 +3096,7 @@ Upon entry, choose \yellow{2} Tier 3 E.G.O Gifts for the selected Keyword (if no
 Upon entry, gain 1 Dark Vestige and \yellow{1 Faint Vestige}</translation>
     </message>
     <message>
-        <location filename="../app/common/ui_config.py" line="346"/>
+        <location filename="../app/common/ui_config.py" line="185"/>
         <source>buff++：
 主题卡包出现数量 +1
 初始饰品可选择数 +1
@@ -3081,30 +3112,32 @@ Upon entry, gain 1 Dark Vestige, \yellow{1 Faint Vestige}, and \yellow{1 Twinkli
 <context>
     <name>SwitchSettingCard</name>
     <message>
-        <location filename="../app/base_combination.py" line="849"/>
-        <location filename="../app/base_combination.py" line="869"/>
-        <location filename="../app/base_combination.py" line="872"/>
+        <location filename="../app/setting_interface.py" line="503"/>
+        <location filename="../app/base_combination.py" line="930"/>
+        <location filename="../app/base_combination.py" line="950"/>
+        <location filename="../app/base_combination.py" line="953"/>
         <source>关</source>
         <translation>Off</translation>
     </message>
     <message>
-        <location filename="../app/base_combination.py" line="869"/>
-        <location filename="../app/base_combination.py" line="872"/>
+        <location filename="../app/setting_interface.py" line="502"/>
+        <location filename="../app/base_combination.py" line="950"/>
+        <location filename="../app/base_combination.py" line="953"/>
         <source>开</source>
         <translation>On</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="375"/>
+        <location filename="../app/setting_interface.py" line="376"/>
         <source>加入预览版更新渠道</source>
         <translation>Join the Preview Update Channel</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="130"/>
+        <location filename="../app/setting_interface.py" line="131"/>
         <source>自动困难模式</source>
         <translation>Auto Hard Mode</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="134"/>
+        <location filename="../app/setting_interface.py" line="135"/>
         <source>每周自动将前三场镜牢设置为困难模式执行，请确认启用了“困牢单次加成”功能</source>
         <translation>Run the first three Mirror Dungeons each week in Hard Mode. Turn on “Use One Weekly Bonus per Hard Run.”</translation>
     </message>
@@ -3117,59 +3150,133 @@ Upon entry, gain 1 Dark Vestige, \yellow{1 Faint Vestige}, and \yellow{1 Twinkli
         <translation type="vanished">The game window can stay in the background. &lt;font color=red&gt;Keep it unminimized.&lt;/font&gt;</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="163"/>
+        <location filename="../app/setting_interface.py" line="164"/>
         <source>内存占用保护</source>
         <translation>Memory Usage Protection</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="167"/>
+        <location filename="../app/setting_interface.py" line="168"/>
         <source>自动检测电脑&lt;font color=red&gt;总内存占用&lt;/font&gt;，超过90%执行内存清理，防止崩溃，可能略微影响脚本速度</source>
         <translation>When &lt;font color=red&gt;total system memory usage&lt;/font&gt; exceeds 90%, AALC frees memory to help prevent crashes. This may slow down scripts.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="184"/>
+        <location filename="../app/setting_interface.py" line="185"/>
         <source>使用模拟器</source>
         <translation>Use an Emulator</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="269"/>
+        <location filename="../app/setting_interface.py" line="270"/>
         <source>开机时启动 AALC</source>
         <translation>Start AALC on Startup</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="308"/>
+        <location filename="../app/setting_interface.py" line="309"/>
         <source>最小化到托盘</source>
         <translation>Minimize to System Tray</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="312"/>
+        <location filename="../app/setting_interface.py" line="313"/>
         <source>开启后，最小化时将隐藏到系统托盘</source>
         <translation>AALC moves to the system tray when minimized.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="402"/>
+        <location filename="../app/setting_interface.py" line="403"/>
         <source>自动更新图片资源</source>
         <translation>Automatically Update Image Resources</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="477"/>
+        <location filename="../app/setting_interface.py" line="478"/>
         <source>运行时保持屏幕唤醒</source>
         <translation>Keep the Screen Awake During Tasks</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="481"/>
+        <location filename="../app/setting_interface.py" line="482"/>
         <source>任务运行中阻止系统休眠与锁屏；任务结束、停止或异常退出后会自动恢复系统默认策略</source>
         <translation>Keeps Windows awake and unlocked during a task. Normal sleep and lock settings resume afterward.</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="487"/>
+        <location filename="../app/setting_interface.py" line="495"/>
         <source>HDR 检测警告</source>
         <translation>HDR Detection Warning</translation>
     </message>
     <message>
-        <location filename="../app/setting_interface.py" line="491"/>
+        <location filename="../app/setting_interface.py" line="501"/>
         <source>任务启动时检测游戏所在显示器的 HDR 状态；开启 HDR 时提示可能发生图像识别问题</source>
         <translation>Checks HDR on the game&apos;s display when a task starts and warns about possible image recognition issues.</translation>
+    </message>
+</context>
+<context>
+    <name>TaskPage</name>
+    <message>
+        <location filename="../app/page_card.py" line="71"/>
+        <source>以下设置对所有任务生效</source>
+        <translation>The settings below apply to all tasks</translation>
+    </message>
+</context>
+<context>
+    <name>TaskQueue</name>
+    <message>
+        <location filename="../app/task_queue/queue_row.py" line="236"/>
+        <source>窗口设置</source>
+        <translation>Window Settings</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_panel.py" line="114"/>
+        <source>添加</source>
+        <translation>Add</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_view.py" line="233"/>
+        <location filename="../app/task_queue/texts.py" line="17"/>
+        <source>重命名</source>
+        <translation>Rename</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_view.py" line="235"/>
+        <location filename="../app/task_queue/texts.py" line="16"/>
+        <source>复制</source>
+        <translation>Copy</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_view.py" line="237"/>
+        <source>上移</source>
+        <translation>Move Up</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_view.py" line="240"/>
+        <source>下移</source>
+        <translation>Move Down</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_view.py" line="243"/>
+        <location filename="../app/task_queue/texts.py" line="18"/>
+        <source>删除</source>
+        <translation>Delete</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_view.py" line="253"/>
+        <source>添加任务</source>
+        <translation>Add Task</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/texts.py" line="9"/>
+        <source>日常任务</source>
+        <translation>Daily Tasks</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/texts.py" line="10"/>
+        <source>领取奖励</source>
+        <translation>Claim Rewards</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/texts.py" line="11"/>
+        <source>狂气换体</source>
+        <translation>Refill Enkephalin</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/texts.py" line="12"/>
+        <source>镜牢</source>
+        <translation>Mirror Dungeon</translation>
     </message>
 </context>
 <context>
@@ -3443,15 +3550,15 @@ Upon entry, gain 1 Dark Vestige, \yellow{1 Faint Vestige}, and \yellow{1 Twinkli
 <context>
     <name>ThemePackCard</name>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="387"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="390"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="510"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="386"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="389"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="509"/>
         <source>无图片</source>
         <translation>No Image</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="409"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="507"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="408"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="506"/>
         <source>权重:</source>
         <translation>Weight:</translation>
     </message>
@@ -3459,10 +3566,10 @@ Upon entry, gain 1 Dark Vestige, \yellow{1 Faint Vestige}, and \yellow{1 Twinkli
 <context>
     <name>ThemePackSettingDialog</name>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="527"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="583"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1177"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1178"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="526"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="582"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1179"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1180"/>
         <source>主题包权重配置</source>
         <translation>Theme Pack Weight Configuration</translation>
     </message>
@@ -3471,8 +3578,8 @@ Upon entry, gain 1 Dark Vestige, \yellow{1 Faint Vestige}, and \yellow{1 Twinkli
         <translation type="vanished">Positive weights increase priority. Negative weights discourage selection. A weight of 0 gives no preference.</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="592"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1185"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="591"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1187"/>
         <source>权重说明: 正数=优先选择(值越大优先级越高), 负数=避免选择, 0=无特殊偏好
 优选阈值说明: 当主题包权重大于或等于优选阈值时，会被优先选中
 保存时会自动同步其他语言配置权重 (如有)</source>
@@ -3481,181 +3588,181 @@ Theme Packs at or above the priority threshold take precedence.
 Saving also syncs weights across any other language configurations.</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="603"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1186"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="602"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1188"/>
         <source>优选阈值</source>
         <translation>Priority Threshold</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="616"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1187"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="615"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1189"/>
         <source>普通模式主题包</source>
         <translation>Normal Mode Theme Packs</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="623"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1188"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="622"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1190"/>
         <source>困难模式主题包</source>
         <translation>Hard Mode Theme Packs</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="637"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1189"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="636"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1191"/>
         <source>批量操作</source>
         <translation>Batch Operations</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="641"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1190"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="640"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1192"/>
         <source>重置为默认</source>
         <translation>Reset to Defaults</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="645"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1191"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="644"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1193"/>
         <source>拉取全局配置</source>
         <translation>Fetch Global Configuration</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="649"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1192"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="648"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1194"/>
         <source>全部设为 -5</source>
         <translation>Set All to -5</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="659"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1193"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="658"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1195"/>
         <source>导出</source>
         <translation>Export</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="664"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1194"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="663"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1196"/>
         <source>导入</source>
         <translation>Import</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="670"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1195"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="669"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1197"/>
         <source>导出配置码</source>
         <translation>Export Configuration Code</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="675"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1136"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1196"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="674"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1138"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1198"/>
         <source>导入配置码</source>
         <translation>Import Configuration Code</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="681"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1197"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="680"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1199"/>
         <source>保存并关闭</source>
         <translation>Save and Close</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="685"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1198"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="684"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1200"/>
         <source>关闭</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1017"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1019"/>
         <source>导出主题包权重</source>
         <translation>Export Theme Pack Weights</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1027"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1123"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1029"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1125"/>
         <source>导出成功</source>
         <translation>Export Successful</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1028"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1030"/>
         <source>主题包权重已导出到: </source>
         <translation>Theme Pack weights exported to: </translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1037"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1127"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1039"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1129"/>
         <source>导出失败</source>
         <translation>Export Failed</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1038"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1040"/>
         <source>无法导出主题包权重，请检查日志</source>
         <translation>Couldn&apos;t export the Theme Pack weights. Check the logs.</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1051"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1053"/>
         <source>导入主题包权重</source>
         <translation>Import Theme Pack Weights</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1058"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1142"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1060"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1144"/>
         <source>确认导入</source>
         <translation>Confirm Import</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1058"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1060"/>
         <source>导入将覆盖当前主题包权重设置，是否继续？</source>
         <translation>Importing will overwrite the current Theme Pack weights. Continue?</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1094"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1158"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1096"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1160"/>
         <source>导入成功</source>
         <translation>Import Successful</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1095"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1097"/>
         <source>主题包权重已导入并应用</source>
         <translation>Theme Pack weights imported and applied.</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1104"/>
-        <location filename="../app/theme_pack_setting_interface.py" line="1162"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1106"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1164"/>
         <source>导入失败</source>
         <translation>Import Failed</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1105"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1107"/>
         <source>无法导入主题包权重，请检查文件格式和日志</source>
         <translation>Couldn&apos;t import the Theme Pack weights. Check the file format and logs.</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1123"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1125"/>
         <source>配置码已复制到剪贴板</source>
         <translation>Configuration code copied to clipboard.</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1127"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1129"/>
         <source>无法导出配置码</source>
         <translation>Couldn&apos;t export the configuration code.</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1142"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1144"/>
         <source>导入将覆盖当前主题包权重设置</source>
         <translation>Importing will overwrite the current Theme Pack weights.</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1158"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1160"/>
         <source>主题包权重已导入</source>
         <translation>Theme Pack weights imported.</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1162"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1164"/>
         <source>无法解析配置码</source>
         <translation>Couldn&apos;t read the configuration code.</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1212"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1214"/>
         <source>存在未保存修改</source>
         <translation>Unsaved Changes</translation>
     </message>
     <message>
-        <location filename="../app/theme_pack_setting_interface.py" line="1213"/>
+        <location filename="../app/theme_pack_setting_interface.py" line="1215"/>
         <source>关闭后将丢失未保存的修改，是否继续？</source>
         <translation>Closing will discard your unsaved changes. Continue?</translation>
     </message>
@@ -3675,22 +3782,22 @@ Saving also syncs weights across any other language configurations.</translation
 <context>
     <name>ToSettingButton</name>
     <message>
-        <location filename="../app/base_tools.py" line="274"/>
+        <location filename="../app/base_tools.py" line="282"/>
         <source>命名</source>
         <translation>Rename</translation>
     </message>
     <message>
-        <location filename="../app/base_tools.py" line="275"/>
+        <location filename="../app/base_tools.py" line="283"/>
         <source>删除</source>
         <translation>Delete</translation>
     </message>
     <message>
-        <location filename="../app/base_tools.py" line="276"/>
+        <location filename="../app/base_tools.py" line="284"/>
         <source>复制</source>
         <translation>Copy</translation>
     </message>
     <message>
-        <location filename="../app/base_tools.py" line="277"/>
+        <location filename="../app/base_tools.py" line="285"/>
         <source>粘贴</source>
         <translation>Paste</translation>
     </message>
@@ -3718,12 +3825,12 @@ Release notes:</translation>
         <translation>Close AALC</translation>
     </message>
     <message>
-        <location filename="../tasks/base/script_task_scheme.py" line="409"/>
+        <location filename="../tasks/base/script_task_scheme.py" line="378"/>
         <source>AALC 运行结束</source>
         <translation>AALC Run Complete</translation>
     </message>
     <message>
-        <location filename="../tasks/base/script_task_scheme.py" line="410"/>
+        <location filename="../tasks/base/script_task_scheme.py" line="379"/>
         <source>所有任务已完成</source>
         <translation>All tasks are complete.</translation>
     </message>

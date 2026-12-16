@@ -1,12 +1,13 @@
 from typing import Callable, Union
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QSize, Qt, Signal
+from PySide6.QtGui import QIcon, QPainter
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -20,20 +21,23 @@ from qfluentwidgets import (
     LineEdit,
     PushButton,
     RoundMenu,
+    SimpleCardWidget,
     SpinBox,
     SplitToolButton,
-    ToggleToolButton,
     ToolButton,
     ToolTipFilter,
     ToolTipPosition,
-    isDarkTheme,
-    qconfig,
+    TransparentToolButton,
+    themeColor,
 )
 from qfluentwidgets import FluentIcon as FIF
 from qfluentwidgets.components.settings.setting_card import SettingIconWidget
 
 from app import *
-from app.common.ui_config import get_setting_layout_style
+from app.common.bindings import FieldObserver, show_spin_value
+from app.common.icons import AppIcons, LiveColoredIcon
+from app.common.theme import Radius, Spacing, theme_palette
+from app.common.value_store import ValueStore
 from module.config import cfg
 
 
@@ -48,9 +52,10 @@ class BaseLayout(QFrame):
         self.hBoxLayout.setAlignment(Qt.AlignCenter)
 
 
-class BaseSettingLayout(QFrame):
+class BaseSettingLayout(SimpleCardWidget):
     def __init__(self, box_type=0, parent=None):
         super().__init__(parent=parent)
+        self.setContentsMargins(Spacing.S, Spacing.S, Spacing.S, Spacing.S)
         if box_type == 0:
             pass
         elif box_type == 1:
@@ -59,23 +64,6 @@ class BaseSettingLayout(QFrame):
         else:
             self.BoxLayout = QVBoxLayout(self)
             self.BoxLayout.setContentsMargins(0, 0, 0, 0)
-
-        # 监听主题变化
-        self._apply_theme_style()
-        qconfig.themeChanged.connect(self._apply_theme_style)
-
-    def _apply_theme_style(self):
-        style = get_setting_layout_style(isDarkTheme())
-        self.setStyleSheet(
-            f"""
-            BaseSettingLayout {{
-                border: {style["border"]}; /* 边框 */
-                border-radius: 5px; /* 圆角 */
-                padding: 10px;   /* 内边距 */
-                background-color: transparent; /* 背景透明 */
-            }}
-        """
-        )
 
     def add(self, tool):
         if isinstance(tool, QWidget):
@@ -115,36 +103,48 @@ class BaseCheckBox(BaseLayout):
         icon_size=16,
         tips=None,
         temporary=False,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent=parent)
         self.config_name = config_name
         self.setObjectName(config_name)
         self.temporary = temporary
+        self._explicit_store = store is not None
+        self.store: ValueStore = store if store is not None else cfg
 
         if icon:
             self.iconLabel = SettingIconWidget(icon, self)
             self.iconLabel.setFixedSize(icon_size, icon_size)
             self.hBoxLayout.addWidget(self.iconLabel, 0, Qt.AlignLeft)
-            self.hBoxLayout.addSpacing(5)
+            self.hBoxLayout.addSpacing(Spacing.XS)
 
         self.check_box_title = title
         self.tips = tips
         self.check_box = RightClickCheckBox(title, self)
         self.check_box.installEventFilter(
-            ToolTipFilter(self.check_box, showDelay=0, position=ToolTipPosition.BOTTOM_LEFT)
+            ToolTipFilter(self.check_box, showDelay=0, position=ToolTipPosition.TOP_LEFT)
         )
 
         self.hBoxLayout.addWidget(self.check_box, 0, Qt.AlignLeft)
-        self.hBoxLayout.addSpacing(16)
+        self.hBoxLayout.addSpacing(Spacing.L)
         if not center:
             self.hBoxLayout.setAlignment(Qt.AlignLeft)
 
-        if cfg.get_value(self.config_name) is not None:
-            if temporary and cfg.get_value(self.config_name) < 2:
+        if store is not None:
+            FieldObserver(self, store, config_name, self.load)
+            self.load()
+        else:
+            self._load_initial_state()
+        self.check_box.toggled.connect(self.on_toggle)
+
+    def _load_initial_state(self) -> None:
+        value = cfg.get_value(self.config_name)
+        if value is not None:
+            if self.temporary and value < 2:
                 self.check_box.setChecked(False)
                 self.on_toggle(False)
             else:
-                self.check_box.setChecked(cfg.get_value(self.config_name))
+                self.check_box.setChecked(value)
         elif "the_team_" in self.config_name:
             number = int(self.config_name.split("_")[-1])
             teams_be_select = cfg.get_value("teams_be_select")
@@ -153,12 +153,17 @@ class BaseCheckBox(BaseLayout):
         elif self.config_name in all_sinners_name:
             mediator.sinner_be_selected.emit()
 
-        self.check_box.toggled.connect(self.on_toggle)
+    def load(self) -> None:
+        value = self.store.get_value(self.config_name)
+        with QSignalBlocker(self.check_box):
+            self.check_box.setChecked(bool(value))
 
     def set_checked(self, checked):
         self.check_box.toggled.disconnect(self.on_toggle)
-        self.check_box.setChecked(checked)
-        self.check_box.toggled.connect(self.on_toggle)
+        try:
+            self.check_box.setChecked(bool(checked))
+        finally:
+            self.check_box.toggled.connect(self.on_toggle)
 
     def set_box_enabled(self, b: bool):
         self.check_box.setEnabled(b)
@@ -171,6 +176,11 @@ class BaseCheckBox(BaseLayout):
 
     def on_toggle(self, checked):
         right_clicked = self.check_box.right_clicked
+        if self._explicit_store:
+            value = 2 * checked if self.temporary and right_clicked else checked
+            self.store.set_value(self.config_name, value)
+            self.load()
+            return
         if cfg.get_value(self.config_name) is not None:
             if self.temporary and right_clicked is True:
                 checked = 2 * checked
@@ -206,7 +216,6 @@ class NormalTextButton(BaseButton):
 
     def __init__(self, button_text, config_name, tactics=1, parent=None):
         super().__init__(config_name, parent=parent)
-        self.setFixedHeight(100)
 
         self.text = button_text
         self.button = PushButton(button_text, self)
@@ -235,15 +244,14 @@ class ToSettingButton(BaseButton):
     def __init__(
         self,
         config_name,
-        icon: Union[str, QIcon, FluentIconBase, None] = FIF.SETTING,
+        icon: Union[str, QIcon, FluentIconBase, None] = AppIcons.SETTING,
         parent=None,
     ):
         super().__init__(config_name, parent=parent)
 
-        self.setFixedHeight(30)
-        self.setFixedWidth(50)
-
         self.button = SplitToolButton(icon, self)
+        if icon is AppIcons.SETTING:
+            use_gear_icon(self.button.button)
 
         self.menu = RoundMenu(parent=self)
         self.edit_name = Action(FIF.EDIT, "命名")
@@ -277,19 +285,77 @@ class ToSettingButton(BaseButton):
         self.paste_settings.setText(self.tr("粘贴"))
 
 
+# 齿轮图形占 svg 宽度的 5/6，22px 时画出来约 18px，和 CheckBox 的勾选框一样大；
+# 用 20px 版 svg 是因为 16px 版放大后线条偏粗
+GEAR_ICON_SIZE = 22
+
+
+class _GearIconFilter(QObject):
+    def eventFilter(self, button, event):
+        if event.type() == QEvent.Enter:
+            _sync_gear_icon(button, hovered=True)
+        elif event.type() in (QEvent.Leave, QEvent.Hide):
+            _sync_gear_icon(button, hovered=False)
+        return False
+
+
+_GEAR_REST = LiveColoredIcon(AppIcons.SETTING, lambda: theme_palette().icon_secondary)
+_GEAR_HOVER = LiveColoredIcon(AppIcons.SETTING, themeColor)
+_GEAR_SELECTED = LiveColoredIcon(AppIcons.SETTING_FILLED, themeColor)
+
+
+def _sync_gear_icon(button: ToolButton, hovered: bool) -> None:
+    if button.isChecked():
+        button.setIcon(_GEAR_SELECTED)
+    else:
+        button.setIcon(_GEAR_HOVER if hovered and button.isEnabled() else _GEAR_REST)
+
+
+def use_gear_icon(button: ToolButton) -> None:
+    """齿轮平时画灰色空心，鼠标移上去时画强调色空心，选中时画强调色实心"""
+    button.setIconSize(QSize(GEAR_ICON_SIZE, GEAR_ICON_SIZE))
+    _sync_gear_icon(button, hovered=False)
+    button._gear_icon_filter = _GearIconFilter(button)
+    button.installEventFilter(button._gear_icon_filter)
+    button.toggled.connect(lambda: _sync_gear_icon(button, hovered=button.underMouse()))
+
+
+class HoverRow(QFrame):
+    """鼠标移到这一行（含子控件）上时整行画一层圆角浅底"""
+
+    def enterEvent(self, e):
+        self.update()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.update()
+        super().leaveEvent(e)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if not self.underMouse():
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(theme_palette().fill_hover)
+        painter.drawRoundedRect(self.rect(), Radius.CONTROL, Radius.CONTROL)
+
+
 class ChangePageButton(BaseButton):
     def __init__(
         self,
         config_name,
-        icon: Union[str, QIcon, FluentIconBase, None] = FIF.SETTING,
+        icon: Union[str, QIcon, FluentIconBase, None] = AppIcons.SETTING,
         parent=None,
     ):
         super().__init__(config_name, parent=parent)
 
-        self.setFixedHeight(30)
-        self.setFixedWidth(50)
-
-        self.button = ToggleToolButton(icon, self)
+        # 不用 ToggleToolButton：它选中时铺满强调色底，齿轮选中时自己画成强调色实心
+        self.button = TransparentToolButton(icon, self)
+        self.button.setCheckable(True)
+        if icon is AppIcons.SETTING:
+            use_gear_icon(self.button)
         toggle_button_group[config_name] = self.button
         self.button.clicked.connect(self.on_click)
 
@@ -311,15 +377,14 @@ class SettingTeamsButton(BaseButton):
     def __init__(
         self,
         config_name,
-        icon: Union[str, QIcon, FluentIconBase, None] = FIF.SETTING,
+        icon: Union[str, QIcon, FluentIconBase, None] = AppIcons.SETTING,
         parent=None,
     ):
         super().__init__(config_name, parent=parent)
 
-        self.setFixedHeight(30)
-        self.setFixedWidth(50)
-
         self.button = ToolButton(icon, self)
+        if icon is AppIcons.SETTING:
+            use_gear_icon(self.button)
         self.button.clicked.connect(self.on_click)
 
         self.hBoxLayout.addWidget(self.button)
@@ -334,21 +399,14 @@ class BaseLabel(BaseLayout):
         self.config_name = config_name
         self.label = BodyLabel(config_name)
         self.text = config_name
-        self.label.setFont(QFont("Microsoft YaHei UI", 12))
-        if cfg.zoom_scale != 0:
-            self.label.setStyleSheet("font-size: 16px;")
         self.hBoxLayout.addWidget(self.label, Qt.AlignLeft)
-        self.hBoxLayout.setContentsMargins(5, 0, 0, 0)
-        self.setFixedHeight(25)
-
-        self.__on_theme_changed()
-        qconfig.themeChanged.connect(self.__on_theme_changed)
+        self.hBoxLayout.setContentsMargins(Spacing.XS, 0, 0, 0)
 
     def add_icon(self, icon):
         self.iconLabel = SettingIconWidget(icon, self)
         self.iconLabel.setFixedSize(20, 20)
         self.hBoxLayout.insertWidget(0, self.iconLabel)
-        self.hBoxLayout.insertSpacing(1, 16)
+        self.hBoxLayout.insertSpacing(1, Spacing.L)
 
     def retranslateUi(self):
         self.label.setText(self.tr(self.text))
@@ -356,16 +414,6 @@ class BaseLabel(BaseLayout):
     def setText(self, text):
         self.label.setText(text)
         self.label.repaint()
-
-    def __on_theme_changed(self, theme: str = "AUTO"):
-        # Preserve zoom-based font size when updating theme-dependent color
-        base_style = ""
-        if cfg.zoom_scale != 0:
-            base_style += "font-size: 16px; "
-        if isDarkTheme():
-            self.label.setStyleSheet(f"{base_style}color: white;")
-        else:
-            self.label.setStyleSheet(f"{base_style}color: black;")
 
 
 class RightClickComboBox(ComboBox):
@@ -393,43 +441,57 @@ class BaseComboBox(BaseLayout):
         combo_box_width: int | None = None,
         tool_tip_delay: int = 0,
         parent=None,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent=parent)
         self.setObjectName(config_name)
         self.config_name = config_name
+        self._explicit_store = store is not None
+        self.store: ValueStore = store if store is not None else cfg
         self.items = None
         self.item_text = None
         self.combo_box = RightClickComboBox(self)
         self.hBoxLayout.addWidget(self.combo_box, stretch=1)
-        self.setFixedHeight(30)
-        self.installEventFilter(ToolTipFilter(self, showDelay=tool_tip_delay, position=ToolTipPosition.BOTTOM_LEFT))
+        self.installEventFilter(ToolTipFilter(self, showDelay=tool_tip_delay, position=ToolTipPosition.TOP_LEFT))
         if combo_box_width and isinstance(combo_box_width, int):
             self.combo_box.setFixedWidth(combo_box_width)
 
+        if store is not None:
+            FieldObserver(self, store, config_name, self.load)
+
         self.combo_box.currentIndexChanged.connect(self.on_change)
+
+    def load(self) -> None:
+        if not self.items:
+            return
+        saved_value = self.store.get_value(self.config_name)
+        index = next((i for i, value in enumerate(self.items.values()) if value == saved_value), -1)
+        if index < 0 and not self._explicit_store:
+            return
+        with QSignalBlocker(self.combo_box):
+            self.combo_box.setCurrentIndex(index)
 
     def add_items(self, items, item_text: Callable[["BaseComboBox", int], str] | None = None):
         """item_text 用选项的值生成译文，用于带数字、不能逐条翻译的选项。"""
         self.item_text = item_text
-        self.combo_box.currentIndexChanged.disconnect(self.on_change)
-        self.combo_box.addItems(items)
         self.items = items
-        saved_value = cfg.get_value(self.config_name)
-        if saved_value is not None:
-            items_list = list(items.items())
-            for i, (_, value) in enumerate(items_list):
-                if value == saved_value:
-                    self.combo_box.setCurrentIndex(i)
-                    break
-        self.combo_box.currentIndexChanged.connect(self.on_change)
+        with QSignalBlocker(self.combo_box):
+            self.combo_box.addItems(items)
+        self.load()
 
     def times_text(self, count: int) -> str:
         # lupdate 只把 self.tr 的带数量写法识别为复数条目
         return self.tr("%n 次", "", count)
 
     def on_change(self, index):
+        if not self.items or not 0 <= index < len(self.items):
+            return
         items_list = list(self.items.items())
         value = items_list[index][1]
+        if self._explicit_store:
+            self.store.set_value(self.config_name, value)
+            self.load()
+            return
         if cfg.get_value(self.config_name) is not None:
             cfg.set_value(self.config_name, value)
         else:
@@ -453,10 +515,25 @@ class BaseComboBox(BaseLayout):
             self.setToolTip(self.tr(self.toolTip()))
 
 
+def keep_arrows_out_of_tab_order(spin_box: QWidget) -> None:
+    for arrow in spin_box.findChildren(QToolButton):
+        arrow.setFocusPolicy(Qt.NoFocus)
+
+
 class BaseSpinBox(BaseLayout):
-    def __init__(self, config_name, parent=None, double=False, min_value=0, min_step=1):
+    def __init__(
+        self,
+        config_name,
+        parent=None,
+        double=False,
+        min_value=0,
+        min_step=1,
+        store: ValueStore | None = None,
+    ):
         super().__init__(parent=parent)
         self.config_name = config_name
+        self._explicit_store = store is not None
+        self.store: ValueStore = store if store is not None else cfg
         if double:
             self.spin_box = DoubleSpinBox(self)
             min_value = 0.01
@@ -464,17 +541,28 @@ class BaseSpinBox(BaseLayout):
         else:
             self.spin_box = SpinBox(self)
         self.hBoxLayout.addWidget(self.spin_box, stretch=1)
-        self.setFixedHeight(50)
         self.spin_box.setMinimum(min_value)
         self.spin_box.setSingleStep(min_step)
         self.spin_box.setAlignment(Qt.AlignCenter)
+        keep_arrows_out_of_tab_order(self.spin_box)
 
-        if cfg.get_value(self.config_name) is not None:
-            self.spin_box.setValue(cfg.get_value(self.config_name))
+        if store is not None:
+            FieldObserver(self, store, config_name, self.load)
 
+        self.load()
         self.spin_box.valueChanged.connect(self.value_changed)
 
+    def load(self) -> None:
+        value = self.store.get_value(self.config_name)
+        if value is not None or self._explicit_store:
+            with QSignalBlocker(self.spin_box):
+                show_spin_value(self.spin_box, value)
+
     def value_changed(self):
+        if self._explicit_store:
+            self.store.set_value(self.config_name, self.spin_box.value())
+            self.load()
+            return
         if cfg.get_value(self.config_name) is not None:
             cfg.set_value(self.config_name, self.spin_box.value())
 
