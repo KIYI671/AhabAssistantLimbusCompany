@@ -116,20 +116,20 @@ class AdbInput:
 
     def press(self, key: Key) -> None:
         try:
-            command = f"input keyevent {key_list[key]}"
-            self._shell("按键", command)
+            self._shell("按键", f"input keyevent {key_list[key]}")
         except Exception as e:
             log.error(f"输入失败：{e}")
+            raise
 
     def type_text(self, text: str) -> None:
         if not text:
             log.warning("未提供要输入的文本")
             return
-        command = ["input", "text", text.replace(" ", "%s")]
         try:
-            self._shell("输入文本", command)
+            self._shell("输入文本", ["input", "text", text.replace(" ", "%s")])
         except Exception as e:
             log.error(f"输入文本失败：{e}")
+            raise
 
 
 class BlueStacksTouch:
