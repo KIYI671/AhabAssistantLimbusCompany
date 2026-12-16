@@ -31,7 +31,10 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=add_data,
-    hiddenimports=[],
+    hiddenimports=[
+        # 桌面分身：CredRead 读取凭据时 pywin32 会动态导入 win32timezone
+        'win32timezone',
+    ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
