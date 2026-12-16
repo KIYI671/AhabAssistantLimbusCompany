@@ -45,6 +45,7 @@ class Interactions:
 
     def wait_pause(self) -> None:
         if self.check_pause():
+            log.info("AALC 已暂停")
             self._running.wait()
             self._restore_time = time()
 
