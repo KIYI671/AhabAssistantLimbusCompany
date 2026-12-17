@@ -82,7 +82,7 @@ def test_saved_team_restores_selection_and_keeps_edits_local_until_save() -> Non
         assert turns.isEnabled()
         assert turns.currentText() == "3"
 
-        QTest.mouseClick(card.sinner_YiSang, Qt.MouseButton.LeftButton)
+        QTest.mouseClick(card.sinner_selects["YiSang"], Qt.MouseButton.LeftButton)
         defense.click()
         assert not turns.isEnabled()
         assert card.team_setting.defense_for_solo is False
