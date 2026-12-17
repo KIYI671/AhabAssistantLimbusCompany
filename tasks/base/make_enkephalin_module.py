@@ -241,6 +241,9 @@ def make_enkephalin_if_bar_not_empty(checks: int = 2, interval: float = 0.5, thr
     高于阈值说明体力条是空的，无事发生；低于阈值说明体力条里有体力（含升级补满），换一次饼。
     只在任务结束回到主界面的位置调用，其余时间不做该检测。
     """
+    if cfg.skip_enkephalin:
+        # 关闭自动换饼时直接跳过，避免白做两次识别和中间的等待
+        return False
     for index in range(checks):
         if not auto.find_element(
             "enkephalin/enkephalin_bar_assets.png", threshold=threshold, take_screenshot=index > 0
