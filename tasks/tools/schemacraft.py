@@ -410,6 +410,18 @@ class SchemacraftRunner:
             py = round(CLEAR_MAP_HOVER[1] * height / 1440)
             auto.mouse_to_blank((left + px, top + py))
 
+    @staticmethod
+    def has_wrapped_results(frame: SchemacraftFrame) -> bool:
+        # 新版英文结算标题分为两行。先检查标题、经验和确认按钮的蓝色区域，避免每帧调用 OCR。
+        title_box = (40, 32, 310, 155)
+        if (
+            frame.blue_fraction(title_box) < 0.07
+            or frame.blue_fraction((306, 82, 670, 122)) < 0.10
+            or not frame.bottom_right_button_ready((2110, 1240, 2450, 1360))
+        ):
+            return False
+        return "".join(frame.read_text(title_box).lower().split()) == "finalbattleresults"
+
     def next_action(self, frame: SchemacraftFrame):
         if position := (
             frame.find("tutorial_back_assets", threshold=0.93)
@@ -429,7 +441,7 @@ class SchemacraftRunner:
             return None
         if frame.find("pass_level_up_assets"):
             return "确认通行证经验", PASS_CONFIRM
-        if frame.find("final_battle_results_assets"):
+        if frame.find("final_battle_results_assets") or self.has_wrapped_results(frame):
             self.log_node()
             self.waiting_for_battle = False
             self.checked_lobby_limit = False
