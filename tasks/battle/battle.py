@@ -774,7 +774,6 @@ class Battle:
                 sleep(cfg.mouse_action_interval if cfg.simulator else cfg.mouse_action_interval / 1.5)
             skills = [(x, y - 150 * scale) for x, y in slots]
             for attempt in range(retry_times):
-                round_started = time.perf_counter()
                 targets = []  # 仅在本轮复用，不跨重试或游戏回合保留坐标。
                 # 第一轮也先取消残留选中、复位镜头，不等整轮失败后才准备。
                 auto.mouse_click_blank()

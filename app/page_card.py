@@ -3,7 +3,7 @@ import os
 from markdown_it import MarkdownIt
 from markdown_it.common.utils import escapeHtml
 from mdit_py_plugins.anchors import anchors_plugin
-from PySide6.QtCore import QCoreApplication, Qt, QUrl
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, Qt, QUrl
 from PySide6.QtGui import (
     QColor,
     QDesktopServices,
@@ -29,7 +29,16 @@ from qfluentwidgets import (
 )
 from qfluentwidgets import FluentIcon as FIF
 
-from app import *
+from app import (
+    all_teams,
+    coutinuous_times,
+    mediator,
+    set_lunacy_to_enkephalin_options,
+    set_reduce_miscontact_options,
+    set_win_position_options,
+    set_win_size_options,
+    team_toggle_button_group,
+)
 from app.base_combination import (
     CheckBoxWithComboBox,
     LabelWithComboBox,

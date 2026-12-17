@@ -101,8 +101,9 @@ class MNTServer(object):
         # adbutils 在获取 device 时会自动检查连接，如果断连会抛出异常
         try:
             self.device = adbutils.adb.device(serial=device_id)
-        except AdbError:
-            raise RuntimeError(f"Device {device_id} not connected")
+        except AdbError as err:
+            # 显式保留 AdbError 异常链，避免 traceback 误显示为异常处理过程自身出错
+            raise RuntimeError(f"Device {device_id} not connected") from err
 
         log.debug("搜索可用端口 ...")
         self.port = self._get_port()

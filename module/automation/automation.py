@@ -113,7 +113,7 @@ class Automation(metaclass=SingletonMeta):
 
         methods = inspect.getmembers(AbstractInput, predicate=inspect.isfunction)
         for name, method in methods:
-            if name.startswith("mouse_") or name.startswith("key_") or name.startswith("input_"):
+            if name.startswith(("mouse_", "key_", "input_")):
                 method = self._run_business_interaction(name)
                 setattr(self, name, method)
         self.memory_protection = cfg.memory_protection

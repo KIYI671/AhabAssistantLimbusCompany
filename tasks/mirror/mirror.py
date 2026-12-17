@@ -835,10 +835,6 @@ class Mirror:
         starlights_X = [first_starlight[0] + (i % 5) * 400 * scale for i in range(10)]
         starlights_Y = [first_starlight[1] + (i // 5) * 480 * scale for i in range(10)]
 
-        first_single_plus = (first_starlight[0] - 80 * scale, first_starlight[1] + 320 * scale)
-        double_plus_offset = 80 * scale * 2
-        star_card_size = (400 * scale, 480 * scale)
-
         loop_count = 30
         auto.model = "clam"
         while True:
@@ -964,7 +960,7 @@ class Mirror:
             ):
                 break
 
-            if (team_system == "slash" or team_system == "pierce" or team_system == "blunt") and scroll == False:
+            if (team_system == "slash" or team_system == "pierce" or team_system == "blunt") and not scroll:
                 while slash_button := auto.find_element("mirror/road_to_mir/slash_gift_1.png"):
                     auto.mouse_drag(slash_button[0], slash_button[1], drag_time=0.2, dx=0, dy=-400)
                     sleep(0.5)
@@ -975,7 +971,7 @@ class Mirror:
                         scroll = True
                         break
 
-            if auto.click_element(f"mirror/road_to_mir/{team_system}_gift_assets.png") and select_system == False:
+            if auto.click_element(f"mirror/road_to_mir/{team_system}_gift_assets.png") and not select_system:
                 select_system = True
                 continue
 
@@ -1063,7 +1059,6 @@ class Mirror:
 
         # 体系之间的间距
         system_distance = second_point[0] - first_point[0]
-        print(system_distance)
 
         gift_box = ImageUtils.get_bbox(ImageUtils.load_image("mirror/road_to_mir/observe_ego_gift/gift_box_bbox.png"))
 
@@ -1086,7 +1081,6 @@ class Mirror:
             else:
                 system_index = [k for k, v in observe_system.items() if v == file_system][0]
 
-            print(system_index)
             # 选择体系，先点一下其他体系，再点回来，重置页面
             auto.mouse_click(first_point[0], first_point[1])
             sleep(0.5)
@@ -1233,7 +1227,6 @@ class Mirror:
                     return False
         except InputAttributeError as e:
             log.error(f"寻路出错:{e}, 尝试重进镜牢")
-            pass
         except Exception as e:
             log.error(f"寻路出错:{e}")
             return False
