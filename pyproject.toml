@@ -83,11 +83,19 @@ files = [
 ]
 
 [tool.ruff.lint]
-# 启用规则集 (E: pycodestyle, F: Pyflakes, I: isort)
-# T201: 禁止使用print进行调试
-select = ["E", "F", "I", "T201"]
+# 启用规则集 (E/W: pycodestyle, F: Pyflakes, I: isort, B: bugbear, ISC: 隐式字符串拼接,
+# LOG: logging 误用, PIE: flake8-pie, PLE: Pylint Error, PLW0127/PLW0711: 自赋值/异常逻辑误用,
+# T10: 调试断点, T20: print/pprint)
+select = ["E", "W", "F", "I", "B", "ISC", "LOG", "PIE", "PLE", "PLW0127", "PLW0711", "T10", "T20"]
 # 忽略特定的规则
-ignore = ["E501"]
+ignore = ["E501", "B007", "B905"]
+
+[tool.ruff.lint.per-file-ignores]
+# 独立 CLI 脚本允许使用 print / pprint 输出
+"scripts/*.py" = ["T20"]
+"updater.py" = ["T20"]
+# 外部直接引入的插件源码，保留原文件的 __main__ 示例输出
+"app/markdown_it_imgdiv.py" = ["T20"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"

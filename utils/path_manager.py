@@ -109,7 +109,7 @@ class PathManager(metaclass=SingletonMeta):
 
     @staticmethod
     def is_path_en_or_share(path: str) -> bool:
-        return path.endswith("/en") or path.endswith("/share")
+        return path.endswith(("/en", "/share"))
 
 
 path_manager = PathManager()

@@ -78,9 +78,11 @@ class Mirror:
 
         self.defense_first_round = team_setting.defense_first_round  # 是否第一回合全员防御
         self.defense_for_solo = team_setting.defense_for_solo  # 是否小指良单通连续防御
+        self.defense_for_solo_turns = team_setting.defense_for_solo_turns
         self.defense_for_solo_state = (
-            DefenseForSoloState(team_setting.defense_for_solo_turns) if team_setting.defense_for_solo else None
+            DefenseForSoloState(self.defense_for_solo_turns) if self.defense_for_solo else None
         )
+        self.solo_formation_attempts = 0
 
         self.start_time = time.time()
         self.first_battle = True  # 判断是否首次进入战斗，如果是则重新配队
@@ -123,6 +125,8 @@ class Mirror:
         to_log_with_time(msg, end_time - self.current_floor_start_time)
 
     def _fight(self) -> None:
+        # 真正识别到战斗界面才算编队成功；点击开始按钮可能只弹出“未选择罪人”。
+        self.solo_formation_attempts = 0
         _, elapsed = self._time_call(
             battle.fight,
             avoid_skill_3=self.avoid_skill_3,
@@ -374,7 +378,7 @@ class Mirror:
                 self.select_mirror_team()
                 continue
 
-            if battle.fail_times >= 5:
+            if battle.reached_defeat_limit(self.defense_for_solo_state):
                 battle.fail_times = 0
                 self.re_start()
                 preparing = True
@@ -384,6 +388,15 @@ class Mirror:
             if auto.find_element("teams/identify_assets.png"):
                 # 如果第一次启动脚本，还没进行编队，就先编队
                 if self.first_battle:
+                    if self.defense_for_solo:
+                        # 中途接续可能错过战败弹窗。若原出战成员均已阵亡，反复编队
+                        # 会被下面的 continue 绕过通用防卡死计数，因此单独限制重试。
+                        if self.solo_formation_attempts >= 3:
+                            log.warning("小指良单通连续编队失败，放弃本次镜牢并重开")
+                            self.re_start()
+                            preparing = True
+                            continue
+                        self.solo_formation_attempts += 1
                     team_formation(self.sinner_team)
                     self.first_battle = False
                     continue
@@ -822,10 +835,6 @@ class Mirror:
         starlights_X = [first_starlight[0] + (i % 5) * 400 * scale for i in range(10)]
         starlights_Y = [first_starlight[1] + (i // 5) * 480 * scale for i in range(10)]
 
-        first_single_plus = (first_starlight[0] - 80 * scale, first_starlight[1] + 320 * scale)
-        double_plus_offset = 80 * scale * 2
-        star_card_size = (400 * scale, 480 * scale)
-
         loop_count = 30
         auto.model = "clam"
         while True:
@@ -951,7 +960,7 @@ class Mirror:
             ):
                 break
 
-            if (team_system == "slash" or team_system == "pierce" or team_system == "blunt") and scroll == False:
+            if (team_system == "slash" or team_system == "pierce" or team_system == "blunt") and not scroll:
                 while slash_button := auto.find_element("mirror/road_to_mir/slash_gift_1.png"):
                     auto.mouse_drag(slash_button[0], slash_button[1], drag_time=0.2, dx=0, dy=-400)
                     sleep(0.5)
@@ -962,7 +971,7 @@ class Mirror:
                         scroll = True
                         break
 
-            if auto.click_element(f"mirror/road_to_mir/{team_system}_gift_assets.png") and select_system == False:
+            if auto.click_element(f"mirror/road_to_mir/{team_system}_gift_assets.png") and not select_system:
                 select_system = True
                 continue
 
@@ -1050,7 +1059,6 @@ class Mirror:
 
         # 体系之间的间距
         system_distance = second_point[0] - first_point[0]
-        print(system_distance)
 
         gift_box = ImageUtils.get_bbox(ImageUtils.load_image("mirror/road_to_mir/observe_ego_gift/gift_box_bbox.png"))
 
@@ -1073,7 +1081,6 @@ class Mirror:
             else:
                 system_index = [k for k, v in observe_system.items() if v == file_system][0]
 
-            print(system_index)
             # 选择体系，先点一下其他体系，再点回来，重置页面
             auto.mouse_click(first_point[0], first_point[1])
             sleep(0.5)
@@ -1220,7 +1227,6 @@ class Mirror:
                     return False
         except InputAttributeError as e:
             log.error(f"寻路出错:{e}, 尝试重进镜牢")
-            pass
         except Exception as e:
             log.error(f"寻路出错:{e}")
             return False
@@ -1278,6 +1284,10 @@ class Mirror:
         log.info(msg)
         self.first_battle = True
         self.start_time = time.time()
+        self.solo_formation_attempts = 0
+        if self.defense_for_solo:
+            # re_start 会复用当前 Mirror，新的镜牢需要重新献祭，不能沿用已耗尽的回合数。
+            self.defense_for_solo_state = DefenseForSoloState(self.defense_for_solo_turns)
         self.floor = 0
         self.theme_pack_timing_start_count = 0
         self.current_floor_start_time = None

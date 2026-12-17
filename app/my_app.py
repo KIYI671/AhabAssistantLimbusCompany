@@ -40,6 +40,11 @@ from app import AnnouncementStatus, mediator
 from app.announcement_board import AnnouncementBoard, AnnouncementThread
 from app.card.messagebox_custom import MessageBoxConfirm, MessageBoxWarning
 from app.common.font_manager import font_manager
+from app.common.ui_config import (
+    apply_font_config,
+    get_main_window_style,
+    get_title_bar_style,
+)
 from app.custom_pivot import FullWidthPivot
 from app.farming_interface import FarmingInterface
 from app.language_manager import LanguageManager
@@ -48,6 +53,7 @@ from app.resource_sync_coordinator import ResourceSyncCoordinator
 from app.setting_interface import SettingInterface
 from app.team_setting_card import TeamSettingCard
 from app.tools_interface import ToolsInterface
+from app.widget.dev_watermark import DevWatermark
 from module.after_completion_types import (
     LEGACY_AFTER_COMPLETION_TO_CONFIG,
     POWER_ACTION_NONE,
@@ -68,14 +74,6 @@ class Language(Enum):
     CHINESE_TRADITIONAL = QLocale(QLocale.Language.Chinese, QLocale.Country.HongKong)
     ENGLISH = QLocale(QLocale.Language.English)
     AUTO = QLocale()
-
-
-from app.common.ui_config import (
-    apply_font_config,
-    get_main_window_style,
-    get_title_bar_style,
-)
-from app.widget.dev_watermark import DevWatermark
 
 
 # 自定义托盘菜单，处理鼠标在外部释放时关闭菜单

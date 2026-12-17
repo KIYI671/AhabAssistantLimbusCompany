@@ -47,6 +47,10 @@ class Battle:
         self.is_tool = is_tool
         """是否由小工具初始化"""
 
+    def reached_defeat_limit(self, defense_for_solo_state: DefenseForSoloState | None) -> bool:
+        """小指良单通全灭一次即重开，防御回合耗尽后仍按单通处理。"""
+        return self.fail_times >= (1 if defense_for_solo_state is not None else 5)
+
     @staticmethod
     def to_battle():
         loop_count = 15
@@ -331,7 +335,7 @@ class Battle:
                 start_time = time.time()
                 self.fail_times += 1
                 defense_for_solo_used_this_turn = False
-                if self.fail_times >= 5:
+                if self.reached_defeat_limit(defense_for_solo_state):
                     return False
                 continue
 
@@ -770,7 +774,6 @@ class Battle:
                 sleep(cfg.mouse_action_interval if cfg.simulator else cfg.mouse_action_interval / 1.5)
             skills = [(x, y - 150 * scale) for x, y in slots]
             for attempt in range(retry_times):
-                round_started = time.perf_counter()
                 targets = []  # 仅在本轮复用，不跨重试或游戏回合保留坐标。
                 # 第一轮也先取消残留选中、复位镜头，不等整轮失败后才准备。
                 auto.mouse_click_blank()

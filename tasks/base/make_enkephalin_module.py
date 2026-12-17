@@ -26,9 +26,9 @@ def get_the_timing(return_time=False):
                 for ocr in ocr_result:
                     s += str(ocr)
                 if ":" in s:
-                    l = s.split(":")
-                    minute = int(l[0][-2:])
-                    seconds = int(l[1][:2])
+                    parts = s.split(":")
+                    minute = int(parts[0][-2:])
+                    seconds = int(parts[1][:2])
                     if return_time:
                         return minute * 60 + seconds
                     if minute >= 5 and seconds >= 20:

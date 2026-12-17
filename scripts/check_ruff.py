@@ -6,44 +6,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# 仅放行既有历史文件，只减不增；通过后续重构修完 lint 后请从此处移除。
-LEGACY_RUFF_ALLOWLIST = frozenset(
-    {
-        "app/base_combination.py",
-        "app/base_tools.py",
-        "app/farming_interface.py",
-        "app/markdown_it_imgdiv.py",
-        "app/my_app.py",
-        "app/observe_ego_gift_selection.py",
-        "app/page_card.py",
-        "app/team_setting_card.py",
-        "app/theme_pack_setting_interface.py",
-        "app/windows_toast.py",
-        "module/automation/__init__.py",
-        "module/automation/automation.py",
-        "module/automation/input_handlers/simulator/mumu_control.py",
-        "module/automation/input_handlers/simulator/pyminitouch/__init__.py",
-        "module/automation/input_handlers/simulator/pyminitouch/actions.py",
-        "module/automation/screenshot.py",
-        "module/config/__init__.py",
-        "module/config/config.py",
-        "module/ocr/__init__.py",
-        "module/resource_sync/manifest.py",
-        "module/resource_sync/state.py",
-        "scripts/build.py",
-        "scripts/build_image_resource_manifest.py",
-        "scripts/export-requirements-from-uv-lock.py",
-        "scripts/match_steam_image.py",
-        "scripts/sync_image_resource_repo.py",
-        "scripts/translation_files_compile.py",
-        "tasks/base/make_enkephalin_module.py",
-        "tasks/battle/battle.py",
-        "tasks/mirror/mirror.py",
-        "tasks/teams/team_formation.py",
-        "updater.py",
-        "utils/archive_7z.py",
-    }
-)
+# 历史文件按 (文件 -> 允许豁免的规则码) 精确登记，只减不增；修完对应规则后请从此处移除。
+# 除登记项外，语法错误、F821 未定义名、PLE 等全部规则在全仓一律必拦。
+LEGACY_RUFF_ALLOWLIST: dict[str, frozenset[str]] = {
+    # 顶层依赖 import 期副作用（DPI / SSLKEYLOGFILE / os.chdir / sys.path / Logger / cfg），
+    # 必须先执行初始化语句再 import 业务模块，待消除 import 期副作用后移除。
+    "main.py": frozenset({"E402"}),
+    "scripts/match_steam_image.py": frozenset({"E402"}),
+    # 历史裸 except（E722），涉及异常捕获与停止信号语义，需逐一确认后再移除。
+    "module/automation/automation.py": frozenset({"E722"}),
+    "module/automation/input_handlers/simulator/mumu_control.py": frozenset({"E722"}),
+    "module/automation/input_handlers/simulator/pyminitouch/actions.py": frozenset({"E722"}),
+    "module/automation/screenshot.py": frozenset({"E722"}),
+    "module/config/config.py": frozenset({"E722"}),
+    "tasks/base/make_enkephalin_module.py": frozenset({"E722"}),
+    "tasks/battle/battle.py": frozenset({"E722"}),
+    "tasks/mirror/mirror.py": frozenset({"E722"}),
+    "tasks/teams/team_formation.py": frozenset({"E722"}),
+}
 
 
 def _find_ruff() -> str:
@@ -56,11 +36,56 @@ def _find_ruff() -> str:
     raise FileNotFoundError(f"ruff executable not found (checked PATH and {candidate})")
 
 
-def main() -> int:
+def classify_diagnostics(
+    diagnostics: list[dict],
+    root: Path = ROOT,
+    allowlist: dict[str, frozenset[str]] = LEGACY_RUFF_ALLOWLIST,
+) -> tuple[dict[str, list[dict]], list[tuple[str, str]]]:
+    resolved_root = root.resolve()
+    failures: dict[str, list[dict]] = {}
+    seen_allowed: dict[str, set[str]] = {}
+
+    for item in diagnostics:
+        rel = Path(item["filename"]).resolve().relative_to(resolved_root).as_posix()
+        code = item.get("code")
+        if code in allowlist.get(rel, frozenset()):
+            seen_allowed.setdefault(rel, set()).add(code)
+        else:
+            failures.setdefault(rel, []).append(item)
+
+    stale = [
+        (rel, code)
+        for rel, codes in sorted(allowlist.items())
+        if rel not in failures
+        for code in sorted(codes - seen_allowed.get(rel, set()))
+    ]
+    return failures, stale
+
+
+def _report_findings(failures: dict[str, list[dict]], stale: list[tuple[str, str]]) -> bool:
+    if failures:
+        sys.stderr.write("Ruff errors not permitted by LEGACY_RUFF_ALLOWLIST:\n")
+        for rel in sorted(failures):
+            for item in failures[rel]:
+                loc = item["location"]
+                sys.stderr.write(f"  {rel}:{loc['row']}:{loc['column']} {item['code']} {item['message']}\n")
+
+    if stale:
+        sys.stderr.write(
+            "These entries in LEGACY_RUFF_ALLOWLIST are now clean (or removed); "
+            "please delete them from scripts/check_ruff.py:\n"
+        )
+        for rel, code in stale:
+            sys.stderr.write(f"  {rel} ({code})\n")
+
+    return bool(failures or stale)
+
+
+def run_check(root: Path = ROOT, allowlist: dict[str, frozenset[str]] = LEGACY_RUFF_ALLOWLIST) -> int:
     ruff = _find_ruff()
     proc = subprocess.run(
         [ruff, "check", "--output-format=json", "."],
-        cwd=ROOT,
+        cwd=root,
         capture_output=True,
         text=True,
         check=False,
@@ -70,37 +95,20 @@ def main() -> int:
         return proc.returncode
 
     diagnostics = json.loads(proc.stdout or "[]")
-    by_file: dict[str, list[dict]] = {}
-    for item in diagnostics:
-        rel = Path(item["filename"]).resolve().relative_to(ROOT).as_posix()
-        by_file.setdefault(rel, []).append(item)
+    failures, stale = classify_diagnostics(diagnostics, root=root, allowlist=allowlist)
 
-    unexpected = sorted(set(by_file) - LEGACY_RUFF_ALLOWLIST)
-    stale = sorted(LEGACY_RUFF_ALLOWLIST - set(by_file))
-
-    if unexpected:
-        sys.stderr.write("Ruff errors found outside LEGACY_RUFF_ALLOWLIST:\n")
-        for rel in unexpected:
-            for item in by_file[rel]:
-                loc = item["location"]
-                sys.stderr.write(f"  {rel}:{loc['row']}:{loc['column']} {item['code']} {item['message']}\n")
-
-    if stale:
-        sys.stderr.write(
-            "These files in LEGACY_RUFF_ALLOWLIST are now clean (or removed); "
-            "please delete them from scripts/check_ruff.py:\n"
-        )
-        for rel in stale:
-            sys.stderr.write(f"  {rel}\n")
-
-    if unexpected or stale:
+    if _report_findings(failures, stale):
         return 1
 
     sys.stdout.write(
-        f"ruff check passed (all non-allowlisted files clean; "
-        f"{len(LEGACY_RUFF_ALLOWLIST)} legacy files tracked in allowlist).\n"
+        f"ruff check passed (all non-allowlisted checks clean; "
+        f"{len(allowlist)} legacy files tracked in allowlist).\n"
     )
     return 0
+
+
+def main() -> int:
+    return run_check()
 
 
 if __name__ == "__main__":
