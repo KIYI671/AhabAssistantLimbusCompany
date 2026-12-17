@@ -78,9 +78,11 @@ class Mirror:
 
         self.defense_first_round = team_setting.defense_first_round  # 是否第一回合全员防御
         self.defense_for_solo = team_setting.defense_for_solo  # 是否小指良单通连续防御
+        self.defense_for_solo_turns = team_setting.defense_for_solo_turns
         self.defense_for_solo_state = (
-            DefenseForSoloState(team_setting.defense_for_solo_turns) if team_setting.defense_for_solo else None
+            DefenseForSoloState(self.defense_for_solo_turns) if self.defense_for_solo else None
         )
+        self.solo_formation_attempts = 0
 
         self.start_time = time.time()
         self.first_battle = True  # 判断是否首次进入战斗，如果是则重新配队
@@ -123,6 +125,8 @@ class Mirror:
         to_log_with_time(msg, end_time - self.current_floor_start_time)
 
     def _fight(self) -> None:
+        # 真正识别到战斗界面才算编队成功；点击开始按钮可能只弹出“未选择罪人”。
+        self.solo_formation_attempts = 0
         _, elapsed = self._time_call(
             battle.fight,
             avoid_skill_3=self.avoid_skill_3,
@@ -374,7 +378,7 @@ class Mirror:
                 self.select_mirror_team()
                 continue
 
-            if battle.fail_times >= 5:
+            if battle.reached_defeat_limit(self.defense_for_solo_state):
                 battle.fail_times = 0
                 self.re_start()
                 preparing = True
@@ -384,6 +388,15 @@ class Mirror:
             if auto.find_element("teams/identify_assets.png"):
                 # 如果第一次启动脚本，还没进行编队，就先编队
                 if self.first_battle:
+                    if self.defense_for_solo:
+                        # 中途接续可能错过战败弹窗。若原出战成员均已阵亡，反复编队
+                        # 会被下面的 continue 绕过通用防卡死计数，因此单独限制重试。
+                        if self.solo_formation_attempts >= 3:
+                            log.warning("小指良单通连续编队失败，放弃本次镜牢并重开")
+                            self.re_start()
+                            preparing = True
+                            continue
+                        self.solo_formation_attempts += 1
                     team_formation(self.sinner_team)
                     self.first_battle = False
                     continue
@@ -1278,6 +1291,10 @@ class Mirror:
         log.info(msg)
         self.first_battle = True
         self.start_time = time.time()
+        self.solo_formation_attempts = 0
+        if self.defense_for_solo:
+            # re_start 会复用当前 Mirror，新的镜牢需要重新献祭，不能沿用已耗尽的回合数。
+            self.defense_for_solo_state = DefenseForSoloState(self.defense_for_solo_turns)
         self.floor = 0
         self.theme_pack_timing_start_count = 0
         self.current_floor_start_time = None
