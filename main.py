@@ -1,4 +1,3 @@
-# ruff: noqa: E402, I001
 import os
 import sys
 import threading
@@ -45,14 +44,14 @@ attach_ui_logging()
 
 # 桌面分身参数必须在 config 导入前解析并剥离：分身实例要强制前台输入，
 # 且不能把 --desktop-twin-session 转发给同会话的其它 AALC。
-import utils.desktop_twin_env  # noqa: F401, E402
+import utils.desktop_twin_env  # noqa: F401, I001
 
 # 获取管理员权限
-import pyuac  # noqa: E402
+import pyuac
 
-from app.language_manager import LanguageManager  # noqa: E402
-from app.my_app import MainWindow  # noqa: E402
-from module.config import cfg  # noqa: E402
+from app.language_manager import LanguageManager
+from app.my_app import MainWindow
+from module.config import cfg
 from module.system.instance_ipc import (
     InstanceArgsBuffer,
     bind_instance_listener,
