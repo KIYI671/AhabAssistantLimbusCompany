@@ -33,6 +33,8 @@ ROLL_DICE = (2138, 1086)
 SCAN_MAP = (1200, 740)
 SCAN_MAP_UP = (1200, 741)
 CLEAR_MAP_HOVER = (1920, 70)  # 顶栏空白，避开地图节点和右侧功能按钮。
+LOBBY_LIMIT_BOXES = ((1950, 190, 2380, 250), (1880, 160, 2420, 290))
+RESULT_LIMIT_BOXES = ((1250, 120, 1750, 220), (1280, 100, 1720, 190))
 
 
 def image_edges(image):
@@ -100,8 +102,25 @@ class SchemacraftFrame:
         red, green, blue = self.color[top:bottom, left:right].astype(np.int16).transpose(2, 0, 1)
         return np.mean((blue > 125) & (blue - red > 50) & (blue - green > 45))
 
-    def bottom_right_button_ready(self, box=(2110, 1240, 2450, 1360)):
-        return self.blue_fraction(box) > 0.35
+    def blue_button_center(self, box=(1960, 1040, 2520, 1400)):
+        left, top, right, bottom = (coord // 2 for coord in box)
+        red, green, blue = self.color[top:bottom, left:right].astype(np.int16).transpose(2, 0, 1)
+        mask = ((blue > 125) & (blue - red > 50) & (blue - green > 45)).astype(np.uint8)
+        count, _, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
+        candidates = [
+            (int(area), int(x), int(y), int(w), int(h))
+            for x, y, w, h, area in stats[1:]
+            if area >= 1500 and w >= 80 and h >= 20 and w > h * 1.5
+        ]
+        if not candidates:
+            return None
+        _, x, y, w, h = max(candidates)
+        return (round(2 * (left + x + w / 2)), round(2 * (top + y + h / 2)))
+
+    def bottom_right_button_ready(self, box=None):
+        if box is not None:
+            return self.blue_fraction(box) > 0.35
+        return self.blue_fraction((2110, 1240, 2450, 1360)) > 0.35 or self.blue_button_center() is not None
 
     def bright_fraction(self, name):
         left, top, right, bottom = (coord // 2 for coord in self.box(name))
@@ -197,6 +216,7 @@ class SchemacraftRunner:
         self.reward_team_full = False
         self.keep_existing_ego = False
         self.ego_sliver_tab: tuple[int, int] | None = None
+        self.respite_picked = False
         self.schema = None
         self.route = FloorMap()
         self.regular_wins = 0
@@ -342,6 +362,9 @@ class SchemacraftRunner:
                             "招募新的人格",
                             "选取人格碎片",
                             "选取 E.G.O.",
+                            "选择额外投掷次数",
+                            "确认休整奖励",
+                            "确认未领取奖励提示",
                             "前往相邻的新节点",
                             "沿最短路回到已通关节点",
                             "确认移动到已通关节点",
@@ -411,6 +434,8 @@ class SchemacraftRunner:
             auto.mouse_to_blank((left + px, top + py))
 
     def next_action(self, frame: SchemacraftFrame):
+        if self.respite_picked and not frame.find("respite_title_assets"):
+            self.respite_picked = False
         if position := (
             frame.find("tutorial_back_assets", threshold=0.93)
             or frame.find("tutorial_back_mobile_assets", threshold=0.93)
@@ -440,49 +465,21 @@ class SchemacraftRunner:
                 self.round_exp = int(exp[1])
                 self.completed_rounds += 1
                 self.empty_runs = 0 if self.round_exp else self.empty_runs + 1
-                self.weekly_limit_reached = self.at_weekly_limit(frame, (1307, 137, 1601, 177))
+                status = self.weekly_limit_status(frame, RESULT_LIMIT_BOXES)
+                if status is not None:
+                    self.weekly_limit_reached = status == "reached"
             return f"本局获得 {self.round_exp} 点通行证经验", RESULT_CONFIRM
         if frame.find("forfeit_schemacraft_dialog_assets"):
             self.settlement_confirmed = True
             return "确认按当前进度结算", (1480, 916)
         if frame.find("schemacraft_pass_assets"):
-            self.log_node(interrupted=True)
-            if not self.checked_lobby_limit:
-                self.checked_lobby_limit = True
-                self.weekly_limit_reached = self.weekly_limit_reached or self.at_weekly_limit(
-                    frame, (1930, 206, 2331, 256)
-                )
-            if self.weekly_limit_reached:
-                return "本周图式构筑通行证经验已达上限", None
-            if self.empty_runs >= 2:
-                return "连续两局未获得通行证经验，已停止", None
-            self.schema = None
-            self.route = FloorMap()
-            self.node_number = 0
-            self.map_since = None
-            self.regular_wins = 0
-            self.reward_counted = False
-            self.boss_encounter = False
-            self.entering_encounter = False
-            self.settle_at_map = False
-            self.settlement_confirmed = False
-            self.round_exp = None
-            self.reset_map_roll()
-            self.entering_event = False
-            self.event_confirm = None
-            self.reset_reward_choices()
-            return "进入图式构筑或开始下一局", (2173, 1216)
+            return self.handle_pass_screen(frame)
         if self.settlement_confirmed:
             return None
         if frame.find("forfeit_schemacraft_assets"):
             return "结束本局并结算经验", (1280, 780)
         if frame.find("change_team_and_retry_assets"):
-            self.end_node_battle("失败")
-            self.waiting_for_battle = False
-            self.entering_encounter = False
-            self.settle_at_map = True
-            # 点击地图格之间的空白，关闭战败后的遭遇面板。
-            return "战斗失利，返回地图结算本局", (1115, 556)
+            return self.leave_defeat()
         if frame.find("replace_ego_assets"):
             # 不同版本的取消按钮高度不同，只识别弹窗左侧的按钮。
             for text, position in frame.text_positions((960, 1000, 1210, 1140)):
@@ -560,11 +557,22 @@ class SchemacraftRunner:
             self.reset_map_roll()
             if self.node_timing is not None:
                 self.node_timing.kind = "休整"
-            if frame.bottom_right_button_ready():
+            if search(
+                r"未领取|unclaimed",
+                frame.read_text((900, 450, 1750, 580)),
+                flags=IGNORECASE,
+            ):
                 if self.node_timing is not None:
                     self.node_timing.outcome = "完成"
-                return "确认休整奖励", SCHEMA_CONFIRM
-            return "选择额外投掷次数", (1598, 538)
+                return "确认未领取奖励提示", (1480, 916)
+            if not self.respite_picked:
+                self.respite_picked = True
+                return "选择额外投掷次数", (2134, 538)
+            if position := frame.blue_button_center():
+                if self.node_timing is not None:
+                    self.node_timing.outcome = "完成"
+                return "确认休整奖励", position
+            return "选择额外投掷次数", (2134, 538)
         if position := frame.find("to_battle_assets", threshold=0.78):
             if frame.blue_fraction(frame.box("to_battle_assets")) > 0.15:
                 self.waiting_for_battle = True
@@ -609,6 +617,10 @@ class SchemacraftRunner:
             return "打开图式构筑", position
         if position := frame.find("home/drive_assets") or frame.find("drive_assets"):
             return "打开 Drive", position
+        if self.looks_like_pass_screen(frame):
+            return self.handle_pass_screen(frame)
+        if self.is_defeat_retry(frame):
+            return self.leave_defeat()
         if not self.waiting_for_battle and (self.route.target is not None or frame.schema_number() is not None):
             button = frame.text_positions((2070, 1200, 2450, 1350))
             label = " ".join(text for text, _ in button)
@@ -619,6 +631,56 @@ class SchemacraftRunner:
             if search(r"\benter (representation|event)\b|进入\s*(表象|事件)", label, flags=IGNORECASE):
                 return self.enter_node(frame, button[0][1])
         return None
+
+    def looks_like_pass_screen(self, frame):
+        text = frame.read_text((1880, 160, 2420, 290))
+        return bool(search(r"经验\s*上限|每周经验|周经验|weekly", text, flags=IGNORECASE))
+
+    def handle_pass_screen(self, frame):
+        self.waiting_for_battle = False
+        self.log_node(interrupted=True)
+        if not self.checked_lobby_limit:
+            status = self.weekly_limit_status(frame, LOBBY_LIMIT_BOXES)
+            if status == "reached":
+                self.weekly_limit_reached = True
+                self.checked_lobby_limit = True
+            elif status == "below":
+                self.checked_lobby_limit = True
+            else:
+                return None
+        if self.weekly_limit_reached:
+            return "本周图式构筑通行证经验已达上限", None
+        if self.empty_runs >= 2:
+            return "连续两局未获得通行证经验，已停止", None
+        self.schema = None
+        self.route = FloorMap()
+        self.node_number = 0
+        self.map_since = None
+        self.regular_wins = 0
+        self.reward_counted = False
+        self.boss_encounter = False
+        self.entering_encounter = False
+        self.settle_at_map = False
+        self.settlement_confirmed = False
+        self.round_exp = None
+        self.reset_map_roll()
+        self.entering_event = False
+        self.event_confirm = None
+        self.reset_reward_choices()
+        return "进入图式构筑或开始下一局", (2173, 1216)
+
+    def is_defeat_retry(self, frame):
+        # Chinese UI has no localized change_team_and_retry template yet.
+        text = frame.read_text((2050, 1200, 2460, 1360))
+        return bool(search(r"重试|retry", text, flags=IGNORECASE))
+
+    def leave_defeat(self):
+        self.end_node_battle("失败")
+        self.waiting_for_battle = False
+        self.entering_encounter = False
+        self.settle_at_map = True
+        # 点击地图格之间的空白，关闭战败后的遭遇面板。
+        return "战斗失利，返回地图结算本局", (1115, 556)
 
     def update_schema(self, frame):
         schema = frame.schema_number()
@@ -801,9 +863,24 @@ class SchemacraftRunner:
             log.info(f"图式构筑：第 {self.schema or '?'} 层已赢 {self.regular_wins} 场普通战")
 
     @staticmethod
-    def at_weekly_limit(frame, box):
-        total = search(r"(\d+)\s*/\s*(\d+)", frame.read_text(box))
-        return total is not None and int(total[2]) > 0 and int(total[1]) == int(total[2])
+    def parse_weekly_limit(text):
+        compact = text.replace(" ", "").replace(",", "").replace("，", "")
+        for slash in ("／", "∕", "⁄", "|", "｜"):
+            compact = compact.replace(slash, "/")
+        pairs = findall(r"(\d+)/(\d+)", compact)
+        if len(pairs) != 1:
+            return None
+        current, total = int(pairs[0][0]), int(pairs[0][1])
+        if total <= 0 or current > total:
+            return None
+        return current, total
+
+    def weekly_limit_status(self, frame, boxes):
+        pairs = [self.parse_weekly_limit(frame.read_text(box)) for box in boxes]
+        if any(pair is None for pair in pairs) or len(set(pairs)) != 1:
+            return None
+        current, total = pairs[0]
+        return "reached" if current >= total else "below"
 
     def reset_reward_choices(self):
         self.reward_picks.clear()
