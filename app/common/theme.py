@@ -5,8 +5,10 @@ from string import Template
 from PySide6.QtGui import QColor
 from qfluentwidgets import isDarkTheme, themeColor
 
-
 # 尺寸
+TITLE_BAR_HEIGHT = 32
+
+
 class Spacing(IntEnum):
     XS = 4
     S = 8
@@ -176,3 +178,18 @@ def render_qss_pair(template: str, **extra: str | QColor) -> tuple[str, str]:
         render_qss(template, is_dark=False, **extra),
         render_qss(template, is_dark=True, **extra),
     )
+
+
+# qfluentwidgets TextBrowser 默认像输入框（底色、边框、内边距、hover 和 focus 变化），只读长文改成和窗口同色；
+# 留白应由 document().setDocumentMargin() 控制以随内容滚动，所以清掉 QSS padding；
+# focus 的强调色下划线是代码画的，调用处还要 layer.hide()
+FLAT_TEXT_BROWSER_QSS = """
+    TextBrowser,
+    TextBrowser:hover,
+    TextBrowser:focus,
+    TextBrowser:focus:hover {
+        background-color: $window;
+        border: none;
+        padding: 0px;
+    }
+"""
