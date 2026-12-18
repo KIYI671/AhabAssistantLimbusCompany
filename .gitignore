@@ -15,6 +15,7 @@ GEMINI.md
 # 构建文件
 build
 dist
+dist*
 dist_release
 *.pyc
 *.pyd
@@ -26,6 +27,7 @@ build.bat
 config_backup
 config.yaml*
 theme_pack_list.yaml
+desktop_twin_resolution.txt
 /theme_pack_weight/
 logs
 pythonlogs
@@ -34,6 +36,8 @@ __main_dev_temp__.py
 /*.png
 image_resource_state.json
 cache
+.pytest_cache
+.ruff_cache
 
 # 测试文件
 /test*.py

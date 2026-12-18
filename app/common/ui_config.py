@@ -32,6 +32,30 @@ TITLE_BAR_STYLES = {
     "light": {"text_color": "black", "btn_color": Qt.black},
 }
 
+# 桌面分身对话框的局部配色：按主题取色，深色下适当提亮保证对比度。
+# 状态点是语义色（已连接/连接中/未连接），画面区固定深色（RDP 画面本身）。
+TWIN_STATUS_COLORS = {
+    "dark": {
+        "connected": "#3ddc84",
+        "connecting": "#f0b95c",
+        "idle": "#8a9099",
+        "screen_bg": "#141414",
+        "screen_border": "#545454",
+    },
+    "light": {
+        "connected": "#2ab36a",
+        "connecting": "#e8a33d",
+        "idle": "#9aa0a6",
+        "screen_bg": "#1a1a1a",
+        "screen_border": "#c0c0c0",
+    },
+}
+
+
+def get_twin_status_color(is_dark: bool, name: str) -> str:
+    """获取桌面分身状态点/画面框的指定主题色。"""
+    return TWIN_STATUS_COLORS["dark" if is_dark else "light"][name]
+
 
 def apply_font_config():
     """应用全局字体配置"""

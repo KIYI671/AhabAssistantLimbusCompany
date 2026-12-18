@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from qfluentwidgets import CheckBox, qconfig
+from qfluentwidgets import CheckBox, InfoBar, InfoBarPosition, qconfig
 
 from app.tools.ui_style import apply_tool_window_theme, get_status_label_style
 from module.automation import auto
@@ -15,6 +15,11 @@ from module.config import cfg
 from module.game_and_screen import screen
 from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
+from module.system.game_control_lock import (
+    GameControlLock,
+    acquire_game_control_lock,
+    game_lock_path_for_config,
+)
 from tasks.tools.infinite_battle import InfiniteBattleRunner
 
 
@@ -59,6 +64,8 @@ class InfiniteBattles(QWidget):
         super().__init__()
 
         self.worker = None
+        self._game_lock_path = None
+        self._active_lock_lease: tuple[object, GameControlLock] | None = None
 
         # 关闭时删除自身，不影响其他窗口/应用
         self.setAttribute(Qt.WA_DeleteOnClose, True)
@@ -133,19 +140,49 @@ class InfiniteBattles(QWidget):
         apply_tool_window_theme(self, "InfiniteBattles")
         self.status_label.setStyleSheet(get_status_label_style())
 
+    def _release_lease_for(self, worker: object) -> None:
+        if self._active_lock_lease is not None and self._active_lock_lease[0] is worker:
+            _, lease = self._active_lock_lease
+            self._active_lock_lease = None
+            lease.release()
+
     def start_battle(self):
         """启动战斗工作线程"""
         if self.worker is None or not self.worker.isRunning():
-            self.worker = BattleWorker(
-                defense=self.defense_box.isChecked(),
-                defense_on_turn1=self.defense_on_turn1_box.isChecked(),
-                choice_event_handling=not self.not_choose_event_box.isChecked(),
-            )
-            self.worker.finished.connect(self.on_battle_finished)
-            self.worker.battle_executed.connect(self.on_battle_executed)
-            self.worker.error_occurred.connect(self.on_error_occurred)
-            self.worker.initialization_complete.connect(self.on_initialization_complete)
-            self.worker.start()
+            lock_path = self._game_lock_path or game_lock_path_for_config(cfg)
+            lease = acquire_game_control_lock(lock_path)
+            if lease is None:
+                log.warning("无法启动自动战斗：已有任务正在操作游戏")
+                self.status_label.setText(self.tr("状态：已有任务正在操作游戏"))
+                self.log_text.append(self.tr("无法启动：已有任务正在操作游戏"))
+                InfoBar.warning(
+                    title=self.tr("无法启动"),
+                    content=self.tr("已有任务正在操作游戏，请等待其结束后再试"),
+                    orient=Qt.Horizontal,
+                    isClosable=True,
+                    duration=4000,
+                    position=InfoBarPosition.TOP_RIGHT,
+                    parent=self,
+                )
+                return
+            try:
+                self.worker = BattleWorker(
+                    defense=self.defense_box.isChecked(),
+                    defense_on_turn1=self.defense_on_turn1_box.isChecked(),
+                    choice_event_handling=not self.not_choose_event_box.isChecked(),
+                )
+                self._active_lock_lease = (self.worker, lease)
+                self.worker.finished.connect(
+                    lambda w=self.worker, lk=lease: self.on_battle_finished(w, lk))
+                self.worker.battle_executed.connect(self.on_battle_executed)
+                self.worker.error_occurred.connect(self.on_error_occurred)
+                self.worker.initialization_complete.connect(self.on_initialization_complete)
+                self.worker.start()
+            except Exception:
+                lease.release()
+                self._active_lock_lease = None
+                self.worker = None
+                raise
             self.start_stop_button.setText(self.tr("停止战斗"))
             self.log_text.append("正在初始化游戏...")
             self.status_label.setText("状态：初始化中...")
@@ -158,7 +195,13 @@ class InfiniteBattles(QWidget):
         self.log_text.append("游戏初始化完成，开始战斗")
         self.status_label.setText(self.tr("状态：战斗中..."))
 
-    def on_battle_finished(self):
+    def on_battle_finished(self, worker=None, lease: GameControlLock | None = None):
+        if lease is not None:
+            lease.release()
+        if worker is not None and self._active_lock_lease is not None and self._active_lock_lease[0] is worker:
+            self._active_lock_lease = None
+        if worker is not None and self.worker is not worker:
+            return
         self.log_text.append("战斗线程已停止")
         self.start_stop_button.setText("开始战斗")
         self.status_label.setText("状态：已停止")
@@ -180,6 +223,9 @@ class InfiniteBattles(QWidget):
             self.not_choose_event_box.setDisabled(False)
             screen.reset_win()
             auto.clear_img_cache()
+        worker = self.worker
+        if worker is not None and not worker.isRunning():
+            self._release_lease_for(worker)
 
     def toggle_battle(self):
         """切换战斗状态"""
@@ -214,6 +260,8 @@ class InfiniteBattles(QWidget):
             if self.worker.isRunning():
                 self.worker.terminate()
                 auto.reset_safety_locks()
+            if not self.worker.isRunning():
+                self._release_lease_for(self.worker)
 
         # 资源清理
         try:
