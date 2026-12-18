@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LEGACY_RUFF_ALLOWLIST: dict[str, frozenset[str]] = {
     # 顶层依赖 import 期副作用（DPI / SSLKEYLOGFILE / os.chdir / sys.path / Logger / cfg），
     # 必须先执行初始化语句再 import 业务模块，待消除 import 期副作用后移除。
+    "main.py": frozenset({"E402"}),
     "scripts/match_steam_image.py": frozenset({"E402"}),
     # 历史裸 except（E722），涉及异常捕获与停止信号语义，需逐一确认后再移除。
     "module/automation/automation.py": frozenset({"E722"}),
