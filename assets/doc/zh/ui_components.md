@@ -62,7 +62,7 @@
 | 页面滚动区 | `ScrollArea` 加 `enableTransparentBackground()` | 给滚动区和内容控件写 `background: transparent` |
 | 只读富文本（帮助页、公告正文） | `TextBrowser` 加 `FLAT_TEXT_BROWSER_QSS` 和 `layer.hide()` | 原生 `QTextBrowser` 手写颜色 QSS 再挂 `SmoothScrollDelegate` |
 | 日志等纯文本输出 | `PlainTextEdit` 加 `appendPlainText()`，用 `setMaximumBlockCount()` 限制行数 | `TextEdit.append()`（会把形似 HTML 的行当富文本显示） |
-| 分段切换 | `SegmentedWidget` | 子类化后用 QSS 隐藏自带绘制再手绘 |
+| 分段切换 | `SegmentedWidget`；需要外框与主题色描边滑块用 `CustomSegmentedWidget`（`app/widget/custom_segmented_widget.py`） | 自己用多个按钮加 QSS 拼分段切换 |
 | 弹窗 | `app/card/messagebox_custom.py` 里现成的 `MessageBox` 子类，或照它们继承 `MessageBox` | `QDialog` 加手写 QSS |
 | 开关设置项 | 项目自己的 `SwitchSettingCard`（`app/base_combination.py`） | `qfluentwidgets` 的 `SwitchSettingCard` |
 | 设置卡按钮临时变成强调色（如工具运行中） | `button.setObjectName("primaryButton")` | 自定义属性加 QSS |
