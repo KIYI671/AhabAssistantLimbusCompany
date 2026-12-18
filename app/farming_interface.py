@@ -40,7 +40,6 @@ from app.base_tools import (
     ToSettingButton,
 )
 from app.common.log_dispatcher import ui_log_dispatcher
-from app.card.messagebox_custom import BaseInfoBar
 from app.common.ui_config import get_log_text_edit_qss, set_border_style
 from app.language_manager import LanguageManager
 from app.page_card import (

@@ -55,11 +55,6 @@ from app.setting_interface import SettingInterface
 from app.team_setting_card import TeamSettingCard
 from app.tools_interface import ToolsInterface
 from app.widget.dev_watermark import DevWatermark
-from module.after_completion_types import (
-    LEGACY_AFTER_COMPLETION_TO_CONFIG,
-    POWER_ACTION_NONE,
-    normalize_after_completion_config,
-)
 from module.config import cfg
 from module.logger import log
 from module.start_command import StartRequest, parse_start_command
