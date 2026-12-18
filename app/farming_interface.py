@@ -7,6 +7,8 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QHBoxLayout,
+    QSizePolicy,
+    QStackedWidget,
     QStyle,
     QStyleOptionButton,
     QVBoxLayout,
@@ -51,6 +53,7 @@ from app.common.log_dispatcher import ui_log_dispatcher
 from app.common.theme import Spacing, render_qss_pair
 from app.language_manager import LanguageManager
 from app.page_card import (
+    PageCard,
     PageDailyTask,
     PageGetPrize,
     PageLunacyToEnkephalin,
@@ -394,11 +397,12 @@ class FarmingInterface(QWidget):
         self.hbox_layout.setContentsMargins(0, 0, 0, 0)
         self.hbox_layout.setSpacing(Spacing.L)
         self.hbox_layout_left = QVBoxLayout()
-        self.hbox_layout_center = QVBoxLayout()
+        self.hbox_layout_center = QHBoxLayout()
         self.hbox_layout_right = QVBoxLayout()
-        self.hbox_layout.addLayout(self.hbox_layout_left, stretch=3)
-        self.hbox_layout.addLayout(self.hbox_layout_center, stretch=4)
-        self.hbox_layout.addLayout(self.hbox_layout_right, stretch=3)
+        # 左右两栏各占一个顶部 Tab 宽，中间占两个；中间的设置页居中，宽度见 _fit_center_width
+        self.hbox_layout.addLayout(self.hbox_layout_left, stretch=1)
+        self.hbox_layout.addLayout(self.hbox_layout_center, stretch=2)
+        self.hbox_layout.addLayout(self.hbox_layout_right, stretch=1)
 
         """
         self.setWidget(self.scroll_widget)
@@ -411,7 +415,11 @@ class FarmingInterface(QWidget):
         self.interface_right = FarmingInterfaceRight()
         self.listener = None
         self.hbox_layout_left.addWidget(self.interface_left)
+        self.hbox_layout_center.addStretch()
         self.hbox_layout_center.addWidget(self.interface_center)
+        self.hbox_layout_center.addStretch()
+        self.interface_center.setting_page.currentChanged.connect(self._fit_center_width)
+        self._fit_center_width()
         self.hbox_layout_right.addWidget(self.interface_right)
         # self.setStyleSheet("border: 1px solid black;")
         # 启动快捷键监听
@@ -424,6 +432,23 @@ class FarmingInterface(QWidget):
         if self.listener:
             self.listener.stop()
             self.listener = None
+
+    def _fit_center_width(self):
+        center = self.interface_center
+        current = center.setting_page.currentWidget()
+        # QStackedWidget 的最小宽取所有页里最大的；只让当前页的内容撑宽中间栏，镜牢页才不会把其他页一起撑宽
+        for i in range(center.setting_page.count()):
+            widget = center.setting_page.widget(i)
+            policy = widget.sizePolicy()
+            policy.setHorizontalPolicy(
+                QSizePolicy.Policy.Preferred if widget is current else QSizePolicy.Policy.Ignored
+            )
+            widget.setSizePolicy(policy)
+        page = _MIRROR_PAGE_EIGHTHS if current is center.mirror else _PAGE_EIGHTHS
+        side = (_CENTER_EIGHTHS - page) // 2
+        self.hbox_layout_center.setStretch(0, side)
+        self.hbox_layout_center.setStretch(1, page)
+        self.hbox_layout_center.setStretch(2, side)
 
     def _listener_start(self):
         self._listener_stop()
@@ -891,6 +916,13 @@ class FarmingInterfaceLeft(QWidget):
         self.sync_pause_resume_button()
 
 
+# 中间栏宽两个顶部 Tab，按 1/8 个 Tab 分配；设置页平时占一个 Tab 宽，
+# 镜牢页之后要同时配主题包和队伍，占 1.75 个
+_CENTER_EIGHTHS = 16
+_PAGE_EIGHTHS = 8
+_MIRROR_PAGE_EIGHTHS = 14
+
+
 class FarmingInterfaceCenter(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
@@ -908,8 +940,10 @@ class FarmingInterfaceCenter(QWidget):
     def __init_widget(self):
         # self.setting_box = CardWidget()
         self.vbox = QVBoxLayout(self)
+        self.vbox.setContentsMargins(0, 0, 0, 0)
 
         self.setting_page = PopUpAniStackedWidget(self)
+        self.pivot_stack = QStackedWidget(self)
 
     def __init_card(self):
         self.set_windows = PageSetWindows(self)
@@ -924,7 +958,15 @@ class FarmingInterfaceCenter(QWidget):
         self.setting_page.addWidget(self.get_reward)
         self.setting_page.addWidget(self.buy_enkephalin)
         self.setting_page.addWidget(self.mirror)
-        self.vbox.addWidget(self.setting_page)
+        for page in (self.set_windows, self.daily_task, self.get_reward, self.buy_enkephalin, self.mirror):
+            self.pivot_stack.addWidget(page.pivot)
+        self.setting_page.currentChanged.connect(self.pivot_stack.setCurrentIndex)
+        pivot_row = QVBoxLayout()
+        left, _, right, _ = PageCard.CONTENT_MARGINS
+        pivot_row.setContentsMargins(left, Spacing.S, right, 0)
+        pivot_row.addWidget(self.pivot_stack)
+        self.vbox.addWidget(self.setting_page, 1)
+        self.vbox.addLayout(pivot_row)
         # self.setting_box.setLayout(self.vbox)
 
     def __init_setting(self):
