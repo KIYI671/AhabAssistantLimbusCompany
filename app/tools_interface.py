@@ -4,6 +4,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, QThread
 from PySide6.QtWidgets import QApplication, QWidget
 from qfluentwidgets import (
     ExpandLayout,
+    InfoBar,
     InfoBarPosition,
     ScrollArea,
 )
@@ -13,6 +14,7 @@ from app.base_combination import BasePushSettingCard, BaseSettingCardGroup
 from app.card.messagebox_custom import BaseInfoBar
 from app.language_manager import LanguageManager
 from app.tools import manager as tool_manager
+from app.tools.screenshot import ScreenshotGet
 
 
 class ToolsInterface(ScrollArea):
@@ -123,8 +125,10 @@ class ToolsInterface(ScrollArea):
         self._update_running_button(card)
         tool.w.destroyed.connect(lambda _: self.tools.pop(tool_name, None))
         tool.w.destroyed.connect(lambda _: self._restore_button_style(card))
-        if tool_name == "screenshot":
+        if isinstance(tool.w, ScreenshotGet):
             tool.w.on_saved_timestr.connect(self._onScreenshotToolButtonPressed)
+            tool.w.lock_busy.connect(self._on_screenshot_lock_busy)
+            tool.w.lock_error.connect(self._on_screenshot_lock_error)
         if isinstance(tool.w, QThread):
             tool.w.start()
 
@@ -139,6 +143,23 @@ class ToolsInterface(ScrollArea):
     def _restore_button_style(self, card: BasePushSettingCard):
         card.button.setText(QT_TRANSLATE_NOOP("BasePushSettingCard", "运行"))
         card.update_button(is_running=False)
+
+    def _warn_screenshot_unavailable(self, content: str) -> None:
+        InfoBar.warning(
+            title=self.tr("无法截图"),
+            content=content,
+            orient=Qt.Orientation.Horizontal,
+            isClosable=True,
+            duration=4000,
+            position=InfoBarPosition.BOTTOM_RIGHT,
+            parent=self,
+        )
+
+    def _on_screenshot_lock_busy(self):
+        self._warn_screenshot_unavailable(self.tr("已有任务正在操作游戏，请等待其结束后再试"))
+
+    def _on_screenshot_lock_error(self):
+        self._warn_screenshot_unavailable(self.tr("无法访问运行锁文件，请检查本地应用数据目录权限"))
 
     def _onScreenshotToolButtonPressed(self, time_str: str):
         title = QT_TRANSLATE_NOOP("BaseInfoBar", "截图完成")
