@@ -20,7 +20,6 @@ from qfluentwidgets import (
     PopUpAniStackedWidget,
     RoundMenu,
     ScrollArea,
-    SegmentedWidget,
     SmoothMode,
     TextBrowser,
     TransparentToolButton,
@@ -51,6 +50,7 @@ from app.base_combination import (
 from app.base_tools import BaseCheckBox, BaseComboBox
 from app.common.theme import FLAT_TEXT_BROWSER_QSS, FontSize, Spacing, render_qss_pair
 from app.language_manager import LanguageManager
+from app.widget.custom_segmented_widget import CustomSegmentedWidget
 from module.config import TeamSetting, cfg, theme_list
 from module.config.team_import_export import apply_team_settings, import_team_settings
 from module.help_links import OpenExternal, ScrollTo, ShowDoc, resolve_help_link
@@ -96,7 +96,7 @@ class PageCard(QFrame):
         self.__init_widget()
 
     def set_pivot(self):
-        self.pivot = SegmentedWidget(self)
+        self.pivot = CustomSegmentedWidget(self)
         self.pivot.setFixedHeight(36)
 
         self.pivot.addItem("general", "常规设置")
