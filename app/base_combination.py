@@ -99,7 +99,7 @@ from module.my_error.my_error import settingsTypeError
 from utils.utils import decrypt_string, encrypt_string
 
 # 一键长草任务列表的行：排得紧凑好放下更多任务；左边多留一点，悬停浅底不贴着勾选框
-TASK_ROW_HEIGHT = Spacing.XXL
+TASK_ROW_HEIGHT = 32
 TASK_ROW_MARGINS = (Spacing.S, 0, Spacing.XS, 0)
 TASK_ROW_BUTTON_SIZE = TASK_ROW_HEIGHT - Spacing.XS
 
