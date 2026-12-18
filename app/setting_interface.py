@@ -17,8 +17,6 @@ from qfluentwidgets import (
     SmoothMode,
     SwitchButton,
     Theme,
-    isDarkTheme,
-    qconfig,
     setTheme,
 )
 from qfluentwidgets import FluentIcon as FIF
@@ -39,7 +37,7 @@ from app.base_combination import (
 )
 from app.card.messagebox_custom import BaseInfoBar
 from app.common.bindings import bind_switch
-from app.common.ui_config import get_setting_interface_qss
+from app.common.theme import Spacing
 from app.language_manager import SUPPORTED_LANG_NAME, LanguageManager
 from app.theme_pack_setting_interface import ThemePackSettingDialog
 from app.widget.setting_nav import SettingNav
@@ -66,10 +64,6 @@ class SettingInterface(QWidget):
         self.__initLayout()
         self.__init_nav()
 
-        # 再应用主题样式并注册主题切换监听。
-        self._apply_theme_style()
-        qconfig.themeChanged.connect(self._apply_theme_style)
-
         # 最后连接交互信号并注册到语言管理器。
         self.__connect_signal()
         self.setObjectName("SettingInterface")
@@ -84,6 +78,7 @@ class SettingInterface(QWidget):
 
         # left navigation frame
         self.setting_nav = SettingNav(self)
+        self._scrolling_from_nav = False
 
         # right scroll area with existing content
         self.content_scroll = ScrollArea(self)
@@ -92,12 +87,14 @@ class SettingInterface(QWidget):
         self.content_scroll.scrollDelagate.verticalSmoothScroll.duration = 100
         self.content_scroll.setWidgetResizable(True)
         self.content_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.content_scroll.enableTransparentBackground()
 
         self.scroll_widget = QWidget()
         self.scroll_widget.setObjectName("scrollWidget")
         self.expand_layout = ExpandLayout(self.scroll_widget)
+        # 右边距给悬浮滚动条留位置
+        self.expand_layout.setContentsMargins(Spacing.M, 0, Spacing.L, Spacing.L)
         self.content_scroll.setWidget(self.scroll_widget)
+        self.content_scroll.enableTransparentBackground()
 
         # assemble
         self.main_layout.addWidget(self.setting_nav)
@@ -490,7 +487,7 @@ class SettingInterface(QWidget):
         self.hdr_warning_card = SettingCard(FIF.BRIGHTNESS, "", " ", parent=self.experimental_group)
         self.hdr_warning_switch = SwitchButton(self.hdr_warning_card, IndicatorPosition.RIGHT)
         self.hdr_warning_card.hBoxLayout.addWidget(self.hdr_warning_switch, 0, Qt.AlignmentFlag.AlignRight)
-        self.hdr_warning_card.hBoxLayout.addSpacing(16)
+        self.hdr_warning_card.hBoxLayout.addSpacing(Spacing.L)
         self._retranslate_hdr_warning_card()
         bind_switch(self.hdr_warning_switch, cfg, "experimental_hdr_warning")
 
@@ -620,18 +617,17 @@ class SettingInterface(QWidget):
     def __on_nav_clicked(self, key: str, widget):
         """导航栏点击，滚动到指定内容"""
         target_y = widget.mapTo(self.scroll_widget, QPoint(0, 0)).y()
-        bar = self.content_scroll.verticalScrollBar()
-        # Offset to prevent the card from sticking exactly to the top edge
-        SCROLL_OFFSET_PX = 8
-        bar.setValue(max(0, target_y - SCROLL_OFFSET_PX))
+        # 滚到底也到不了最后几组时，按滚动位置算出来的会是前面的组，所以点击引起的滚动不反过来改高亮
+        self._scrolling_from_nav = True
+        try:
+            self.content_scroll.verticalScrollBar().setValue(max(0, target_y - Spacing.S))
+        finally:
+            self._scrolling_from_nav = False
 
     def __on_content_scrolled(self, value: int):
         """内容区域滚动，同步高亮导航栏"""
-        self.setting_nav.process_content_scrolled(value, self.scroll_widget)
-
-    def _apply_theme_style(self, *_):
-        light_qss, dark_qss = get_setting_interface_qss()
-        self.setStyleSheet(dark_qss if isDarkTheme() else light_qss)
+        if not self._scrolling_from_nav:
+            self.setting_nav.process_content_scrolled(value, self.scroll_widget)
 
     def __connect_signal(self):
         """连接设置页卡片与处理函数之间的信号。"""

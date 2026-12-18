@@ -5,8 +5,10 @@ from string import Template
 from PySide6.QtGui import QColor
 from qfluentwidgets import isDarkTheme, themeColor
 
-
 # 尺寸
+TITLE_BAR_HEIGHT = 32
+
+
 class Spacing(IntEnum):
     XS = 4
     S = 8
@@ -97,6 +99,12 @@ def theme_palette(is_dark: bool | None = None) -> ThemePalette:
     return _dark_palette() if is_dark else _light_palette()
 
 
+def attention_markup(text: str) -> str:
+    # 文案和翻译里用 <font color=red> 标出要提醒的字。纯红只点亮红色子像素，ClearType 下比白字糊，
+    # 深色底上对比度也只有 3.5:1，所以显示时换成当前主题的 attention 色
+    return text.replace("color=red", f"color={theme_palette().attention.name()}")
+
+
 # 强调色
 class AccentTone(IntEnum):
     """强调色的深浅档，值是强调色所占的百分比，其余部分混白色；越往后越浅"""
@@ -176,3 +184,18 @@ def render_qss_pair(template: str, **extra: str | QColor) -> tuple[str, str]:
         render_qss(template, is_dark=False, **extra),
         render_qss(template, is_dark=True, **extra),
     )
+
+
+# qfluentwidgets TextBrowser 默认像输入框（底色、边框、内边距、hover 和 focus 变化），只读长文改成和窗口同色；
+# 留白应由 document().setDocumentMargin() 控制以随内容滚动，所以清掉 QSS padding；
+# focus 的强调色下划线是代码画的，调用处还要 layer.hide()
+FLAT_TEXT_BROWSER_QSS = """
+    TextBrowser,
+    TextBrowser:hover,
+    TextBrowser:focus,
+    TextBrowser:focus:hover {
+        background-color: $window;
+        border: none;
+        padding: 0px;
+    }
+"""

@@ -24,27 +24,25 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from qfluentwidgets import (
+    CaptionLabel,
+    FluentTitleBar,
     ProgressRing,
     RoundMenu,
     Theme,
-    isDarkTheme,
     qconfig,
     setTheme,
     setThemeColor,
 )
 from qfluentwidgets.components.widgets.frameless_window import FramelessWindow
-from qframelesswindow import StandardTitleBar
 from qframelesswindow.titlebar.title_bar_buttons import TitleBarButtonState
 
 from app import AnnouncementStatus, mediator
 from app.announcement_board import AnnouncementBoard, AnnouncementThread
 from app.card.messagebox_custom import MessageBoxConfirm, MessageBoxWarning
+from app.common.fluent_tooltip import install_fluent_tooltips
 from app.common.font_manager import font_manager
-from app.common.ui_config import (
-    apply_font_config,
-    get_main_window_style,
-    get_title_bar_style,
-)
+from app.common.theme import TITLE_BAR_HEIGHT, Spacing, render_qss, theme_palette
+from app.common.ui_config import apply_font_config
 from app.custom_pivot import FullWidthPivot
 from app.farming_interface import FarmingInterface
 from app.language_manager import LanguageManager
@@ -96,8 +94,11 @@ class MainWindow(FramelessWindow):
 
         # 应用全局字体配置
         apply_font_config()
+        install_fluent_tooltips(QApplication.instance())
 
-        self.setTitleBar(StandardTitleBar(self))
+        self.setTitleBar(FluentTitleBar(self))
+        self.titleBar.setFixedHeight(TITLE_BAR_HEIGHT)
+        self.titleBar.hBoxLayout.insertSpacing(0, Spacing.XL)
         self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
         self.setWindowTitle(f"Ahab Assistant Limbus Company - {cfg.version}")
         self.setObjectName("MainWindow")
@@ -122,12 +123,13 @@ class MainWindow(FramelessWindow):
         self.progress_ring.hide()
 
         # 展示有可更新图片资源，默认隐藏，仅在检查到更新或同步完成后显示。
-        self.resource_sync_status_label = QLabel(self.titleBar)
+        self.resource_sync_status_label = CaptionLabel(self.titleBar)
+        self.resource_sync_status_label.setTextColor(theme_palette(False).attention, theme_palette(True).attention)
         self.resource_sync_status_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.resource_sync_status_label.hide()
         self.titleBar.hBoxLayout.insertWidget(3, self.resource_sync_status_label, 0, Qt.AlignLeft)
 
-        self.resize(1080, 600)
+        self.resize(1080, min(780, QApplication.primaryScreen().availableGeometry().height()))
         # 恢复窗口位置
         saved_x = cfg.get_value("window_position_x", None)
         saved_y = cfg.get_value("window_position_y", None)
@@ -185,11 +187,12 @@ class MainWindow(FramelessWindow):
         # self.addSubInterface(self.team_setting, 'team_setting', '队伍设置')
 
         self.HBoxLayout.addWidget(self.pivot)
-        self.vBoxLayout.addSpacing(10)
+        self.vBoxLayout.setSpacing(0)
         self.vBoxLayout.addLayout(self.HBoxLayout, 0)
+        self.vBoxLayout.addSpacing(Spacing.L)
         self.vBoxLayout.addWidget(self.stackedWidget)
-        self.vBoxLayout.setContentsMargins(30, 20, 30, 0)
-        self.pivot.setMaximumHeight(50)
+        # 标题栏浮在窗口上、不在布局里，顶部边距要先让出它的高度
+        self.vBoxLayout.setContentsMargins(Spacing.XL, self.titleBar.height() + Spacing.M, Spacing.XL, Spacing.XL)
 
         # Tab 切换逻辑：点击 Tab 时切换对应页面
         self.pivot.currentItemChanged.connect(lambda k: self.stackedWidget.setCurrentWidget(self.findChild(QWidget, k)))
@@ -491,22 +494,7 @@ class MainWindow(FramelessWindow):
             self._set_completion_actions_suspended(True)
 
     def _apply_theme_styles(self):
-        is_dark = isDarkTheme()
-        mainWindow_style = get_main_window_style(is_dark)
-        titleBar_style = get_title_bar_style(is_dark)
-
-        self.setStyleSheet(f"MainWindow {{ background-color: {mainWindow_style['bg_color']}; }}")
-        self.titleBar.titleLabel.setStyleSheet(
-            f"QLabel {{ background: transparent; font-size: 13px; padding: 0 4px; color: {titleBar_style['text_color']}; }}"
-        )
-        for btn in [self.titleBar.minBtn, self.titleBar.maxBtn, self.titleBar.closeBtn]:
-            btn.setNormalColor(titleBar_style["btn_color"])
-            btn.setHoverColor(titleBar_style["btn_color"])
-            btn.setPressedColor(titleBar_style["btn_color"])
-        if not is_dark:
-            self.titleBar.closeBtn.setHoverColor(Qt.white)
-        if hasattr(self, "resource_sync_coordinator"):
-            self.resource_sync_coordinator.apply_status_style(is_dark)
+        self.setStyleSheet(render_qss("MainWindow { background-color: $window; }"))
 
     def closeEvent(self, e):
         # 保存窗口位置
