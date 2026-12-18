@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from module.logger import log
 
 from .. import insert_swipe
+from ..touch_geometry import TouchDeviceError, TouchGeometry
 from . import config
 from .connection import MNTConnection, MNTServer
 
@@ -108,13 +109,13 @@ class MNTDevice(object):
         device.tap([(400, 600)], duration=1000)
         time.sleep(1)
 
-        # swipe
-        device.swipe([(100, 100), (500, 500)])
+        # swipe（坐标是当前画面像素，geometry 为 TouchGeometry）
+        device.swipe([(100, 100), (500, 500)], geometry)
         # of course, with duration and pressure
-        device.swipe([(100, 100), (400, 400), (200, 400)], duration=500, pressure=50)
+        device.swipe([(100, 100), (400, 400), (200, 400)], geometry, duration=500, pressure=50)
 
         # extra functions ( their names start with 'ext_' )
-        device.ext_smooth_swipe([(100, 100), (400, 400), (200, 400)], duration=500, pressure=50, part=20)
+        device.ext_smooth_swipe([(100, 100), (400, 400), (200, 400)], geometry, duration=500, pressure=50, part=20)
 
         # stop minitouch
         # when it was stopped, minitouch can do nothing for device, including release.
@@ -126,8 +127,6 @@ class MNTDevice(object):
         self.server = None
         self.connection = None
         self.start()
-        self.real_width = 0
-        self.real_height = 0
 
     def reset(self):
         self.stop()
@@ -137,6 +136,8 @@ class MNTDevice(object):
         # prepare for connection
         try:
             self.server = MNTServer(self.device_id)
+        except TouchDeviceError:
+            raise
         except AssertionError:
             import adbutils
 
@@ -181,22 +182,12 @@ class MNTDevice(object):
 
         _builder.publish(self.connection)
 
-    def _normalize_touch_coordinates(self, x, y):
-        """将屏幕像素坐标规格化为 minitouch 使用的整数坐标。"""
-        if (
-            int(self.connection.max_x) > 1440
-            and self.real_width != 0
-            and self.real_height != 0
-        ):
-            x = (x / self.real_width) * int(self.connection.max_x)
-            y = (y / self.real_height) * int(self.connection.max_y)
-        return int(x), int(y)
-
-    def swipe(self, points, pressure=100, duration=None, no_down=None, no_up=None):
+    def swipe(self, points, geometry: TouchGeometry, pressure=100, duration=None, no_down=None, no_up=None):
         """
         swipe between points, one by one
 
-        :param points: [(400, 500), (500, 500)]
+        :param points: [(400, 500), (500, 500)]，当前画面上的像素坐标
+        :param geometry: 像素坐标到触控坐标的换算
         :param pressure: default == 100
         :param duration:
         :param no_down: will not 'down' at the beginning
@@ -211,15 +202,13 @@ class MNTDevice(object):
 
         # tap the first point
         if not no_down:
-            x, y = points.pop(0)
-            x, y = self._normalize_touch_coordinates(x, y)
+            x, y = geometry.to_touch(*points.pop(0))
             _builder.down(point_id, x, y, pressure)
             _builder.publish(self.connection)
 
         # start swiping
         for each_point in points:
-            x, y = each_point
-            x, y = self._normalize_touch_coordinates(x, y)
+            x, y = geometry.to_touch(*each_point)
             _builder.move(point_id, x, y, pressure)
 
             # add delay between points
@@ -234,29 +223,21 @@ class MNTDevice(object):
             _builder.up(point_id)
             _builder.publish(self.connection)
 
-    def _send_swipe_plan_in_one_batch(self, plan, pressure=100):
+    def _send_swipe_plan_in_one_batch(self, plan, geometry: TouchGeometry, pressure=100):
         '''将滑动计划作为一批连续的按下、移动、抬起指令发送。'''
         if not plan:
             return
 
         builder = CommandBuilder()
         point_id = 0
-        (start_x, start_y), _ = plan[0]
-        builder.down(
-            point_id,
-            *self._normalize_touch_coordinates(start_x, start_y),
-            pressure,
-        )
+        start, _ = plan[0]
+        builder.down(point_id, *geometry.to_touch(*start), pressure)
         builder.commit()
 
-        for (x, y), duration in plan[1:]:
+        for point, duration in plan[1:]:
             if duration:
                 builder.wait(round(duration * 1000))
-            builder.move(
-                point_id,
-                *self._normalize_touch_coordinates(x, y),
-                pressure,
-            )
+            builder.move(point_id, *geometry.to_touch(*point), pressure)
             builder.commit()
 
         builder.up(point_id)
@@ -273,7 +254,9 @@ class MNTDevice(object):
         _builder.publish(self.connection)
 
     # extra functions' name starts with 'ext_'
-    def ext_smooth_swipe(self, points, pressure=100, duration=None, part=None, no_down=None, no_up=None):
+    def ext_smooth_swipe(
+        self, points, geometry: TouchGeometry, pressure=100, duration=None, part=None, no_down=None, no_up=None
+    ):
         """
         smoothly swipe between points, one by one
         it will split distance between points into pieces
@@ -337,6 +320,7 @@ class MNTDevice(object):
 
         self.swipe(
             all_points,
+            geometry,
             pressure=pressure,
             duration=duration,
             no_down=no_down,
