@@ -4,12 +4,9 @@ from typing import overload
 
 import pyautogui
 import pyperclip
-import win32api
-import win32con
-import win32gui
-from pywintypes import error as PyWinTypesError
 
 from module.config import cfg
+from utils.os_flags import IS_WINDOWS
 from utils.singletonmeta import SingletonMeta
 
 from ...game_and_screen import screen
@@ -17,81 +14,87 @@ from ...logger import log
 from . import AbstractInput
 from .scroll_swipe import build_windows_scroll_swipe_plan
 
-key_list = {
-    "a": 0x41,
-    "b": 0x42,
-    "c": 0x43,
-    "d": 0x44,
-    "e": 0x45,
-    "f": 0x46,
-    "g": 0x47,
-    "h": 0x48,
-    "i": 0x49,
-    "j": 0x4A,
-    "k": 0x4B,
-    "l": 0x4C,
-    "m": 0x4D,
-    "n": 0x4E,
-    "o": 0x4F,
-    "p": 0x50,
-    "q": 0x51,
-    "r": 0x52,
-    "s": 0x53,
-    "t": 0x54,
-    "u": 0x55,
-    "v": 0x56,
-    "w": 0x57,
-    "x": 0x58,
-    "y": 0x59,
-    "z": 0x5A,
-    "0": 0x30,
-    "1": 0x31,
-    "2": 0x32,
-    "3": 0x33,
-    "4": 0x34,
-    "5": 0x35,
-    "6": 0x36,
-    "7": 0x37,
-    "8": 0x38,
-    "9": 0x39,
-    "enter": win32con.VK_RETURN,
-    "esc": win32con.VK_ESCAPE,
-    "space": win32con.VK_SPACE,
-    "tab": win32con.VK_TAB,
-    "shift": win32con.VK_SHIFT,
-    "ctrl": win32con.VK_CONTROL,
-    "alt": win32con.VK_MENU,
-    "up": win32con.VK_UP,
-    "down": win32con.VK_DOWN,
-    "left": win32con.VK_LEFT,
-    "right": win32con.VK_RIGHT,
-}
+if IS_WINDOWS:
+    import win32api
+    import win32con
+    import win32gui
+    from pywintypes import error as PyWinTypesError
 
-EXTENDED_KEY_VKS = frozenset(
-    {
-        win32con.VK_UP,
-        win32con.VK_DOWN,
-        win32con.VK_LEFT,
-        win32con.VK_RIGHT,
-        win32con.VK_HOME,
-        win32con.VK_END,
-        win32con.VK_PRIOR,
-        win32con.VK_NEXT,
-        win32con.VK_INSERT,
-        win32con.VK_DELETE,
-        win32con.VK_RCONTROL,
-        win32con.VK_RMENU,
-        win32con.VK_LWIN,
-        win32con.VK_RWIN,
+    key_list = {
+        "a": 0x41,
+        "b": 0x42,
+        "c": 0x43,
+        "d": 0x44,
+        "e": 0x45,
+        "f": 0x46,
+        "g": 0x47,
+        "h": 0x48,
+        "i": 0x49,
+        "j": 0x4A,
+        "k": 0x4B,
+        "l": 0x4C,
+        "m": 0x4D,
+        "n": 0x4E,
+        "o": 0x4F,
+        "p": 0x50,
+        "q": 0x51,
+        "r": 0x52,
+        "s": 0x53,
+        "t": 0x54,
+        "u": 0x55,
+        "v": 0x56,
+        "w": 0x57,
+        "x": 0x58,
+        "y": 0x59,
+        "z": 0x5A,
+        "0": 0x30,
+        "1": 0x31,
+        "2": 0x32,
+        "3": 0x33,
+        "4": 0x34,
+        "5": 0x35,
+        "6": 0x36,
+        "7": 0x37,
+        "8": 0x38,
+        "9": 0x39,
+        "enter": win32con.VK_RETURN,
+        "esc": win32con.VK_ESCAPE,
+        "space": win32con.VK_SPACE,
+        "tab": win32con.VK_TAB,
+        "shift": win32con.VK_SHIFT,
+        "ctrl": win32con.VK_CONTROL,
+        "alt": win32con.VK_MENU,
+        "up": win32con.VK_UP,
+        "down": win32con.VK_DOWN,
+        "left": win32con.VK_LEFT,
+        "right": win32con.VK_RIGHT,
     }
-)
 
-MESSAGE_KEY_WPARAMS = {
-    win32con.VK_LCONTROL: win32con.VK_CONTROL,
-    win32con.VK_RCONTROL: win32con.VK_CONTROL,
-    win32con.VK_LMENU: win32con.VK_MENU,
-    win32con.VK_RMENU: win32con.VK_MENU,
-}
+    EXTENDED_KEY_VKS = frozenset(
+        {
+            win32con.VK_UP,
+            win32con.VK_DOWN,
+            win32con.VK_LEFT,
+            win32con.VK_RIGHT,
+            win32con.VK_HOME,
+            win32con.VK_END,
+            win32con.VK_PRIOR,
+            win32con.VK_NEXT,
+            win32con.VK_INSERT,
+            win32con.VK_DELETE,
+            win32con.VK_RCONTROL,
+            win32con.VK_RMENU,
+            win32con.VK_LWIN,
+            win32con.VK_RWIN,
+        }
+    )
+
+    MESSAGE_KEY_WPARAMS = {
+        win32con.VK_LCONTROL: win32con.VK_CONTROL,
+        win32con.VK_RCONTROL: win32con.VK_CONTROL,
+        win32con.VK_LMENU: win32con.VK_MENU,
+        win32con.VK_RMENU: win32con.VK_MENU,
+    }
 
 
 class WinAbstractInput(AbstractInput):
