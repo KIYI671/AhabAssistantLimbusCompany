@@ -33,7 +33,8 @@ ROLL_DICE = (2138, 1086)
 SCAN_MAP = (1200, 740)
 SCAN_MAP_UP = (1200, 741)
 CLEAR_MAP_HOVER = (1920, 70)  # 顶栏空白，避开地图节点和右侧功能按钮。
-LOBBY_LIMIT_BOXES = ((1950, 190, 2380, 250), (1880, 160, 2420, 290))
+LOBBY_WEEKLY_EXP_BOX = (1950, 190, 2380, 250)
+WEEKLY_EXP_CAP = 1000
 RESULT_LIMIT_BOXES = ((1250, 120, 1750, 220), (1280, 100, 1720, 190))
 
 
@@ -73,6 +74,10 @@ class SchemacraftFrame:
 
     def box(self, name):
         return self.matched_boxes[name] if name in self.matched_boxes else self.template(name)[1]
+
+    def is_lobby(self):
+        # 不用右上角的 [i]：撕裂特效会把它打乱到和编队页的小 i 分不开，“Lv”字样不受影响。
+        return bool(self.find("schemacraft_lv_assets", threshold=0.7))
 
     def find(self, name: str, area=None, threshold=0.84, scale=1):
         variants = self.template_variants(name)
@@ -155,6 +160,16 @@ class SchemacraftFrame:
         crop = Image.fromarray(self.color[top:bottom, left:right])
         crop = crop.resize((crop.width * 3, crop.height * 3), Image.Resampling.LANCZOS)
         return ocr.run(crop)
+
+    def read_lobby_weekly_exp(self):
+        # 首页的撕裂特效会打乱“/1000”和说明文字，但没有打乱过蓝色的当前值，所以只读蓝色像素。
+        left, top, right, bottom = (coord // 2 for coord in LOBBY_WEEKLY_EXP_BOX)
+        crop = self.color[top:bottom, left:right].astype(np.int16)
+        blue = (crop[:, :, 2] - crop[:, :, 0] > 40) & (crop[:, :, 2] > 120)
+        mask = Image.fromarray(np.where(blue, 0, 255).astype(np.uint8))
+        mask = mask.resize((mask.width * 3, mask.height * 3), Image.Resampling.LANCZOS)
+        numbers = findall(r"\d+", "".join(ocr.run(mask).txts or ()))
+        return int(numbers[0]) if len(numbers) == 1 else None
 
     def read_text(self, box):
         result = self.read_ocr(box)
@@ -488,6 +503,7 @@ class SchemacraftRunner:
         if position := (
             frame.find("tutorial_back_assets", threshold=0.93)
             or frame.find("tutorial_back_mobile_assets", threshold=0.93)
+            or self.find_overlay_tutorial_back(frame)
         ):
             return "关闭图式构筑教程", position
         if frame.find("choose_elite_reward_assets", threshold=0.91):
@@ -689,7 +705,7 @@ class SchemacraftRunner:
             return "打开图式构筑", position
         if position := frame.find("home/drive_assets") or frame.find("drive_assets"):
             return "打开 Drive", position
-        if self.looks_like_pass_screen(frame):
+        if frame.is_lobby() or self.looks_like_pass_screen(frame):
             return self.handle_pass_screen(frame)
         if self.is_defeat_retry(frame):
             return self.leave_defeat()
@@ -704,6 +720,14 @@ class SchemacraftRunner:
                 return self.enter_node(frame, button[0][1])
         return None
 
+    @staticmethod
+    def find_overlay_tutorial_back(frame: SchemacraftFrame):
+        position = frame.find("tutorial_back_overlay_assets", threshold=0.93)
+        # 首页和罪人卡包页的返回箭头与教程页同形，误点会退出图式构筑或退回奖励选择。
+        if position and (frame.is_lobby() or frame.find("sinner_packs_assets")):
+            return None
+        return position
+
     def looks_like_pass_screen(self, frame):
         text = frame.read_text((1880, 160, 2420, 290))
         return bool(search(r"经验\s*上限|每周经验|周经验|weekly", text, flags=IGNORECASE))
@@ -712,14 +736,11 @@ class SchemacraftRunner:
         self.waiting_for_battle = False
         self.log_node(interrupted=True)
         if not self.checked_lobby_limit:
-            status = self.weekly_limit_status(frame, LOBBY_LIMIT_BOXES)
-            if status == "reached":
+            exp = frame.read_lobby_weekly_exp()
+            # 读不出时照常开局，真到上限会由 empty_runs 停下。
+            if exp is not None and exp >= WEEKLY_EXP_CAP:
                 self.weekly_limit_reached = True
-                self.checked_lobby_limit = True
-            elif status == "below":
-                self.checked_lobby_limit = True
-            else:
-                return None
+            self.checked_lobby_limit = True
         if self.weekly_limit_reached:
             return "本周图式构筑通行证经验已达上限", None
         if self.empty_runs >= 2:
