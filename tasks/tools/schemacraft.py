@@ -694,7 +694,7 @@ class SchemacraftRunner:
             return "打开图式构筑", position
         if position := frame.find("home/drive_assets") or frame.find("drive_assets"):
             return "打开 Drive", position
-        if self.looks_like_pass_screen(frame):
+        if frame.is_lobby() or self.looks_like_pass_screen(frame):
             return self.handle_pass_screen(frame)
         if self.is_defeat_retry(frame):
             return self.leave_defeat()
@@ -726,13 +726,10 @@ class SchemacraftRunner:
         self.log_node(interrupted=True)
         if not self.checked_lobby_limit:
             status = self.weekly_limit_status(frame, LOBBY_LIMIT_BOXES)
+            # 首页数字带故障特效，有些数值每帧都读不对；读不出时照常开局，真到上限会由 empty_runs 停下。
             if status == "reached":
                 self.weekly_limit_reached = True
-                self.checked_lobby_limit = True
-            elif status == "below":
-                self.checked_lobby_limit = True
-            else:
-                return None
+            self.checked_lobby_limit = True
         if self.weekly_limit_reached:
             return "本周图式构筑通行证经验已达上限", None
         if self.empty_runs >= 2:
