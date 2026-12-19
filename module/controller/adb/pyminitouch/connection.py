@@ -10,6 +10,7 @@ from adbutils import AdbError
 
 from module.logger import log
 
+from ..touch_geometry import select_display_touchscreen
 from . import config
 from .utils import is_port_using, str2byte
 
@@ -105,6 +106,9 @@ class MNTServer(object):
             # 显式保留 AdbError 异常链，避免 traceback 误显示为异常处理过程自身出错
             raise RuntimeError(f"Device {device_id} not connected") from err
 
+        self.touch_screen = select_display_touchscreen(self.device.shell(["dumpsys", "input"]))
+        log.debug(f"minitouch 使用主屏触控设备 {self.touch_screen.name} ({self.touch_screen.path})")
+
         log.debug("搜索可用端口 ...")
         self.port = self._get_port()
         log.debug("设备 {} 绑定到端口 {}".format(device_id, self.port))
@@ -168,7 +172,7 @@ class MNTServer(object):
 
     def _start_mnt(self):
         """fork a process to start minitouch on android"""
-        cmd = "/data/local/tmp/minitouch"
+        cmd = ["/data/local/tmp/minitouch", "-d", self.touch_screen.path]
         log.debug(f"启动 minitouch: {cmd}")
 
         # 使用 stream=True 启动非阻塞 Shell

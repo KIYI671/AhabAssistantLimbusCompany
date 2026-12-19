@@ -21,65 +21,6 @@ from module.logger import log
 from module.my_error.my_error import userStopError
 from utils.utils import run_as_user
 
-from .. import AbstractInput
-from ..scroll_swipe import build_scroll_swipe_plan
-from . import insert_swipe
-
-usual_key_code = {
-    "q": 16,
-    "w": 17,
-    "e": 18,
-    "r": 19,
-    "t": 20,
-    "y": 21,
-    "u": 22,
-    "i": 23,
-    "o": 24,
-    "p": 25,
-    "a": 30,
-    "s": 31,
-    "d": 32,
-    "f": 33,
-    "g": 34,
-    "h": 35,
-    "j": 36,
-    "k": 37,
-    "l": 38,
-    "z": 44,
-    "x": 45,
-    "c": 46,
-    "v": 47,
-    "b": 48,
-    "n": 49,
-    "m": 50,
-    "1": 2,
-    "2": 3,
-    "3": 4,
-    "4": 5,
-    "5": 6,
-    "6": 7,
-    "7": 8,
-    "8": 9,
-    "9": 10,
-    "0": 11,
-    "enter": 28,
-    "esc": 1,
-    "up": 103,
-    "down": 108,
-    "left": 105,
-    "right": 106,
-    "space": 57,
-    "tab": 15,
-    "shift": 42,
-    "ctrl": 29,
-    "alt": 56,
-}
-
-MUMU_TEAM_SCROLL_ESCAPE_DISTANCE_AT_1080P = 60
-MUMU_TEAM_SCROLL_ESCAPE_HOLD_DURATION = 0.1
-MUMU_TEAM_SCROLL_SETTLE_DURATION = 0.5
-MUMU_TEAM_SCROLL_SETTLE_STEP_DURATION = 0.05
-
 
 class NemuIpcIncompatible(Exception):
     pass
@@ -229,7 +170,7 @@ class CaptureNemuIpc(CaptureStd):
             raise NemuIpcError("Emulator instance is probably dead")
 
 
-class MumuControl(AbstractInput):
+class MumuControl:
     connection_device = None
     _SUPPORTED_DLL_VERSIONS = ("12.0", "15.0")
     _NEMU_CONNECT_RETRY_THRESHOLD = 3
@@ -272,9 +213,6 @@ class MumuControl(AbstractInput):
 
         self.game_package_name = "com.ProjectMoon.LimbusCompany"
         self.package_list = False
-
-        self.is_pause = False
-        self.restore_time = None
 
         self.start_game_times = 0
 
@@ -1041,31 +979,13 @@ class MumuControl(AbstractInput):
         if ret > 0:
             raise NemuIpcError("nemu_input_event_touch_up failed")
 
-    def key_down(self, key_code):
+    def key_event(self, code: int, *, pressed: bool) -> None:
         if self.connect_id == 0:
             self.connect()
-
-        ret = self.ev_run_sync(
-            self.lib.nemu_input_event_key_down,
-            self.connect_id,
-            self.display_id,
-            key_code,
-        )
-        if ret > 0:
-            raise NemuIpcError("nemu_input_event_key_down failed")
-
-    def key_up(self, key_code):
-        if self.connect_id == 0:
-            self.connect()
-
-        ret = self.ev_run_sync(self.lib.nemu_input_event_key_up, self.connect_id, self.display_id, key_code)
-        if ret > 0:
-            raise NemuIpcError("nemu_input_event_key_up failed")
-
-    def key_press(self, key):
-        self.key_down(usual_key_code[key])
-        time.sleep(0.015)
-        self.key_up(usual_key_code[key])
+        send = self.lib.nemu_input_event_key_down if pressed else self.lib.nemu_input_event_key_up
+        if self.ev_run_sync(send, self.connect_id, self.display_id, code) > 0:
+            action = "down" if pressed else "up"
+            raise NemuIpcError(f"nemu_input_event_key_{action} failed")
 
     def input_text(self, text: str):
         """将提供的 `text` 直接发送到 MuMu 原生输入接口。"""
@@ -1091,243 +1011,6 @@ class MumuControl(AbstractInput):
                 log.warning(f"粘贴文本失败，返回值: {ret}")
         except Exception as e:
             log.error(f"粘贴操作发生异常: {e}")
-
-    def click(self, x, y):
-        msg = f"点击位置:({x},{y})"
-        log.debug(msg, stacklevel=2)
-        self.down(x, y)
-        time.sleep(0.015)
-        self.up()
-        time.sleep(0.035)
-
-    def swipe(self, x1, y1, x2, y2, duration, min_distance=10):
-        points = insert_swipe(p0=(x1, y1), p3=(x2, y2), min_distance=min_distance)
-
-        for point in points:
-            self.down(*point)
-            time.sleep(duration / min_distance)
-
-        time.sleep(0.2)
-        self.up()
-        time.sleep(0.050)
-
-    def long_click(self, x, y, duration):
-        self.down(x, y)
-        time.sleep(duration)
-        self.up()
-        time.sleep(0.050)
-
-    def set_pause(self) -> None:
-        """
-        设置暂停状态
-        """
-        self.is_pause = not self.is_pause  # 设置暂停状态
-        if self.is_pause:
-            msg = "操作将在下一次点击时暂停"
-        else:
-            msg = "继续操作"
-        log.info(msg)
-
-    def wait_pause(self) -> None:
-        """
-        当处于暂停状态时堵塞的进行等待
-        """
-        pause_identity = False
-        while self.is_pause:
-            if pause_identity is not False:
-                log.info("AALC 已暂停")
-                pause_identity = True
-            time.sleep(1)
-            self.restore_time = time.time()
-
-    def mouse_click(self, x, y, times=1, move_back=False) -> bool:
-        """在指定坐标上执行点击操作
-
-        Args:
-            x (int): x坐标
-            y (int): y坐标
-            times (int): 点击次数
-            move_back (bool): 是否在点击后将鼠标移动回原位置
-        Returns:
-            bool (True) : 总是返回True表示操作执行完毕
-        """
-        for _ in range(times):
-            self.click(x, y)
-
-        self.wait_pause()
-
-        return True
-
-    def mouse_drag_down(self, x, y, reverse=1, move_back=True) -> None:
-        """鼠标从指定位置向下拖动
-
-        Args:
-            x (int): x坐标
-            y (int): y坐标
-            reverse (int): 拖动方向，1表示向下，-1表示向上
-            move_back (bool): 是否在拖动后将鼠标移动回原位置
-        """
-        scale = cfg.set_win_size / 1080
-        x2 = x
-        y2 = y + int(300 * scale * reverse)
-        self.swipe(x1=x, y1=y, x2=x2, y2=y2, duration=0.4)
-
-    def mouse_drag(self, x, y, drag_time=0.1, dx=0, dy=0, move_back=True) -> None:
-        """鼠标从指定位置拖动到另一个位置
-        Args:
-            x (int): 起始x坐标
-            y (int): 起始y坐标
-            drag_time (float): 拖动时间
-            dx (int): x方向拖动距离
-            dy (int): y方向拖动距离
-            move_back (bool): 是否在拖动后将鼠标移动回原位置
-        """
-        self.down(x, y)
-        x2 = x + dx
-        y2 = y + dy
-        points = insert_swipe(p0=(x, y), p3=(x2, y2))
-
-        for point in points:
-            self.down(*point)
-            time.sleep(0.020)
-
-        if drag_time * 0.3 > 0.5:
-            time.sleep(drag_time * 0.3)
-        else:
-            time.sleep(0.5)
-
-        self.up()
-
-    def mouse_swipe_for_scroll(
-        self, x, y, duration=0.3, dx=0, dy=0, move_back=True
-    ) -> None:
-        """Swipe a scrollable view through MuMu's native touch injection."""
-        points = insert_swipe(
-            p0=(x, y), p3=(x + dx, y + dy), speed=8, min_distance=1
-        )
-        self.down(x, y)
-        try:
-            for point in points:
-                self.down(*point)
-                time.sleep(0.020)
-
-            time.sleep(0.200)
-        finally:
-            self.up()
-
-    def mouse_swipe_for_team_scroll(
-        self, x, y, duration=0.3, dx=0, dy=0, move_back=True
-    ) -> None:
-        """Scroll the team list without triggering team reordering or momentum."""
-        distance = (dx**2 + dy**2) ** 0.5
-        if distance == 0:
-            return
-
-        escape_distance = (
-            MUMU_TEAM_SCROLL_ESCAPE_DISTANCE_AT_1080P * cfg.set_win_size / 1080
-        )
-        unit_x = dx / distance
-        unit_y = dy / distance
-        # Upward page swipes must begin inside the visible team rows. Downward
-        # reset swipes shift their touch point instead, keeping the endpoint
-        # inside the client while preserving the same post-escape distance.
-        shift_start = dy > 0
-        touch_x = x - unit_x * escape_distance if shift_start else x
-        touch_y = y - unit_y * escape_distance if shift_start else y
-        plan = build_scroll_swipe_plan(
-            touch_x,
-            touch_y,
-            dx + unit_x * escape_distance,
-            dy + unit_y * escape_distance,
-            duration,
-            escape_distance=escape_distance,
-            escape_duration=0,
-        )
-        start = plan[0][0]
-        self.down(*start)
-        try:
-            if len(plan) > 1:
-                escape, escape_duration = plan[1]
-                time.sleep(escape_duration)
-                self.down(*escape)
-                # Give the game one render frame to recognize this as a scroll
-                # before measuring the remaining, row-accurate part of the drag.
-                time.sleep(MUMU_TEAM_SCROLL_ESCAPE_HOLD_DURATION)
-
-                end, remaining_duration = plan[-1]
-                if end != escape:
-                    move_x = end[0] - escape[0]
-                    move_y = end[1] - escape[1]
-                    point_spacing = 8 * cfg.set_win_size / 1080
-                    segment_count = max(
-                        int((move_x**2 + move_y**2) ** 0.5 / point_spacing),
-                        1,
-                    )
-                    segment_duration = remaining_duration / segment_count
-                    for step in range(1, segment_count + 1):
-                        time.sleep(segment_duration)
-                        ratio = step / segment_count
-                        self.down(
-                            escape[0] + move_x * ratio,
-                            escape[1] + move_y * ratio,
-                        )
-
-            if len(plan) > 1:
-                end = plan[-1][0]
-                settle_steps = round(
-                    MUMU_TEAM_SCROLL_SETTLE_DURATION
-                    / MUMU_TEAM_SCROLL_SETTLE_STEP_DURATION
-                )
-                # Refresh the stationary contact while holding it. MuMu's
-                # velocity tracker then sees an explicit zero-speed tail.
-                for _ in range(settle_steps):
-                    time.sleep(MUMU_TEAM_SCROLL_SETTLE_STEP_DURATION)
-                    self.down(*end)
-        finally:
-            self.up()
-
-    def mouse_scroll(self, direction: int = -3) -> bool:
-        """占位"""
-        return True
-
-    def mouse_click_blank(self, coordinate=(1, 1), times=1, move_back=False) -> bool:
-        self.mouse_click(coordinate[0], coordinate[1], times, move_back)
-        return True
-
-    def mouse_to_blank(self, coordinate=(1, 1), move_back=False) -> None:
-        """占位"""
-        return
-
-    def mouse_move(self, coordinate=(1, 1)) -> None:
-        """占位"""
-        return
-
-    def get_mouse_position(self) -> tuple[int, int]:
-        """占位"""
-        return 0, 0
-
-    def mouse_drag_link(self, position: list, drag_time=0.25, min_distance=10, move_back=False) -> None:
-        """鼠标从指定位置拖动到指定位置
-        Args:
-            x (int): 起始x坐标
-            y (int): 起始y坐标
-            position (list): 目标位置列表
-            drag_time (float): 拖动时间
-        """
-        self.down(position[0][0], position[0][1])
-        p = (position[0][0], position[0][1])
-        for pos in position[1:]:
-            points = insert_swipe(p0=(p[0], p[1]), p3=(pos[0], pos[1]), min_distance=min_distance)
-
-            for point in points:
-                self.down(*point)
-                time.sleep(drag_time / min_distance)
-
-            p = pos
-
-        time.sleep(0.5)
-        self.up()
-        time.sleep(0.050)
 
     def check_game_alive(self) -> bool:
         """检查游戏是否存活

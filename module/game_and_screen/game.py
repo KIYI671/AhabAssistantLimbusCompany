@@ -3,10 +3,13 @@ import webbrowser
 from time import sleep, time
 
 import psutil
-import win32gui
 
 from module.config import cfg
+from utils.os_flags import IS_WINDOWS
 from utils.singletonmeta import SingletonMeta
+
+if IS_WINDOWS:
+    import win32gui
 
 
 class Game(metaclass=SingletonMeta):

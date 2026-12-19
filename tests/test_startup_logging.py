@@ -19,7 +19,7 @@ repo_root = Path(sys.argv[1])
 sys.path.insert(0, str(repo_root))
 
 source = (repo_root / "main.py").read_text(encoding="utf-8")
-prelude = source[source.index("from app.common.log_dispatcher") : source.index("import pyuac")]
+prelude = source[source.index("from app.common.log_dispatcher") : source.index("# 获取管理员权限")]
 exec(compile(prelude, str(repo_root / "main.py"), "exec"), {"__file__": str(repo_root / "main.py")})
 
 config_loaded_early = "module.config" in sys.modules
