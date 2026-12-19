@@ -74,6 +74,10 @@ class SchemacraftFrame:
     def box(self, name):
         return self.matched_boxes[name] if name in self.matched_boxes else self.template(name)[1]
 
+    def is_lobby(self):
+        # 不用右上角的 [i]：撕裂特效会把它打乱到和编队页的小 i 分不开，“Lv”字样不受影响。
+        return bool(self.find("schemacraft_lv_assets", threshold=0.7))
+
     def find(self, name: str, area=None, threshold=0.84, scale=1):
         variants = self.template_variants(name)
         if area is None:
@@ -488,6 +492,7 @@ class SchemacraftRunner:
         if position := (
             frame.find("tutorial_back_assets", threshold=0.93)
             or frame.find("tutorial_back_mobile_assets", threshold=0.93)
+            or self.find_overlay_tutorial_back(frame)
         ):
             return "关闭图式构筑教程", position
         if frame.find("choose_elite_reward_assets", threshold=0.91):
@@ -703,6 +708,14 @@ class SchemacraftRunner:
             if search(r"\benter (representation|event)\b|进入\s*(表象|事件)", label, flags=IGNORECASE):
                 return self.enter_node(frame, button[0][1])
         return None
+
+    @staticmethod
+    def find_overlay_tutorial_back(frame: SchemacraftFrame):
+        position = frame.find("tutorial_back_overlay_assets", threshold=0.93)
+        # 首页和罪人卡包页的返回箭头与教程页同形，误点会退出图式构筑或退回奖励选择。
+        if position and (frame.is_lobby() or frame.find("sinner_packs_assets")):
+            return None
+        return position
 
     def looks_like_pass_screen(self, frame):
         text = frame.read_text((1880, 160, 2420, 290))
