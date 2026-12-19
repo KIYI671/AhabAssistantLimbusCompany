@@ -1,4 +1,5 @@
 import logging
+import threading
 from pathlib import Path
 
 import cv2
@@ -16,10 +17,64 @@ from utils.singletonmeta import SingletonMeta
 # （EngineConfig.onnxruntime.intra_op_num_threads: -1 = 用满全部核）。
 OCR_CONFIG_PATH = Path("assets/config/default_rapidocr.yaml")
 
+_VISRES_CACHE_LOCK = threading.Lock()
+
+
+class _CachedFontOmegaConf:
+    """为 rapidocr.utils.vis_res 缓存 FONT_YAML_PATH 的 OmegaConf.load 结果，其余调用透传。"""
+
+    def __init__(self, real_omegaconf, font_yaml_path: Path, cached_cfg):
+        self._real = real_omegaconf
+        self._font_yaml_path = font_yaml_path
+        self._cached_cfg = cached_cfg
+
+    def load(self, file_, *args, **kwargs):
+        if not args and not kwargs and (file_ is self._font_yaml_path or file_ == self._font_yaml_path):
+            return self._cached_cfg
+        return self._real.load(file_, *args, **kwargs)
+
+    def __getattr__(self, name: str):
+        return getattr(self._real, name)
+
+
+def _install_visres_font_cache(logger: logging.Logger) -> None:
+    """缓存 rapidocr.utils.vis_res 中 default_models.yaml 的 OmegaConf.load 结果。
+
+    rapidocr 3.4.1 每次检出文本都会在 TextRecOutput 与 RapidOCROutput 各实例化一次 VisRes，
+    每次 __init__ 都会执行 OmegaConf.load(FONT_YAML_PATH)（单次 OCR 额外耗 ~65 ms）。
+    这里不修改 VisRes.__init__，仅在 vis_res 模块命名空间内代理 OmegaConf.load，
+    保留未来版本新增参数/属性的兼容性；若内部结构变化则记日志并回退默认行为。
+    """
+    with _VISRES_CACHE_LOCK:
+        try:
+            from rapidocr.utils import vis_res as vis_res_mod
+        except Exception as e:
+            logger.warning(f"无法导入 rapidocr.utils.vis_res，跳过字体配置缓存: {e}")
+            return
+
+        real_omegaconf = getattr(vis_res_mod, "OmegaConf", None)
+        font_yaml_path = getattr(vis_res_mod, "FONT_YAML_PATH", None)
+        if isinstance(real_omegaconf, _CachedFontOmegaConf):
+            return
+        if real_omegaconf is None or font_yaml_path is None or not callable(getattr(real_omegaconf, "load", None)):
+            logger.warning("rapidocr.utils.vis_res 结构已变化，跳过字体配置缓存")
+            return
+
+        try:
+            cached_cfg = real_omegaconf.load(font_yaml_path)
+            if callable(getattr(real_omegaconf, "set_readonly", None)):
+                real_omegaconf.set_readonly(cached_cfg, True)
+        except Exception as e:
+            logger.warning(f"预加载 rapidocr 字体配置失败，跳过字体配置缓存: {e}")
+            return
+
+        vis_res_mod.OmegaConf = _CachedFontOmegaConf(real_omegaconf, font_yaml_path, cached_cfg)
+
 
 class OCR(metaclass=SingletonMeta):
     def __init__(self, logger: logging.Logger):
         self.logger = logger
+        _install_visres_font_cache(logger)
         config_path = str(OCR_CONFIG_PATH) if OCR_CONFIG_PATH.is_file() else None
         if config_path is None:
             # 找不到就明确说出来：静默回落会让 CPU 占用翻几倍且无从察觉。
@@ -37,6 +92,15 @@ class OCR(metaclass=SingletonMeta):
             },
             config_path=config_path,
         )
+        # rapidocr 3.4.1 的 TextDetector 保留 OmegaConf ListConfig 作为 mean/std，每次推理
+        # np.array(ListConfig) 会触发 6 次 ConfigAttributeError，其 traceback 形成引用环，
+        # 滞留整帧图像数组直到下一次全局 GC。转为普通 list 可彻底消除该滞留。
+        text_det = getattr(self.engine, "text_det", None)
+        if text_det is not None:
+            for attr in ("mean", "std"):
+                val = getattr(text_det, attr, None)
+                if val is not None and not isinstance(val, (list, tuple, np.ndarray)):
+                    setattr(text_det, attr, list(val))
 
     def run(self, image: Image.Image | np.ndarray | str) -> RapidOCROutput:
         """执行OCR识别，支持Image对象、文件路径和np.ndarray对象"""
