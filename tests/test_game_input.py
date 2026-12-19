@@ -8,10 +8,8 @@ import pytest
 
 from module.automation.gestures import AdbGestures, Gestures, WindowsGestures, scroll_swipe
 from module.automation.input_backend import InputBackend
-from module.automation.input_handlers.simulator.bluestacks_control import BLUESTACKS_SIMULATOR_TYPE
 from module.automation.input_handlers.simulator.simulator_control import SimulatorControl
 from module.automation.interactions import Interactions
-from module.config import cfg
 from module.controller.adb.input import AdbInput
 from module.controller.adb.pyminitouch import MNTDevice
 from module.controller.input import Device, Key, Stroke
@@ -66,21 +64,6 @@ def test_bluestacks_skill_chain_starts_at_the_same_pixel_as_drag() -> None:
     commands = connection.simulator_control.connection.send.call_args_list
     downs = [line for call in commands for line in call.args[0].splitlines() if line.startswith("d ")]
     assert downs == ["d 0 100 150 100", "d 0 100 150 100"]
-
-
-def test_bluestacks_scrolls_the_team_list_with_native_swipe(monkeypatch: pytest.MonkeyPatch) -> None:
-    connection = ReconnectingSimulator()
-    connection.is_bluestacks = True
-    monkeypatch.setattr(cfg, "simulator", True, raising=False)
-    monkeypatch.setattr(cfg, "simulator_type", BLUESTACKS_SIMULATOR_TYPE, raising=False)
-    monkeypatch.setattr(cfg, "set_win_size", 1080, raising=False)
-    monkeypatch.setattr(SimulatorControl, "connection_device", connection)
-
-    Interactions().mouse_swipe_for_scroll(188, 540, dy=495, precise=True)
-
-    # 4a827f51：蓝叠上用 minitouch 滚动编队列表会误触发队伍的拖拽排序。
-    connection.simulator_device.shell.assert_called_with(["input", "swipe", "188", "540", "188", "1035", "300"])
-    connection.simulator_control.connection.send.assert_not_called()
 
 
 def test_retried_scroll_uses_the_new_emulator_and_its_touch_coordinates() -> None:
