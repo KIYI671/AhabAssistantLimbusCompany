@@ -558,7 +558,7 @@ class MumuControl(AbstractInput):
         # 获取MuMuManager.exe所在的路径
         return self.exe_path
 
-    def get_nemu_client_path(self,version):
+    def get_nemu_client_path(self, version):
         # 获取external_renderer_ipc.dll所在的路径
         try:
             if self.mumu_version == 5:
@@ -1198,13 +1198,9 @@ class MumuControl(AbstractInput):
 
         self.up()
 
-    def mouse_swipe_for_scroll(
-        self, x, y, duration=0.3, dx=0, dy=0, move_back=True
-    ) -> None:
+    def mouse_swipe_for_scroll(self, x, y, duration=0.3, dx=0, dy=0, move_back=True) -> None:
         """Swipe a scrollable view through MuMu's native touch injection."""
-        points = insert_swipe(
-            p0=(x, y), p3=(x + dx, y + dy), speed=8, min_distance=1
-        )
+        points = insert_swipe(p0=(x, y), p3=(x + dx, y + dy), speed=8, min_distance=1)
         self.down(x, y)
         try:
             for point in points:
@@ -1215,17 +1211,13 @@ class MumuControl(AbstractInput):
         finally:
             self.up()
 
-    def mouse_swipe_for_team_scroll(
-        self, x, y, duration=0.3, dx=0, dy=0, move_back=True
-    ) -> None:
+    def mouse_swipe_for_team_scroll(self, x, y, duration=0.3, dx=0, dy=0, move_back=True) -> None:
         """Scroll the team list without triggering team reordering or momentum."""
         distance = (dx**2 + dy**2) ** 0.5
         if distance == 0:
             return
 
-        escape_distance = (
-            MUMU_TEAM_SCROLL_ESCAPE_DISTANCE_AT_1080P * cfg.set_win_size / 1080
-        )
+        escape_distance = MUMU_TEAM_SCROLL_ESCAPE_DISTANCE_AT_1080P * cfg.set_win_size / 1080
         unit_x = dx / distance
         unit_y = dy / distance
         # Upward page swipes must begin inside the visible team rows. Downward
@@ -1274,10 +1266,7 @@ class MumuControl(AbstractInput):
 
             if len(plan) > 1:
                 end = plan[-1][0]
-                settle_steps = round(
-                    MUMU_TEAM_SCROLL_SETTLE_DURATION
-                    / MUMU_TEAM_SCROLL_SETTLE_STEP_DURATION
-                )
+                settle_steps = round(MUMU_TEAM_SCROLL_SETTLE_DURATION / MUMU_TEAM_SCROLL_SETTLE_STEP_DURATION)
                 # Refresh the stationary contact while holding it. MuMu's
                 # velocity tracker then sees an explicit zero-speed tail.
                 for _ in range(settle_steps):
