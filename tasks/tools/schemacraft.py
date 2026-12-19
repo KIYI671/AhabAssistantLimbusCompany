@@ -33,7 +33,8 @@ ROLL_DICE = (2138, 1086)
 SCAN_MAP = (1200, 740)
 SCAN_MAP_UP = (1200, 741)
 CLEAR_MAP_HOVER = (1920, 70)  # 顶栏空白，避开地图节点和右侧功能按钮。
-LOBBY_LIMIT_BOXES = ((1950, 190, 2380, 250), (1880, 160, 2420, 290))
+LOBBY_WEEKLY_EXP_BOX = (1950, 190, 2380, 250)
+WEEKLY_EXP_CAP = 1000
 RESULT_LIMIT_BOXES = ((1250, 120, 1750, 220), (1280, 100, 1720, 190))
 
 
@@ -159,6 +160,16 @@ class SchemacraftFrame:
         crop = Image.fromarray(self.color[top:bottom, left:right])
         crop = crop.resize((crop.width * 3, crop.height * 3), Image.Resampling.LANCZOS)
         return ocr.run(crop)
+
+    def read_lobby_weekly_exp(self):
+        # 首页的撕裂特效会打乱“/1000”和说明文字，但没有打乱过蓝色的当前值，所以只读蓝色像素。
+        left, top, right, bottom = (coord // 2 for coord in LOBBY_WEEKLY_EXP_BOX)
+        crop = self.color[top:bottom, left:right].astype(np.int16)
+        blue = (crop[:, :, 2] - crop[:, :, 0] > 40) & (crop[:, :, 2] > 120)
+        mask = Image.fromarray(np.where(blue, 0, 255).astype(np.uint8))
+        mask = mask.resize((mask.width * 3, mask.height * 3), Image.Resampling.LANCZOS)
+        numbers = findall(r"\d+", "".join(ocr.run(mask).txts or ()))
+        return int(numbers[0]) if len(numbers) == 1 else None
 
     def read_text(self, box):
         result = self.read_ocr(box)
@@ -725,9 +736,9 @@ class SchemacraftRunner:
         self.waiting_for_battle = False
         self.log_node(interrupted=True)
         if not self.checked_lobby_limit:
-            status = self.weekly_limit_status(frame, LOBBY_LIMIT_BOXES)
-            # 首页数字带故障特效，有些数值每帧都读不对；读不出时照常开局，真到上限会由 empty_runs 停下。
-            if status == "reached":
+            exp = frame.read_lobby_weekly_exp()
+            # 读不出时照常开局，真到上限会由 empty_runs 停下。
+            if exp is not None and exp >= WEEKLY_EXP_CAP:
                 self.weekly_limit_reached = True
             self.checked_lobby_limit = True
         if self.weekly_limit_reached:
