@@ -24,6 +24,7 @@ from utils.utils import run_as_user
 from .. import AbstractInput
 from ..scroll_swipe import build_scroll_swipe_plan
 from . import insert_swipe
+from .app_state import get_foreground_package
 
 usual_key_code = {
     "q": 16,
@@ -1342,7 +1343,7 @@ class MumuControl(AbstractInput):
     def get_current_package(self):
         for _ in range(3):
             try:
-                current_package = self.adb_device().app_current().package
+                current_package = get_foreground_package(self.adb_device())
                 log.debug(f"当前应用包名: {current_package}")
                 return current_package
             except AdbError as e:

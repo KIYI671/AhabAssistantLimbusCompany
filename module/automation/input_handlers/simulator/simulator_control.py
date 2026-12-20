@@ -15,6 +15,7 @@ from utils.adb_endpoint import build_adb_endpoint
 
 from .. import AbstractInput
 from ..scroll_swipe import build_scroll_swipe_plan
+from .app_state import get_foreground_package, parse_foreground_package
 from .bluestacks_control import (
     BLUESTACKS_SIMULATOR_TYPE,
     BlueStacksLauncher,
@@ -245,8 +246,7 @@ class SimulatorControl(AbstractInput):
             ["dumpsys", "activity", "activities"],
             timeout=ADB_GAME_STATE_TIMEOUT,
         )
-        foreground_pattern = rf"mResumedActivity:.*\s{re.escape(self.game_package_name)}/"
-        if re.search(foreground_pattern, activities):
+        if parse_foreground_package(activities) == self.game_package_name:
             log.debug("游戏已在模拟器前台运行，跳过重复启动")
             return
 
@@ -739,7 +739,10 @@ class SimulatorControl(AbstractInput):
         """
         if self.simulator_device is None:
             self.get_simulator()
-        package = self._call_with_reconnect("检查游戏存活", lambda: self.simulator_device.app_current().package)
+        package = self._call_with_reconnect(
+            "检查游戏存活",
+            lambda: get_foreground_package(self.simulator_device),
+        )
         if package != self.game_package_name:
             return False
         return True
