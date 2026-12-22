@@ -122,6 +122,7 @@ def test_rerun_theme_packs_share_the_original_keyword() -> None:
         ("时间杀人时间", "时间杀人时间 复刻", "时间杀人"),
         ("WARP快车谋杀案", "WARP快车谋杀案 复刻", "谋杀"),
         ("20区的奇迹", "20区的奇迹 复刻", "区的奇"),
+        ("切磋琢春", "切磋琢春 复刻", "琢春"),
     ):
         assert _match(original, cn_keywords) == expected, original
         assert _match(rerun, cn_keywords) == expected, rerun
@@ -129,6 +130,8 @@ def test_rerun_theme_packs_share_the_original_keyword() -> None:
     en_keywords = _keywords("theme_pack_list", "theme_pack_list_hard")
     assert _match("Miracle in District 20", en_keywords) == "miracle"
     assert _match("Miracle in District 20 BokGak", en_keywords) == "miracle"
+    assert _match("Spring Cultivation", en_keywords) == "spring"
+    assert _match("Spring Cultivation BokGak", en_keywords) == "spring"
 
 
 def test_wrath_keywords_separate_normal_and_hard_variants() -> None:

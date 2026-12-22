@@ -2,13 +2,15 @@ Global:
     text_score: 0.5
 
     use_det: true
-    use_cls: true
+    # 游戏界面文字始终正向，关闭方向分类可省去一次模型推理并避免短数字（如 9/149）被 180° 误翻
+    use_cls: false
     use_rec: true
 
     min_height: 30
     width_height_ratio: 8
     max_side_len: 1600 # 限制最大边长为1600px
-    min_side_len: 30
+    # 配合 Det.limit_type: max，将极扁小框（如 720p 下 130x24 / 170x24）短边拉到 96（32 的 3 倍），避免 DBNet 下采样后漏检
+    min_side_len: 96
 
     return_word_box: false
     return_single_char_box: false
@@ -78,10 +80,12 @@ Det:
     model_path: null
     model_dir: null
 
+    # rapidocr 3.4.1 的 TextDetector.get_preprocess 仅在 limit_type: min 时读取 limit_side_len；
+    # 设为 max 时该值被忽略，det 按长边自动分档（960 / 1500 / 2000，整屏长边已由上方 Global.max_side_len: 1600 封顶），
+    # 避免局部细长框被按短边强行放大至数百万像素。
     limit_side_len: 736
-    limit_type: min
-    std: [ 0.5, 0.5, 0.5 ]
-    mean: [ 0.5, 0.5, 0.5 ]
+    limit_type: max
+    # 省略 mean/std，沿用 RapidOCR 的 [0.5, 0.5, 0.5]，避免 ListConfig 转数组时滞留截图。
 
     thresh: 0.3
     box_thresh: 0.5

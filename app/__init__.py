@@ -2,8 +2,8 @@ from enum import Enum
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP
 
+# 不要在此导入 module.config：main.py 会先导入 app.common.log_dispatcher 再挂日志 handler。
 from app.mediator import Mediator
-from module.config import cfg
 
 mediator = Mediator()
 
@@ -47,11 +47,6 @@ set_lunacy_to_enkephalin_options = {
     QT_TRANSLATE_NOOP("BaseComboBox", "换第二次"): 2,
     QT_TRANSLATE_NOOP("BaseComboBox", "换第三次"): 3,
 }
-set_get_prize_options = {
-    QT_TRANSLATE_NOOP("BaseComboBox", "邮件+日/周常"): 0,
-    QT_TRANSLATE_NOOP("BaseComboBox", "日/周常"): 1,
-    QT_TRANSLATE_NOOP("BaseComboBox", "邮件"): 2,
-}
 set_after_completion_options = {
     QT_TRANSLATE_NOOP("BaseComboBox", "无"): 0,
     QT_TRANSLATE_NOOP("BaseComboBox", "睡眠"): 1,
@@ -64,7 +59,7 @@ set_after_completion_options = {
     QT_TRANSLATE_NOOP("BaseComboBox", "退出AALC和MUMU模拟器"): 8,
 }
 all_teams = {f"Team{i}": i for i in range(1, 41)}
-coutinuous_times = {f"{i} Times": i for i in range(1, 11)}
+coutinuous_times = {f"{count} 次": count for count in range(1, 11)}
 all_systems = {
     QT_TRANSLATE_NOOP("BaseComboBox", "烧伤"): 0,
     QT_TRANSLATE_NOOP("BaseComboBox", "流血"): 1,

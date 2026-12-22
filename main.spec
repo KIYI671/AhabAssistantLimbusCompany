@@ -1,8 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
+import sys
 from pathlib import Path
 
 import rapidocr
-import sys
+from PyInstaller.utils.hooks import copy_metadata
+
 sys.modules['FixTk'] = None
 
 block_cipher = None
@@ -24,7 +26,8 @@ for v in yaml_paths:
             (str(v.parent / "*.yaml"), f"{package_name}/{v.parent.name}")
         )
 
-add_data = list(set(yaml_add_data + onnx_add_data))
+# 打包后也要能通过 importlib.metadata 判断是否启用 3.4.1 的兼容处理。
+add_data = list(set(yaml_add_data + onnx_add_data)) + copy_metadata(package_name)
 
 a = Analysis(
     ["main.py"],

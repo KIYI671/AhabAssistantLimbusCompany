@@ -1,9 +1,6 @@
-import os
-
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, QTimer
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QApplication,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -28,7 +25,27 @@ from qfluentwidgets import (
 )
 from qfluentwidgets import FluentIcon as FIF
 
-from app import *
+from app import (
+    after_fuse_level_IV,
+    all_checkbox_config_name,
+    all_combobox_config_name,
+    all_sinners_name,
+    all_systems,
+    all_systems_name,
+    all_teams,
+    fixed_team_use,
+    mediator,
+    mirror_floor_options,
+    refresh_count_options,
+    reward_cards,
+    second_system_mode,
+    second_systems,
+    shop_strategy,
+    shopping_strategy,
+    skill_replacement_mode,
+    skill_replacement_sinner,
+    start_gift,
+)
 from app.base_combination import (
     CheckBoxWithComboBox,
     LabelWithComboBox,
@@ -379,6 +396,12 @@ class TeamSettingCard(QFrame):
             self.team_setting.ignore_shop[shop_index] = values
 
     def save_team_setting(self):
+        # 统计可在编辑期间被清除或更新，保存时保留当前值，避免旧快照覆盖统计。
+        if team := cfg.config.teams.get(f"{self.team_num}"):
+            self.team_setting.total_mirror_time_hard = team.total_mirror_time_hard.copy()
+            self.team_setting.mirror_hard_count = team.mirror_hard_count
+            self.team_setting.total_mirror_time_normal = team.total_mirror_time_normal.copy()
+            self.team_setting.mirror_normal_count = team.mirror_normal_count
         cfg.set_value(f"{self.team_num}", self.team_setting, config_obj=cfg.config.teams)
         self.cancel_team_setting()
 
@@ -1053,6 +1076,7 @@ class CustomizeSettingsModule(QFrame):
 
     def _apply_total_cost_style(self):
         from qfluentwidgets import setCustomStyleSheet
+
         from app.starlight_bonus import _register_custom_style_widget
 
         _register_custom_style_widget(self.starlight_total_cost_label)

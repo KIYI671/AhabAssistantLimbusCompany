@@ -1,6 +1,7 @@
 import inspect
 
-from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
+import shiboken6
+from PySide6.QtCore import QLibraryInfo, QLocale, QObject, QTranslator
 from PySide6.QtWidgets import QApplication
 
 from module.config import cfg
@@ -27,6 +28,10 @@ SUPPORTED_LANG_NAME = {v: k for k, v in SUPPORTED_LANG_CODE.items()}
 """
 retranslateUi = "retranslateUi"
 """触发的控件方法名称"""
+
+
+def _normalize_lang_code(lang_code: str) -> str:
+    return "zh_CN" if lang_code == "zh_cn" else lang_code
 
 
 class LanguageManager(metaclass=SingletonMeta):
@@ -99,44 +104,57 @@ class LanguageManager(metaclass=SingletonMeta):
     def reload_translator(self, lang_code=None):
         if lang_code is None:
             lang_code = self.current_lang
+        if lang_code is None:
+            return
 
+        lang_code = _normalize_lang_code(lang_code)
+        self.current_lang = lang_code
+        self.app = self.app or QApplication.instance()
         if self.app is None:
-            self.app = QApplication.instance()
+            return
+
+        if self.qt_translator is not None:
+            self.app.removeTranslator(self.qt_translator)
+            self.qt_translator = None
+        if self.app_translator is not None:
+            self.app.removeTranslator(self.app_translator)
+            self.app_translator = None
 
         # 加载Qt基础翻译
-        self.qt_translator = QTranslator()
+        qt_translator = QTranslator()
         qt_path = QLibraryInfo.location(QLibraryInfo.LibraryPath.TranslationsPath)
-        if self.qt_translator.load(f"qt_{lang_code}", qt_path):
-            self.app.installTranslator(self.qt_translator)  # type: ignore
+        if qt_translator.load(f"qt_{lang_code}", qt_path):
+            self.app.installTranslator(qt_translator)
+            self.qt_translator = qt_translator
 
         # 加载应用翻译
-        self.app_translator = QTranslator()
-        ts_path = "i18n"
-        if self.app_translator.load(f"myapp_{lang_code}", ts_path):
-            self.app.installTranslator(self.app_translator)  # type: ignore
+        app_translator = QTranslator()
+        if app_translator.load(f"myapp_{lang_code}", "i18n"):
+            self.app.installTranslator(app_translator)
+            self.app_translator = app_translator
+
+    def retranslate_registered(self) -> None:
+        self._retranslate_all(self.current_lang)
 
     def set_language(self, lang_code):
         """设置应用语言"""
 
-        if lang_code == "zh_cn":
-            lang_code = "zh_CN"  # 暂时特殊处理 等之后全局替换
-
-        # 更新配置
+        lang_code = _normalize_lang_code(lang_code)
         log.debug(f"切换语言到: {lang_code}")
-        self.current_lang = lang_code
-
         self.reload_translator(lang_code)
-
-        # 更新UI
-        self._retranslate_all(lang_code)
+        self._retranslate_all(self.current_lang)
 
     def _retranslate_all(self, lang_code=None):
         """更新所有注册组件的翻译"""
 
         log.debug("开始更新所有组件翻译...")
 
-        # 更新所有注册的组件
-        for component, needs_arg in self.translatable_components:
+        self.translatable_components = [
+            (component, needs_arg)
+            for component, needs_arg in self.translatable_components
+            if not isinstance(component, QObject) or shiboken6.isValid(component)
+        ]
+        for component, needs_arg in list(self.translatable_components):
             try:
                 if needs_arg:
                     if lang_code is None:

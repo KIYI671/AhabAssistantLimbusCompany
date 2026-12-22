@@ -3,7 +3,15 @@ from typing import Callable
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt
 from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import QApplication, QDialog, QTextEdit
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QFrame,
+    QHBoxLayout,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
 from qfluentwidgets import (
     BodyLabel,
     CheckBox,
@@ -12,6 +20,7 @@ from qfluentwidgets import (
     PopUpAniStackedWidget,
     PrimaryPushButton,
     PushButton,
+    SpinBox,
     TextEdit,
     ToolTipFilter,
     ToolTipPosition,
@@ -20,9 +29,15 @@ from qfluentwidgets import (
     setCustomStyleSheet,
 )
 
-from app import mediator
-from app.base_combination import *
-from app.base_tools import *
+from app import mediator, page_name_and_index, task_check_box, toggle_button_group
+from app.base_combination import CheckBoxWithButton
+from app.base_tools import (
+    BaseLabel,
+    BaseSettingLayout,
+    NormalTextButton,
+    ToSettingButton,
+)
+from app.common.log_dispatcher import ui_log_dispatcher
 from app.common.ui_config import get_log_text_edit_qss, set_border_style
 from app.language_manager import LanguageManager
 from app.page_card import (
@@ -33,6 +48,7 @@ from app.page_card import (
     PageSetWindows,
 )
 from app.team_setting_card import TeamSettingCard
+from app.workers.script_task import create_ui_task_hooks, my_script_task
 from module.after_completion_types import (
     ACTION_EXIT_AALC,
     ACTION_EXIT_EMULATOR,
@@ -49,12 +65,11 @@ from module.config import TeamSetting, cfg
 from module.game_and_screen import screen
 from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
-from module.logger.my_log import ui_log_dispatcher
 from module.system_actions import (
     get_after_completion_config,
     set_after_completion_config,
 )
-from tasks.base.script_task_scheme import my_script_task
+from tasks.base.task_hooks import set_task_hooks
 from utils.utils import check_hard_mirror_time
 
 
@@ -628,6 +643,10 @@ class FarmingInterfaceLeft(QWidget):
         # 设置按下启动与停止按钮时，其他模块的启用与停用
         current_text = self.link_start_button.get_text()
         if current_text == "Link Start!":
+            tools_interface = getattr(self.window(), "tools_interface", None)
+            if tools_interface is not None and tools_interface.schemacraft_running():
+                log.warning("图式构筑正在运行，请先停止后再启动主任务")
+                return
             # 启动前检查设置，防呆
             if self.check_setting() is False:
                 return
@@ -796,6 +815,8 @@ class FarmingInterfaceLeft(QWidget):
 
     def connect_mediator(self):
         # 连接所有可能信号
+        screen.set_stop_callback(mediator.link_start.emit)
+        set_task_hooks(create_ui_task_hooks())
         mediator.link_start.connect(self.my_stop_shortcut)
         mediator.pause_resume.connect(self.pause_or_resume_tasks)
         mediator.kill_signal.connect(self.stop_AALC)

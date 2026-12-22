@@ -1,6 +1,6 @@
 <div align="center">
 
-![image](/assets/logo/my_icon.png)
+![image](../../assets/logo/my_icon_256.png)
 
 <br>
 
@@ -26,7 +26,7 @@
 
 [简体中文](/README.md) | **English**
 
-Encountering problems? Please check the [FAQ](assets/doc/en/FAQ.md) before asking questions.
+Encountering problems? Please check the [FAQ](/assets/doc/en/FAQ_EN.md) before asking questions.
 
 ---
 
@@ -203,7 +203,7 @@ The AALC project could not have been possible without the help of the following 
 | March7thAssistant                     | [March7thAssistant](https://github.com/moesnow/March7thAssistant)                 | Learned quite a bit from the big guy here                                                                                                   |
 | BAAS                                  | [blue_archive_auto_script](https://github.com/pur1fying/blue_archive_auto_script) | I learned the simulator-related code from the big guy here                                                                                  |
 
-The file [ChineseFont.ttf](./assets/app/fonts/ChineseFont.ttf) is sourced from [Sarasa-Gothic](https://github.com/be5invis/Sarasa-Gothic), This portion of the code adheres to the **SIL Open Font License** license.
+The file [ChineseFont.ttf](./assets/app/fonts/ChineseFont.ttf) is subsetted from [Sarasa-Gothic](https://github.com/be5invis/Sarasa-Gothic) (Sarasa Gothic SC Bold) under the **SIL Open Font License 1.1** (see [OFL.txt](./assets/app/fonts/OFL.txt)).
 
 ### Uniform acknowledgements
 
