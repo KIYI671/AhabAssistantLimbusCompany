@@ -85,8 +85,7 @@ Det:
     # 避免局部细长框被按短边强行放大至数百万像素。
     limit_side_len: 736
     limit_type: max
-    std: [ 0.5, 0.5, 0.5 ]
-    mean: [ 0.5, 0.5, 0.5 ]
+    # 省略 mean/std，沿用 RapidOCR 的 [0.5, 0.5, 0.5]，避免 ListConfig 转数组时滞留截图。
 
     thresh: 0.3
     box_thresh: 0.5
