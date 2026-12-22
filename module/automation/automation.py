@@ -516,18 +516,20 @@ class Automation(metaclass=SingletonMeta):
             log.error(f"寻找图片出错:{e}")
             return []
 
-    def find_regions_by_color(self, roi, mask_fn, min_area=300, min_dist=80) -> list | None:
+    def find_regions_by_color(self, roi, mask_fn, min_area=300, min_dist=80, *, retry_screenshot=True) -> list | None:
         """
         Args:
             roi: (x1, y1, x2, y2) 1440 高度基准坐标，内部按实际截图高度自动缩放
             mask_fn: callable(ROI的RGB ndarray) -> uint8 掩码(0/255)
             min_area/min_dist: 透传 ImageUtils.match_color_regions
+            retry_screenshot: 设为 False 时截图失败直接返回 None，由调用方控制重试和超时
 
         Returns:
             list[(cx, cy, area)]: 颜色区域质心与面积；无匹配返回 []，匹配出错返回 None
         """
         while self.take_screenshot(gray=False) is None:
-            continue
+            if not retry_screenshot:
+                return None
         color_image = np.array(self.screenshot)
         if self.screenshot.mode != "L":
             self.screenshot = self.screenshot.convert("L")
