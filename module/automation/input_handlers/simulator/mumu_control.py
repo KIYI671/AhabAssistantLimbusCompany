@@ -558,7 +558,7 @@ class MumuControl(AbstractInput):
         # 获取MuMuManager.exe所在的路径
         return self.exe_path
 
-    def get_nemu_client_path(self,version):
+    def get_nemu_client_path(self, version):
         # 获取external_renderer_ipc.dll所在的路径
         try:
             if self.mumu_version == 5:
@@ -906,13 +906,15 @@ class MumuControl(AbstractInput):
         self.width = width_ptr.contents.value
         self.height = height_ptr.contents.value
         log.debug(f"获取到模拟器分辨率: {self.width} x {self.height}")
-        if int(cfg.set_win_size) != int(self.height):
-            if self.height in (720, 900, 1080, 1440, 1800, 2160):
-                cfg.set_value("set_win_size", self.height)
-                from module.automation import auto
+        self._sync_win_size()
 
-                auto.clear_img_cache()
-                log.debug(f"自动将AALC识别的分辨率适配模拟器设置: {self.width} x {self.height}")
+    def _sync_win_size(self):
+        if int(cfg.set_win_size) != int(self.height) and self.height in (720, 900, 1080, 1440, 1800, 2160):
+            cfg.set_value("set_win_size", self.height)
+            from module.automation import auto
+
+            auto.clear_img_cache()
+            log.debug(f"自动将AALC识别的分辨率适配模拟器设置: {self.width} x {self.height}")
 
     def _get_screenshot_executor(self):
         executor = getattr(self, "_screenshot_executor", None)
@@ -951,8 +953,23 @@ class MumuControl(AbstractInput):
 
     def _capture_display(self):
         """在专用单线程执行器内完成一次原生截图，并与其他 NemuIpc 调用串行。"""
-        width = self.width
-        height = self.height
+        width, height = self.width, self.height
+        actual_size, pixels = self._capture_pixels(width, height)
+        size_changed = actual_size != (width, height)
+        if size_changed:
+            # DLL 会写回当前尺寸，但缓冲区不符时照样返回成功、只填一部分；
+            # 连接时恰逢游戏启动的竖屏画面会让缓存尺寸一直错下去，所以按新尺寸重截。
+            log.info(f"模拟器画面尺寸 {width}x{height} -> {actual_size[0]}x{actual_size[1]}，按新尺寸重新截图")
+            width, height = actual_size
+            _, pixels = self._capture_pixels(width, height)
+
+        image = pixels.reshape((height, width, 4))
+        image = cv2.cvtColor(image, cv2.COLOR_RGBA2RGB)
+        cv2.flip(image, 0, dst=image)
+        return image, size_changed
+
+    def _capture_pixels(self, width: int, height: int) -> tuple[tuple[int, int], np.ndarray]:
+        """按给定尺寸截一帧，返回 DLL 报告的当前尺寸与扁平 RGBA 像素。"""
         width_ptr = ctypes.pointer(ctypes.c_int(width))
         height_ptr = ctypes.pointer(ctypes.c_int(height))
         length = width * height * 4
@@ -971,11 +988,8 @@ class MumuControl(AbstractInput):
             )
         if ret > 0:
             raise NemuIpcError("nemu_capture_display failed during screenshot()")
-
-        image = np.ctypeslib.as_array(pixels_pointer.contents).reshape((height, width, 4))
-        image = cv2.cvtColor(image, cv2.COLOR_RGBA2RGB)
-        cv2.flip(image, 0, dst=image)
-        return image
+        actual_size = (width_ptr.contents.value, height_ptr.contents.value)
+        return actual_size, np.ctypeslib.as_array(pixels_pointer.contents)
 
     def screenshot(self, timeout=0.5):
         """
@@ -999,7 +1013,7 @@ class MumuControl(AbstractInput):
 
         timeout = max(0.0, float(timeout))
         try:
-            image = future.result(timeout=timeout)
+            image, size_changed = future.result(timeout=timeout)
         except FutureTimeoutError as exc:
             # 不取消：运行中的 ctypes 调用无法安全终止。下一轮继续等待并复用其有效结果。
             raise TimeoutError(f"MuMu截图超过 {timeout:.2f}s，等待同一个 IPC 调用完成") from exc
@@ -1010,8 +1024,14 @@ class MumuControl(AbstractInput):
             raise
         else:
             with self._screenshot_state_lock:
-                if self._pending_screenshot is future:
-                    self._pending_screenshot = None
+                if self._pending_screenshot is not future:
+                    return image
+                self._pending_screenshot = None
+                if not size_changed:
+                    return image
+                # 重截成功后再更新缓存，失败时下一帧仍能检测到尺寸变化。
+                self.height, self.width = image.shape[:2]
+            self._sync_win_size()
             return image
 
     def down(self, x, y):
@@ -1198,13 +1218,9 @@ class MumuControl(AbstractInput):
 
         self.up()
 
-    def mouse_swipe_for_scroll(
-        self, x, y, duration=0.3, dx=0, dy=0, move_back=True
-    ) -> None:
+    def mouse_swipe_for_scroll(self, x, y, duration=0.3, dx=0, dy=0, move_back=True) -> None:
         """Swipe a scrollable view through MuMu's native touch injection."""
-        points = insert_swipe(
-            p0=(x, y), p3=(x + dx, y + dy), speed=8, min_distance=1
-        )
+        points = insert_swipe(p0=(x, y), p3=(x + dx, y + dy), speed=8, min_distance=1)
         self.down(x, y)
         try:
             for point in points:
@@ -1215,17 +1231,13 @@ class MumuControl(AbstractInput):
         finally:
             self.up()
 
-    def mouse_swipe_for_team_scroll(
-        self, x, y, duration=0.3, dx=0, dy=0, move_back=True
-    ) -> None:
+    def mouse_swipe_for_team_scroll(self, x, y, duration=0.3, dx=0, dy=0, move_back=True) -> None:
         """Scroll the team list without triggering team reordering or momentum."""
         distance = (dx**2 + dy**2) ** 0.5
         if distance == 0:
             return
 
-        escape_distance = (
-            MUMU_TEAM_SCROLL_ESCAPE_DISTANCE_AT_1080P * cfg.set_win_size / 1080
-        )
+        escape_distance = MUMU_TEAM_SCROLL_ESCAPE_DISTANCE_AT_1080P * cfg.set_win_size / 1080
         unit_x = dx / distance
         unit_y = dy / distance
         # Upward page swipes must begin inside the visible team rows. Downward
@@ -1274,10 +1286,7 @@ class MumuControl(AbstractInput):
 
             if len(plan) > 1:
                 end = plan[-1][0]
-                settle_steps = round(
-                    MUMU_TEAM_SCROLL_SETTLE_DURATION
-                    / MUMU_TEAM_SCROLL_SETTLE_STEP_DURATION
-                )
+                settle_steps = round(MUMU_TEAM_SCROLL_SETTLE_DURATION / MUMU_TEAM_SCROLL_SETTLE_STEP_DURATION)
                 # Refresh the stationary contact while holding it. MuMu's
                 # velocity tracker then sees an explicit zero-speed tail.
                 for _ in range(settle_steps):
