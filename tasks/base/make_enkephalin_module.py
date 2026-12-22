@@ -1,3 +1,4 @@
+import re
 from time import sleep
 from typing import Callable
 
@@ -47,33 +48,27 @@ def get_current_enkephalin():
     from utils.image_utils import ImageUtils
 
     enkephalin_bbox = ImageUtils.get_bbox(ImageUtils.load_image("enkephalin/enkephalin_now_bbox.png"))
-    for _ in range(5):
+    # 二值化可能抹掉斜杠或深色数字。先用同一帧的灰度图重试，省去等待下一帧的时间。
+    for thresholds in ((110, None), (110, None), (150,)):
         try:
-            while auto.take_screenshot() is None:
+            screenshot = auto.take_screenshot()
+            if screenshot is None:
                 continue
-            sc = ImageUtils.crop(np.array(auto.screenshot), enkephalin_bbox)
-            _, binary_image = cv2.threshold(sc, 110, 255, cv2.THRESH_BINARY)
-            result = ocr.run(binary_image)
-            ocr_result = [result.txts[i] for i in range(len(result.txts))]
-            ocr_result = "".join(ocr_result)
-            ocr_result = ocr_result.lower()
-            if "/" in ocr_result:
-                ocr_result = ocr_result.split("/")
-                ocr_result_int = "".join(char for char in ocr_result[0] if char.isdigit())
-                current_enkephalin = int(ocr_result_int)
-                return current_enkephalin
-        except:
-            continue
-    try:
-        sc = ImageUtils.crop(np.array(auto.screenshot), enkephalin_bbox)
-        _, binary_image = cv2.threshold(sc, 150, 255, cv2.THRESH_BINARY)
-        result = ocr.run(binary_image)
-        ocr_result = [result.txts[i] for i in range(len(result.txts))]
-        ocr_result = "".join(ocr_result)
-        current_enkephalin = int(ocr_result[0])
-        return current_enkephalin
-    except:
-        pass
+            crop = ImageUtils.crop(np.asarray(screenshot), enkephalin_bbox)
+            for threshold in thresholds:
+                image = crop
+                if threshold is not None:
+                    _, image = cv2.threshold(crop, threshold, 255, cv2.THRESH_BINARY)
+                texts = ocr.run(image).txts or ()
+                text = "".join(texts).replace(" ", "")
+                # 只取斜杠左边的完整数字，容忍斜杠前的杂点和右侧的箭头。
+                if match := re.match(r"(\d+)\.?[/／]", text):
+                    return int(match[1])
+                # 高阈值下可能只剩当前值。拒绝把漏掉斜杠的两组数字拼成一个值。
+                if threshold == 150 and len(texts) == 1 and re.fullmatch(r"\d{1,3}", texts[0].strip()):
+                    return int(text)
+        except (cv2.error, ValueError, TypeError):
+            log.debug("读取当前体力失败，尝试下一帧", exc_info=True)
     return None
 
 
