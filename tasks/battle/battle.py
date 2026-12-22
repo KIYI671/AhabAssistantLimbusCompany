@@ -22,35 +22,14 @@ from utils.utils import find_skill3
 
 DEFENSE_FOR_SOLO_TURN_LIMIT = 5
 
-# 战斗已开始的判据（资产, 阈值）：暂停标志或技能拖拽条，命中任一即可
-BATTLE_STARTED_ASSETS: tuple[tuple[str, float], ...] = (
-    ("battle/pause_assets.png", 0.8),
-    ("battle/gear_left.png", 0.9),
-)
 
-
-def _wait_battle_started(timeout: float = 25.0, interval: float = 0.5) -> bool:
-    """在 timeout 秒内轮询战斗开始判据，命中任一返回 True，超时返回 False。
-
-    原先是在 sleep 之后单次采样 battle/pause_assets.png：该图标在战斗播片中是暗态，
-    我们抓到的帧里匹配度只有 0.57，低于这里用的 0.8 / 0.75，于是“已经在打”会被判成
-    “还没开始”，多走一次兜底分支。改为窗口内轮询，暂停标志变暗时由技能拖拽条
-    （gear_left）兜底。
-    不使用全屏模板 in_mirror_assets：2560×1440 逐轮全帧匹配开销大，且与技能栏判据重叠。
-    两个判据的阈值不同：pause_assets 沿用原来的 0.8；gear_left 用 0.9，与本文件其他
-    两处使用它的地方一致——拖拽条在本回合尚未开打时也可能仍在屏上，0.8 偏松会立刻
-    判成“已开战”而跳过补打。
-    调用方此前的 1~2 秒等待用于等本回合提交完成，避免刚提交时拖拽条仍在屏上被误判。
-
-    截图每轮只取一帧，两个判据复用同一帧（find_element 不传 take_screenshot），
-    把这段热路径上每轮多次全屏截图降为 1 次；取帧失败的轮次跳过判据、等下一轮。
-    """
+def _wait_battle_started(timeout: float = 3.0, interval: float = 0.5, threshold: float = 0.8) -> bool:
+    """在 timeout 秒内每轮重新截图轮询 pause_assets，达到 threshold 返回 True。"""
     deadline = time.time() + timeout
     while True:
         if auto.take_screenshot() is not None:
-            for asset, threshold in BATTLE_STARTED_ASSETS:
-                if auto.find_element(asset, threshold=threshold):
-                    return True
+            if auto.find_element("battle/pause_assets.png", threshold=threshold):
+                return True
         if time.time() >= deadline:
             return False
         sleep(interval)
@@ -149,7 +128,7 @@ class Battle:
         prioritize_skill_3: bool = False,
         defense_for_solo_state: DefenseForSoloState | None = None,
         defense_for_solo_used_this_turn: bool = False,
-    ) -> bool:
+    ) -> tuple[bool, bool]:
         auto.mouse_click_blank()
         use_limited_defense = (
             defense_for_solo_state is not None
@@ -158,6 +137,7 @@ class Battle:
         )
         use_first_round_defense = first_turn and defense_first_round and not defense_for_solo_used_this_turn
         limited_defense_succeeded = False
+        battle_started = False
         defense_solution = self._defense_this_round
         if use_limited_defense or use_first_round_defense or self.defense_all_time:
             is_creature_battle = not auto.find_element("battle/gear_left.png", threshold=0.9) and (
@@ -186,7 +166,8 @@ class Battle:
                 if defense_for_solo_state.remaining_turns == 0:
                     log.info("本次镜牢的连续防御已完成，后续回合恢复普通战斗操作")
             sleep(2)
-            if not _wait_battle_started():
+            battle_started = _wait_battle_started()
+            if not battle_started:
                 auto.key_press("p")
                 sleep(0.5)
                 auto.key_press("enter")
@@ -203,7 +184,8 @@ class Battle:
                 sleep(0.5)
                 auto.key_press("enter")
             sleep(2)
-            if not _wait_battle_started():
+            battle_started = _wait_battle_started()
+            if not battle_started:
                 auto.key_press("p")
                 sleep(0.5)
                 auto.key_press("enter")
@@ -220,12 +202,10 @@ class Battle:
                     auto.click_element("battle/gear_right.png")
             else:
                 sleep(1)
-                if not _wait_battle_started(timeout=5.0):
-                    self.mouse_click_rate = True
-                else:
-                    self.mouse_click_rate = False
+                battle_started = _wait_battle_started(threshold=0.75)
+                self.mouse_click_rate = not battle_started
         log.debug(msg)
-        return limited_defense_succeeded
+        return limited_defense_succeeded, battle_started
 
     @begin_and_finish_time_log(task_name="一次战斗")
     def fight(
@@ -258,8 +238,8 @@ class Battle:
         start_time = time.time()
 
         def perform_battle_operation() -> None:
-            nonlocal defense_for_solo_used_this_turn
-            limited_defense_succeeded = self._battle_operation(
+            nonlocal first_turn, defense_for_solo_used_this_turn
+            limited_defense_succeeded, battle_started = self._battle_operation(
                 first_turn=first_turn,
                 defense_first_round=defense_first_round,
                 avoid_skill_3=avoid_skill_3,
@@ -268,6 +248,9 @@ class Battle:
                 defense_for_solo_used_this_turn=defense_for_solo_used_this_turn,
             )
             defense_for_solo_used_this_turn = defense_for_solo_used_this_turn or limited_defense_succeeded
+            if battle_started:  # 与主循环识别到 pause 时同步，避免短播片漏掉状态重置
+                first_turn = False
+                defense_for_solo_used_this_turn = False
 
         self.fail_times = 0
         while self.running:
