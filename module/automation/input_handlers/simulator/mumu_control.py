@@ -960,7 +960,7 @@ class MumuControl(AbstractInput):
             # DLL 会写回当前尺寸，但缓冲区不符时照样返回成功、只填一部分；
             # 连接时恰逢游戏启动的竖屏画面会让缓存尺寸一直错下去，所以按新尺寸重截。
             log.info(f"模拟器画面尺寸 {width}x{height} -> {actual_size[0]}x{actual_size[1]}，按新尺寸重新截图")
-            width, height = self.width, self.height = actual_size
+            width, height = actual_size
             _, pixels = self._capture_pixels(width, height)
 
         image = pixels.reshape((height, width, 4))
@@ -1024,10 +1024,14 @@ class MumuControl(AbstractInput):
             raise
         else:
             with self._screenshot_state_lock:
-                if self._pending_screenshot is future:
-                    self._pending_screenshot = None
-            if size_changed:
-                self._sync_win_size()
+                if self._pending_screenshot is not future:
+                    return image
+                self._pending_screenshot = None
+                if not size_changed:
+                    return image
+                # 重截成功后再更新缓存，失败时下一帧仍能检测到尺寸变化。
+                self.height, self.width = image.shape[:2]
+            self._sync_win_size()
             return image
 
     def down(self, x, y):
