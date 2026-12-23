@@ -78,11 +78,9 @@ class OCR(metaclass=SingletonMeta):
                 if channel_count == 1:
                     img_cv_gray = image_array[:, :, 0]
                 elif channel_count == 3:
-                    img_cv = cv2.cvtColor(image_array, cv2.COLOR_RGB2BGR)
-                    img_cv_gray = cv2.cvtColor(img_cv, cv2.COLOR_BGR2GRAY)
+                    img_cv_gray = cv2.cvtColor(image_array, cv2.COLOR_RGB2GRAY)
                 elif channel_count == 4:
-                    img_cv = cv2.cvtColor(image_array, cv2.COLOR_RGBA2BGR)
-                    img_cv_gray = cv2.cvtColor(img_cv, cv2.COLOR_BGR2GRAY)
+                    img_cv_gray = cv2.cvtColor(image_array, cv2.COLOR_RGBA2GRAY)
                 else:
                     raise ValueError(f"不支持的图像通道数: {channel_count}")
             else:
