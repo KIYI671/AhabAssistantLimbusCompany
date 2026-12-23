@@ -14,12 +14,17 @@ class UpdateManifestError(ValueError):
     """更新清单包含不能安全应用的内容。"""
 
 
+class UpdateCancelled(Exception):
+    """用户在失败提示中取消了更新。"""
+
+
 class Updater:
     """应用程序更新器，负责检查、下载、解压和安装最新版本的应用程序。"""
 
     TOTAL_STEPS = 6
 
-    def __init__(self, file_name=None):
+    def __init__(self, file_name=None, *, ask_retry=None):
+        self.ask_retry = ask_retry
         self.process_names = ["AALC.exe"]
         self.updater_name = "AALC Updater.exe"
         self.apply_updater_name = "AALC Updater.apply.exe"
@@ -43,6 +48,18 @@ class Updater:
             self.extract_folder_path = os.path.join(self.temp_path, self.file_name.rsplit(".", 1)[0])
 
         self._incremental_update_plan = None
+
+    def _run_with_retry(self, message, action):
+        """只重试失败的操作，取消时保留更新包并中止后续步骤。"""
+        while True:
+            try:
+                return action()
+            except Exception as exc:
+                if self.ask_retry is None:
+                    raise
+                traceback.print_exc()
+                if not self.ask_retry(message, str(exc)):
+                    raise UpdateCancelled from exc
 
     def extract_file(self):
         """解压下载的文件。"""
@@ -83,7 +100,10 @@ class Updater:
             except Exception as e:
                 print(f"删除旧资源文件失败: {e}")
             print("开始覆盖安装...")
-            shutil.copytree(self.extract_folder_path, self.cover_folder_path, dirs_exist_ok=True)
+            self._run_with_retry(
+                "覆盖安装失败。请关闭可能占用文件的程序后重试。取消后可能需要手动重新安装。",
+                lambda: shutil.copytree(self.extract_folder_path, self.cover_folder_path, dirs_exist_ok=True),
+            )
             print("覆盖安装完成")
 
     def _apply_incremental_update(self):
@@ -214,7 +234,7 @@ class Updater:
         if apply_mode and os.path.isdir(self.extract_folder_path) and os.listdir(self.extract_folder_path):
             print("复用引导进程的解压结果...")
             return
-        self.extract_file()
+        self._run_with_retry("解压失败。若多次重试仍失败，请重新下载更新包。", self.extract_file)
 
     def _handoff_to_new_updater(self, current_executable=None):
         if not self.file_name:
@@ -324,9 +344,9 @@ class Updater:
 
 
 def run_with_progress(file_name, apply_mode):
-    from PySide6.QtCore import Qt, QThread, Signal, Slot
+    from PySide6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, Qt, QThread, Signal, Slot
     from PySide6.QtGui import QIcon
-    from PySide6.QtWidgets import QApplication, QProgressBar, QProgressDialog
+    from PySide6.QtWidgets import QApplication, QMessageBox, QProgressBar, QProgressDialog
 
     class ProgressDialog(QProgressDialog):
         # 安装开始后不能通过关窗中断文件覆盖。
@@ -341,13 +361,35 @@ def run_with_progress(file_name, apply_mode):
             self.setValue(step)
             self.setLabelText(text)
 
+        @Slot(str, str, result=bool)
+        def confirm_retry(self, message, error):
+            box = QMessageBox(QMessageBox.Icon.Warning, "AALC 更新失败", message, parent=self)
+            box.setDetailedText(error)
+            retry = box.addButton("重试", QMessageBox.ButtonRole.AcceptRole)
+            box.addButton("取消", QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(retry)
+            box.exec()
+            return box.clickedButton() == retry
+
     class InstallThread(QThread):
         status = Signal(int, str)
         error = None
 
+        def ask_retry(self, message, error):
+            # 在主线程显示弹窗，安装线程等用户选择后再继续。
+            return QMetaObject.invokeMethod(
+                dialog,
+                "confirm_retry",
+                Qt.ConnectionType.BlockingQueuedConnection,
+                Q_RETURN_ARG(bool),
+                Q_ARG(str, message),
+                Q_ARG(str, error),
+            )
+
         def run(self):
             try:
-                Updater(file_name).run(apply_mode=apply_mode, report_status=self.status.emit)
+                updater = Updater(file_name, ask_retry=self.ask_retry)
+                updater.run(apply_mode=apply_mode, report_status=self.status.emit)
             except Exception as exc:
                 self.error = exc
 
@@ -422,6 +464,9 @@ if __name__ == "__main__":
     with log_path.open("a", encoding="utf-8", buffering=1) as stream, redirect_stdout(stream), redirect_stderr(stream):
         try:
             check_temp_dir_and_run()
+        except UpdateCancelled:
+            print("用户已取消更新")
+            sys.exit(1)
         except Exception as exc:
             traceback.print_exc()
             show_update_error(exc)
