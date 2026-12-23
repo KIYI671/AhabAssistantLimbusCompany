@@ -1,4 +1,3 @@
-# ruff: noqa: E402
 import os
 import socket
 import sys
@@ -14,40 +13,46 @@ _ORIG_SSLKEYLOGFILE = os.environ.pop("SSLKEYLOGFILE", None)
 os.chdir(
     os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
 )
-# 解决 Windows DPI 缩放问题
-from ctypes import c_void_p, windll
+from utils.os_flags import IS_WINDOWS
 
-try:
-    # 1. 尝试 Win10 1703+ 的最强方案 (Per Monitor V2)
-    # -4 对应 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
-    windll.user32.SetProcessDpiAwarenessContext(c_void_p(-4))
-except (AttributeError, OSError):
+# 解决 Windows DPI 缩放问题
+if IS_WINDOWS:
+    from ctypes import c_void_p, windll
+
     try:
-        # 2. 尝试 Win8.1+ 的方案 (Per Monitor)
-        # 2 对应 PROCESS_PER_MONITOR_DPI_AWARE
-        windll.shcore.SetProcessDpiAwareness(2)
+        # 1. 尝试 Win10 1703+ 的最强方案 (Per Monitor V2)
+        # -4 对应 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        windll.user32.SetProcessDpiAwarenessContext(c_void_p(-4))
     except (AttributeError, OSError):
         try:
-            # 3. 最后的兜底方案 (Win7/Vista)
-            windll.user32.SetProcessDPIAware()
-        except Exception:
-            pass
+            # 2. 尝试 Win8.1+ 的方案 (Per Monitor)
+            # 2 对应 PROCESS_PER_MONITOR_DPI_AWARE
+            windll.shcore.SetProcessDpiAwareness(2)
+        except (AttributeError, OSError):
+            try:
+                # 3. 最后的兜底方案 (Win7/Vista)
+                windll.user32.SetProcessDPIAware()
+            except Exception:
+                pass
 
 # 先配好日志（给 "AALC" logger 挂 handler），再 import 会在 import 期就打日志的 app/config 模块，
 # 否则那些启动日志会丢。
+from app.common.log_dispatcher import attach_ui_logging, translate_logger_message
 from module.logger import log
 from module.logger.my_log import Logger
 
-Logger()
+Logger(translator=translate_logger_message)
+attach_ui_logging()
 
 # 获取管理员权限
-import pyuac
+if IS_WINDOWS:
+    import pyuac
 
 from app.language_manager import LanguageManager
 from app.my_app import MainWindow
 from module.config import cfg
 
-if not pyuac.isUserAdmin():
+if IS_WINDOWS and not pyuac.isUserAdmin():
     try:
         pyuac.runAsAdmin(False)
         sys.exit(0)

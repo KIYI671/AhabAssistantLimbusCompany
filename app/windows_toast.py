@@ -10,9 +10,6 @@ try:
         ToastDuration,
         ToastImage,
         ToastImagePosition,
-        ToastInputSelectionBox,
-        ToastInputTextBox,
-        ToastSelection,
     )
 
     IMPORT_SUCCESS = True
@@ -47,7 +44,6 @@ except ImportError:
     from module.logger import log
 
 import sys
-import winreg
 from enum import Enum
 from pathlib import Path
 from typing import Callable
@@ -55,6 +51,10 @@ from typing import Callable
 from PySide6.QtWidgets import QApplication
 
 from app import mediator
+from utils.os_flags import IS_WINDOWS
+
+if IS_WINDOWS:
+    import winreg
 
 APPID = "AALC_Notification"
 """注册表内的应用ID"""

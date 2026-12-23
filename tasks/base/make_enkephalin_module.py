@@ -1,4 +1,6 @@
+import re
 from time import sleep
+from typing import Callable
 
 from module.automation import auto
 from module.config import cfg
@@ -6,6 +8,7 @@ from module.decorator.decorator import begin_and_finish_time_log
 from module.logger import log
 
 from .retry import retry
+from .task_hooks import get_task_hooks
 
 
 def get_the_timing(return_time=False):
@@ -24,9 +27,9 @@ def get_the_timing(return_time=False):
                 for ocr in ocr_result:
                     s += str(ocr)
                 if ":" in s:
-                    l = s.split(":")
-                    minute = int(l[0][-2:])
-                    seconds = int(l[1][:2])
+                    parts = s.split(":")
+                    minute = int(parts[0][-2:])
+                    seconds = int(parts[1][:2])
                     if return_time:
                         return minute * 60 + seconds
                     if minute >= 5 and seconds >= 20:
@@ -45,38 +48,38 @@ def get_current_enkephalin():
     from utils.image_utils import ImageUtils
 
     enkephalin_bbox = ImageUtils.get_bbox(ImageUtils.load_image("enkephalin/enkephalin_now_bbox.png"))
-    for _ in range(5):
+    # 二值化可能抹掉斜杠或深色数字。先用同一帧的灰度图重试，省去等待下一帧的时间。
+    for thresholds in ((110, None), (110, None), (150,)):
         try:
-            while auto.take_screenshot() is None:
+            screenshot = auto.take_screenshot()
+            if screenshot is None:
                 continue
-            sc = ImageUtils.crop(np.array(auto.screenshot), enkephalin_bbox)
-            _, binary_image = cv2.threshold(sc, 110, 255, cv2.THRESH_BINARY)
-            result = ocr.run(binary_image)
-            ocr_result = [result.txts[i] for i in range(len(result.txts))]
-            ocr_result = "".join(ocr_result)
-            ocr_result = ocr_result.lower()
-            if "/" in ocr_result:
-                ocr_result = ocr_result.split("/")
-                ocr_result_int = "".join(char for char in ocr_result[0] if char.isdigit())
-                current_enkephalin = int(ocr_result_int)
-                return current_enkephalin
-        except:
-            continue
-    try:
-        sc = ImageUtils.crop(np.array(auto.screenshot), enkephalin_bbox)
-        _, binary_image = cv2.threshold(sc, 150, 255, cv2.THRESH_BINARY)
-        result = ocr.run(binary_image)
-        ocr_result = [result.txts[i] for i in range(len(result.txts))]
-        ocr_result = "".join(ocr_result)
-        current_enkephalin = int(ocr_result[0])
-        return current_enkephalin
-    except:
-        pass
+            crop = ImageUtils.crop(np.asarray(screenshot), enkephalin_bbox)
+            for threshold in thresholds:
+                image = crop
+                if threshold is not None:
+                    _, image = cv2.threshold(crop, threshold, 255, cv2.THRESH_BINARY)
+                texts = ocr.run(image).txts or ()
+                text = "".join(texts).replace(" ", "")
+                # 只取斜杠左边的完整数字，容忍斜杠前的杂点和右侧的箭头。
+                if match := re.match(r"(\d+)\.?[/／]", text):
+                    return int(match[1])
+                # 高阈值下可能只剩当前值。拒绝把漏掉斜杠的两组数字拼成一个值。
+                if threshold == 150 and len(texts) == 1 and re.fullmatch(r"\d{1,3}", texts[0].strip()):
+                    return int(text)
+        except (cv2.error, ValueError, TypeError):
+            log.debug("读取当前体力失败，尝试下一帧", exc_info=True)
     return None
 
 
 @begin_and_finish_time_log(task_name="体力换饼", calculate_time=False)
-def make_enkephalin_module(cancel=True, skip=True, *, task_name: str = "体力换饼"):
+def make_enkephalin_module(
+    cancel=True,
+    skip=True,
+    *,
+    task_name: str = "体力换饼",
+    on_stall: Callable[[str], None] | None = None,
+):
     """体力换饼的模块
     Args:
         cancel (bool): 是否点击取消按钮 (即关闭换体界面)
@@ -105,15 +108,14 @@ def make_enkephalin_module(cancel=True, skip=True, *, task_name: str = "体力�
                 log.warning(msg)
                 last_log_time = now_time
         if now_time - start_time > 60:
-            from app import mediator
-
             if first_popup_warning and (last_log_time is None or now_time - last_log_time > 5):
                 # only do it once
                 first_popup_warning = False
                 log.warning(f"已尝试{task_name}超过1分钟，脚本将停止运行，请先检查语言配置，或检查电脑配置是否支持")
-                mediator.link_start.emit()
                 message = f"脚本卡死在{task_name}，请检查语言配置，或检查电脑配置是否支持"
-                mediator.warning.emit(message)
+                stall_callback = on_stall or get_task_hooks().on_enkephalin_stall
+                if stall_callback is not None:
+                    stall_callback(message)
         # 自动截图
         if auto.take_screenshot() is None:
             continue

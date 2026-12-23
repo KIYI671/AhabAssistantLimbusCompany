@@ -1,13 +1,15 @@
 import base64
 import datetime
-from typing import Callable
+from typing import Callable, Union
 
 import pyperclip
 from PySide6.QtCore import (
+    QT_TRANSLATE_NOOP,
     QEasingCurve,
     QObject,
     QPropertyAnimation,
     QRect,
+    Qt,
     QTime,
     QUrl,
     Signal,
@@ -16,6 +18,7 @@ from PySide6.QtGui import (
     QColor,
     QDesktopServices,
     QFont,
+    QIcon,
     QKeyEvent,
     QKeySequence,
     QPainter,
@@ -24,12 +27,17 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QFrame,
     QGraphicsDropShadowEffect,
+    QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
     QWidget,
 )
 from qfluentwidgets import (
+    BodyLabel,
     ComboBox,
+    FluentIconBase,
     FlyoutViewBase,
     IndicatorPosition,
     InfoBarPosition,
@@ -46,17 +54,28 @@ from qfluentwidgets import (
     SwitchButton,
     TeachingTipTailPosition,
     TimePicker,
+    ToolTipFilter,
     setCustomStyleSheet,
 )
+from qfluentwidgets import FluentIcon as FIF
 
-from app.base_tools import *
-from app.base_tools import FluentIconBase, QIcon
+from app import mediator, task_check_box, team_toggle_button_group
+from app.base_tools import (
+    BaseCheckBox,
+    BaseComboBox,
+    BaseLabel,
+    BaseSpinBox,
+    ChangePageButton,
+    ToSettingButton,
+)
 from app.card.messagebox_custom import (
     BaseInfoBar,
     MessageBoxDate,
     MessageBoxEdit,
     MessageBoxSpinbox,
 )
+from app.common.font_manager import font_manager
+from app.common.value_store import ValueStore
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
     OBSERVE_COL_VALUES,
@@ -64,11 +83,12 @@ from app.observe_ego_gift_selection import (
     OBSERVE_ROW_VALUES,
     ObserveGiftSelection,
 )
-from module.font_manager import font_manager
+from app.workers.update import check_update
+from module.config import cfg
 from module.logger import log
 from module.my_error.my_error import settingsTypeError
-from module.update.check_update import check_update
-from utils.utils import decrypt_string, encrypt_string
+from module.system.scheduler import ScheduleHelper
+from module.system.secret_store import decrypt_string, encrypt_string
 
 
 class CheckBoxWithButton(QFrame):
@@ -108,22 +128,26 @@ class CheckBoxWithComboBox(QFrame):
         combo_box_width=None,
         tips=None,
         parent=None,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent)
         # self.setFixedHeight(80)
+        self._store = store
         self.additional_combo_box = None
         self.hBoxLayout = QHBoxLayout(self)
         self.box_text = check_box_title
-        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self, center=False, tips=tips)
+        self.box = BaseCheckBox(
+            check_box_name, check_box_icon, check_box_title, parent=self, center=False, tips=tips, store=store
+        )
         self.box.setFixedWidth(150)
-        self.combo_box = BaseComboBox(combo_box_name, combo_box_width)
+        self.combo_box = BaseComboBox(combo_box_name, combo_box_width, store=store)
         self.combo_box.setFixedWidth(300)
         self.hBoxLayout.addWidget(self.box, Qt.AlignLeft)
         self.hBoxLayout.addWidget(self.combo_box)
         self.hBoxLayout.setAlignment(Qt.AlignCenter)
 
     def add_combobox(self, config_name, combo_box_width=None):
-        self.additional_combo_box = BaseComboBox(config_name, combo_box_width)
+        self.additional_combo_box = BaseComboBox(config_name, combo_box_width, store=self._store)
         self.hBoxLayout.addWidget(self.additional_combo_box)
 
     def add_items(self, items, item_text=None):
@@ -152,6 +176,7 @@ class LabelWithComboBox(QFrame):
         vbox=True,
         parent=None,
         tips: str | None = None,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent)
         self.setObjectName(config_name)
@@ -165,7 +190,7 @@ class LabelWithComboBox(QFrame):
             self.layout_ = QHBoxLayout(self)
         self.layout_.setContentsMargins(0, 0, 0, 0)
         self.label = BaseLabel(label_text)
-        self.combo_box = BaseComboBox(config_name)
+        self.combo_box = BaseComboBox(config_name, store=store)
         self.combo_box.add_items(items)
         self.layout_.addWidget(self.label)
         if vbox is not True:
@@ -197,13 +222,14 @@ class LabelWithSpinBox(QFrame):
         min_value=0.1,
         min_step=0.01,
         tips: str | None = None,
+        store: ValueStore | None = None,
     ):
         super().__init__(parent)
         self.vbox_layout = QVBoxLayout(self)
         self.tips = tips
         self.text = label_text
         self.label = BaseLabel(label_text)
-        self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step)
+        self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step, store=store)
         self.vbox_layout.addWidget(self.label)
         self.vbox_layout.addWidget(self.box)
         self.vbox_layout.setAlignment(Qt.AlignCenter)
@@ -221,12 +247,14 @@ class LabelWithSpinBox(QFrame):
 
 
 class MirrorSpinBox(QFrame):
-    def __init__(self, label_text, box_name, parent=None, double=False, min_value=0, min_step=1):
+    def __init__(
+        self, label_text, box_name, parent=None, double=False, min_value=0, min_step=1, store: ValueStore | None = None
+    ):
         super().__init__(parent)
         self.box_layout = QHBoxLayout(self)
         self.text = label_text
         self.label = BaseLabel(label_text)
-        self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step)
+        self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step, store=store)
         self.box_layout.addWidget(self.label, stretch=1)
         self.box_layout.addWidget(self.box, stretch=2)
         self.setMaximumHeight(70)
@@ -1211,8 +1239,6 @@ class DailySettingCard(SwitchSettingCard):
         return "AALC Daily Task"
 
     def __onAutoDailyCheckboxChanged(self, isChecked):
-        from utils.schedule_helper import ScheduleHelper
-
         helper = ScheduleHelper()
         task_name = self.__autodaily_taskname()
         if self.config_name[-1] in ["2", "3", "4"]:
@@ -1233,8 +1259,6 @@ class DailySettingCard(SwitchSettingCard):
             helper.unregister_task(task_name)
 
     def __onAutoDailyTimepickerChanged(self, time: QTime):
-        from utils.schedule_helper import ScheduleHelper
-
         helper = ScheduleHelper()
         task_name = self.__autodaily_taskname()
         if self.config_name[-1] in ["2", "3", "4"]:

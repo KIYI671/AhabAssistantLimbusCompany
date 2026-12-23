@@ -11,7 +11,7 @@ on:
 
 jobs:
   mirrorchyan:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
 
     steps:
       - uses: MirrorChyan/uploading-action@v1

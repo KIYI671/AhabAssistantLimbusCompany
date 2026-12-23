@@ -39,6 +39,12 @@ from qframelesswindow.titlebar.title_bar_buttons import TitleBarButtonState
 from app import AnnouncementStatus, mediator
 from app.announcement_board import AnnouncementBoard, AnnouncementThread
 from app.card.messagebox_custom import MessageBoxConfirm, MessageBoxUpdate, MessageBoxWarning
+from app.common.font_manager import font_manager
+from app.common.ui_config import (
+    apply_font_config,
+    get_main_window_style,
+    get_title_bar_style,
+)
 from app.custom_pivot import FullWidthPivot
 from app.farming_interface import FarmingInterface
 from app.language_manager import LanguageManager
@@ -47,16 +53,17 @@ from app.resource_sync_coordinator import ResourceSyncCoordinator
 from app.setting_interface import SettingInterface
 from app.team_setting_card import TeamSettingCard
 from app.tools_interface import ToolsInterface
+from app.widget.dev_watermark import DevWatermark
+from app.workers.update import UpdateThread, start_update_thread
 from module.after_completion_types import (
     LEGACY_AFTER_COMPLETION_TO_CONFIG,
     POWER_ACTION_NONE,
     normalize_after_completion_config,
 )
 from module.config import cfg
-from module.font_manager import font_manager
 from module.logger import log
 from module.system_actions import autodaily_exit_to_after_completion_config, exit_requested, suspend_completion_actions
-from module.update.check_update import UpdateThread, start_update, start_update_thread
+from module.update.check_update import start_update
 
 # WinRT toast / Win32 焦点切换存在异步回跳，这里保留一次延迟补偿。
 _FOREGROUND_RETRY_DELAY_MS = 600
@@ -69,14 +76,6 @@ class Language(Enum):
     CHINESE_TRADITIONAL = QLocale(QLocale.Language.Chinese, QLocale.Country.HongKong)
     ENGLISH = QLocale(QLocale.Language.English)
     AUTO = QLocale()
-
-
-from app.common.ui_config import (
-    apply_font_config,
-    get_main_window_style,
-    get_title_bar_style,
-)
-from app.widget.dev_watermark import DevWatermark
 
 
 # 自定义托盘菜单，处理鼠标在外部释放时关闭菜单
@@ -211,8 +210,10 @@ class MainWindow(FramelessWindow):
             self.dev_watermark.raise_()
 
         self.connect_mediator()
-
+        # 更新弹窗可能暂停后续启动流程，显示主窗口前就要准备好托盘入口。
+        self.init_system_tray()
         self.show()
+        self.ensure_window_visible()
 
         # 初始化进度环
         self.set_ring()
@@ -251,6 +252,23 @@ class MainWindow(FramelessWindow):
                 log.warning("计算得到的缩放因子大于最高预设值，调整为200%")
             cfg.set_value("zoom_scale", scale_factor)
 
+    def ensure_window_visible(self) -> None:
+        """将主窗口移回当前屏幕的可用区域，避免弹窗按钮被遮挡。"""
+        geometry = self.geometry()
+        screen = QApplication.screenAt(geometry.center()) or QApplication.primaryScreen()
+        if screen is None:
+            log.warning("获取屏幕信息失败，无法确保窗口在屏幕内")
+            return
+
+        available = screen.availableGeometry()
+        max_x = available.x() + available.width() - geometry.width()
+        max_y = available.y() + available.height() - geometry.height()
+        # 窗口比可用区域大时，优先保留左上角，方便拖动标题栏。
+        new_x = max(available.left(), min(geometry.x(), max_x))
+        new_y = max(available.top(), min(geometry.y(), max_y))
+        if new_x != geometry.x() or new_y != geometry.y():
+            self.move(new_x, new_y)
+
     def init_system_tray(self):
         """初始化系统托盘图标与点击事件。"""
         # 创建系统托盘对象，并绑定主窗口的激活处理逻辑。
@@ -267,7 +285,6 @@ class MainWindow(FramelessWindow):
 
         self.show_announcement_board()
         self.command_start(argv)
-        self.init_system_tray()
 
     def _has_running_script(self) -> bool:
         """判断当前是否存在正在运行的主脚本任务。
@@ -541,16 +558,17 @@ class MainWindow(FramelessWindow):
         return super().closeEvent(e)
 
     def changeEvent(self, event):
-        # 监听窗口状态改变事件
-        if event.type() == QEvent.WindowStateChange:
-            # 如果窗口被最小化
-            if self.windowState() & Qt.WindowMinimized:
-                # 检查是否启用了“最小化到托盘”选项
-                if cfg.get_value("minimize_to_tray", False):
-                    # 为了确保最小化到托盘的效果，延迟调用 hide()
-                    QTimer.singleShot(0, self.hide)
-                    self.tray_icon.show()
+        if event.type() == QEvent.WindowStateChange and self.isMinimized() and cfg.get_value("minimize_to_tray", False):
+            QTimer.singleShot(0, self._hide_to_tray_if_available)
         super().changeEvent(event)
+
+    def _hide_to_tray_if_available(self) -> None:
+        # 延迟执行时窗口可能已恢复。没有可用的托盘入口时，保留任务栏图标。
+        tray_icon = getattr(self, "tray_icon", None)
+        if not self.isMinimized() or tray_icon is None:
+            return
+        if QSystemTrayIcon.isSystemTrayAvailable() and tray_icon.isVisible():
+            self.hide()
 
     def addSubInterface(self, widget: QLabel, objectName, text):
         widget.setObjectName(objectName)
@@ -712,9 +730,12 @@ class MainWindow(FramelessWindow):
         if exit_requested.is_set() or self._pending_update or self._update_downloading:
             return
         self._update_downloading = True
-        if not cfg.auto_install_update and not MessageBoxUpdate(update_thread.title, update_thread.content, self).exec():
-            self._update_downloading = False
-            return
+        if not cfg.auto_install_update:
+            # 联网检查期间窗口可能移动，弹窗前再校正一次位置。
+            self.ensure_window_visible()
+            if not MessageBoxUpdate(update_thread.title, update_thread.content, self).exec():
+                self._update_downloading = False
+                return
         start_update_thread(update_thread)
 
     @Slot()

@@ -113,7 +113,7 @@ class Automation(metaclass=SingletonMeta):
 
         methods = inspect.getmembers(AbstractInput, predicate=inspect.isfunction)
         for name, method in methods:
-            if name.startswith("mouse_") or name.startswith("key_") or name.startswith("input_"):
+            if name.startswith(("mouse_", "key_", "input_")):
                 method = self._run_business_interaction(name)
                 setattr(self, name, method)
         self.memory_protection = cfg.memory_protection
@@ -220,11 +220,10 @@ class Automation(metaclass=SingletonMeta):
         dy=0,
         model=None,
         my_crop=None,
-        click=True,
         drag_time=None,
         interval=0.5,
-    ):
-        """查找并点击屏幕上的元素"""
+    ) -> bool:
+        """查找元素并执行鼠标操作，未找到时返回 False。"""
         if model is None:
             model = self.model
         coordinates = self.find_element(
@@ -237,21 +236,19 @@ class Automation(metaclass=SingletonMeta):
             my_crop=my_crop,
             additional_stack=1,
         )
-        if coordinates:
-            if click:
-                return self.mouse_action_with_pos(
-                    coordinates,
-                    offset,
-                    action,
-                    times,
-                    drag_time,
-                    dx,
-                    dy,
-                    find_type,
-                    interval,
-                )
-            return coordinates
-        return False
+        if not coordinates:
+            return False
+        return self.mouse_action_with_pos(
+            coordinates,
+            offset,
+            action,
+            times,
+            drag_time,
+            dx,
+            dy,
+            find_type,
+            interval,
+        )
 
     def calculate_click_position(self, coordinates, offset=True):
         """
@@ -519,18 +516,20 @@ class Automation(metaclass=SingletonMeta):
             log.error(f"寻找图片出错:{e}")
             return []
 
-    def find_regions_by_color(self, roi, mask_fn, min_area=300, min_dist=80) -> list | None:
+    def find_regions_by_color(self, roi, mask_fn, min_area=300, min_dist=80, *, retry_screenshot=True) -> list | None:
         """
         Args:
             roi: (x1, y1, x2, y2) 1440 高度基准坐标，内部按实际截图高度自动缩放
             mask_fn: callable(ROI的RGB ndarray) -> uint8 掩码(0/255)
             min_area/min_dist: 透传 ImageUtils.match_color_regions
+            retry_screenshot: 设为 False 时截图失败直接返回 None，由调用方控制重试和超时
 
         Returns:
             list[(cx, cy, area)]: 颜色区域质心与面积；无匹配返回 []，匹配出错返回 None
         """
         while self.take_screenshot(gray=False) is None:
-            continue
+            if not retry_screenshot:
+                return None
         color_image = np.array(self.screenshot)
         if self.screenshot.mode != "L":
             self.screenshot = self.screenshot.convert("L")

@@ -1,14 +1,15 @@
 from time import sleep
-from typing import TYPE_CHECKING, overload
+from typing import TYPE_CHECKING, Callable, overload
 
-import win32api
-import win32con
-import win32gui
-
-from app import mediator
 from module.config import cfg
 from module.logger import log
+from utils.os_flags import IS_WINDOWS
 from utils.singletonmeta import SingletonMeta
+
+if IS_WINDOWS:
+    import win32api
+    import win32con
+    import win32gui
 
 if TYPE_CHECKING:
     from .game import Game
@@ -310,6 +311,10 @@ class Screen(metaclass=SingletonMeta):
         self.title = title
         self.game = game
         self.handle = Handle()
+        self._stop_callback: Callable[[], None] | None = None
+
+    def set_stop_callback(self, callback: Callable[[], None] | None) -> None:
+        self._stop_callback = callback
 
     def init_handle(self) -> bool:
         try:
@@ -481,7 +486,8 @@ class Screen(metaclass=SingletonMeta):
                         screen_width, screen_height = self.handle.monitor_size(False)
                         if screen_width >= set_win_size * 16 / 9 and screen_height >= set_win_size:
                             log.info("当前屏幕全尺寸可考虑使用后台输入模式")
-                    mediator.link_start.emit()
+                    if self._stop_callback is not None:
+                        self._stop_callback()
                     sleep(1)  # 等待结束
                     return
 

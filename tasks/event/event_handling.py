@@ -30,6 +30,7 @@ class EventHandling:
     def __init__(self):
         self.last_action_time = float("-inf")
         self.fallback_offset = 0
+        self.sinner_bbox = None
 
     def _can_retry(self, now: float) -> bool:
         return now - self.last_action_time >= self.ACTION_RETRY_INTERVAL
@@ -40,14 +41,18 @@ class EventHandling:
         if not self._can_retry(now):
             return False
 
+        if (bbox_img := ImageUtils.load_image("event/all_sinner_bbox.png")) is None:
+            self.sinner_bbox = None
+            return False
+        self.sinner_bbox = ImageUtils.get_bbox(bbox_img)
+
         # 该方法只在“选择罪人进行判定”特征已命中后调用，因此可以使用稍低的
         # 专用阈值，兼容 MuMu 缩放后落在默认 0.8 临界线下方的彩色成功率文字。
         # 彩色截图 → 罪人区域内红色（低/极低）涂黑 → 转灰度 → 找极高/高/一般，
         # 这样very low不会再被灰度匹配误判成极高。
         if auto.take_screenshot(gray=False) is not None:
             frame = np.array(auto.screenshot)
-            if (bbox_img := ImageUtils.load_image("event/all_sinner_bbox.png")) is not None:
-                black_out_red(frame, ImageUtils.get_bbox(bbox_img))
+            black_out_red(frame, self.sinner_bbox)
             auto.screenshot = Image.fromarray(frame).convert("L")
             if self._click_first_hit(self.SUCCESS_LEVEL_ASSETS, now):
                 return True
@@ -61,7 +66,11 @@ class EventHandling:
 
     def _click_first_hit(self, assets, now: float) -> bool:
         for asset in assets:
-            if best_option := auto.find_element(asset, threshold=self.SUCCESS_LEVEL_THRESHOLD):
+            if best_option := auto.find_element(
+                asset, threshold=self.SUCCESS_LEVEL_THRESHOLD, my_crop=self.sinner_bbox
+            ):
+                # 范围内的相对坐标转换为整张截图坐标。
+                best_option = (best_option[0] + self.sinner_bbox[0], best_option[1] + self.sinner_bbox[1])
                 auto.mouse_action_with_pos(best_option)
                 self.last_action_time = now
                 self.fallback_offset = 0
@@ -73,9 +82,11 @@ class EventHandling:
         if not self._can_retry(now):
             return False
 
+        if self.sinner_bbox is None:
+            return False
         order = 0
         try:
-            ocr_data = auto.find_text_element("", only_text=True)
+            ocr_data = auto.find_text_element("", my_crop=self.sinner_bbox, only_text=True)
             levels = extract_levels(ocr_data or [])
             order = next(
                 (levels.index(level) for level in self.SUCCESS_LEVEL_PRIORITY if level in levels),

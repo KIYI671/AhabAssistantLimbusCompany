@@ -13,11 +13,8 @@ def _prepare_continuous_combat_count(
     if box_position is not None:
         auto.mouse_click(box_position[0], box_position[1])
     else:
-        if not (pos := auto.click_element(
-            "luxcavation/thread_continuous_combat_show_box.png",
-            threshold=0.85,
-            click=False,
-        )):
+        pos = auto.find_element("luxcavation/thread_continuous_combat_show_box.png", threshold=0.85)
+        if not pos:
             log.debug(f"{log_prefix}未找到连续战斗设置入口")
             return False
         auto.mouse_click(pos[0], pos[1])
@@ -162,7 +159,7 @@ def thread_luxcavation(combat_count: int = 1):
         ):
             auto.key_press("esc")
             continue
-        if thread_enter := auto.click_element("luxcavation/thread_enter_up80_assets.png", click=False):
+        if thread_enter := auto.find_element("luxcavation/thread_enter_up80_assets.png"):
             scale = cfg.set_win_size / 1440
             # 纽本连战次数框位于外层纺锤卡片，需在进入关卡列表前设置。
             if combat_count > 1 and not continuous_combat_set:
@@ -171,6 +168,8 @@ def thread_luxcavation(combat_count: int = 1):
                     continue
                 continuous_combat_set = True
             auto.mouse_click(thread_enter[0], thread_enter[1] + 80 * scale)
+            # 关卡列表弹出后光标正停在最下面一行上，悬停变深色会让模板匹配漏掉它；之后的拖动会把光标移回原处。
+            auto.mouse_to_blank()
             sleep(0.5)
             if pos := auto.find_element("luxcavation/thread_consume.png", take_screenshot=True):
                 if scroll_bar := auto.find_element("luxcavation/thread_scroll_bar.png"):

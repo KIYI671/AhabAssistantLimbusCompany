@@ -1,6 +1,5 @@
 """更新下载和任务收尾测试，不连接网络、不执行系统命令。"""
 
-import sys
 import threading
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
@@ -8,36 +7,26 @@ from unittest.mock import MagicMock, Mock
 import pytest
 import requests
 
-
-@pytest.fixture(scope="module")
-def update_modules():
-    # 避免初始化用户配置、写盘线程以及 Windows 凭据接口。
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setitem(sys.modules, "module.config", SimpleNamespace(cfg=Mock()))
-        patch.setitem(sys.modules, "utils.utils", SimpleNamespace(decrypt_string=Mock()))
-        from module import system_actions
-        from module.update import check_update
-
-        yield check_update, system_actions
+from module import system_actions
+from module.system import power
+from module.update import check_update
 
 
 @pytest.fixture
-def download(update_modules, tmp_path, monkeypatch):
-    update, _ = update_modules
+def download(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(update, "mediator", Mock())
     response = MagicMock(status_code=200, headers={"content-length": "6"})
     response.__enter__.return_value = response
     monkeypatch.setattr(requests, "get", Mock(return_value=response))
     target = tmp_path / "update_temp" / "AALC.7z"
     target.parent.mkdir()
     target.write_bytes(b"old")
-    return update, response, target
+    return response, target
 
 
 @pytest.mark.parametrize("headers", [{"content-length": "6"}, {}, {"content-encoding": "gzip", "content-length": "9"}])
 def test_publish_only_after_download_completes(download, headers):
-    update, response, target = download
+    response, target = download
     response.headers = headers
     (target.parent / "AALC.7z.downloading").write_bytes(b"interrupted download")
 
@@ -48,15 +37,21 @@ def test_publish_only_after_download_completes(download, headers):
         yield b"def"
 
     response.iter_content.side_effect = chunks
-    update.update("https://example.org/AALC.7z")
+    complete = Mock()
+    progress = Mock()
+    check_update.update("https://example.org/AALC.7z", on_progress=progress, on_download_complete=complete)
     assert target.read_bytes() == b"abcdef"
     assert list(target.parent.iterdir()) == [target]
-    update.mediator.download_complete.emit.assert_called_once_with(target.name)
+    complete.assert_called_once_with(target.name)
+    if headers.get("content-length") == "6":
+        progress.assert_called_with(100)
+    else:
+        progress.assert_not_called()
 
 
 @pytest.mark.parametrize("failure", ["empty", "partial", "short", "invalid_length", "disconnect", "replace"])
 def test_failed_download_preserves_previous_package(download, monkeypatch, failure):
-    update, response, target = download
+    response, target = download
 
     def chunks(chunk_size):
         if failure == "empty":
@@ -73,31 +68,48 @@ def test_failed_download_preserves_previous_package(download, monkeypatch, failu
     if failure == "invalid_length":
         response.headers = {"content-length": "invalid"}
     if failure == "replace":
-        monkeypatch.setattr(update.os, "replace", Mock(side_effect=PermissionError("locked")))
-    update.update("https://example.org/AALC.7z")
+        monkeypatch.setattr(check_update.os, "replace", Mock(side_effect=PermissionError("locked")))
+    complete = Mock()
+    finished = Mock()
+    check_update.update("https://example.org/AALC.7z", on_download_complete=complete, on_download_finished=finished)
     assert target.read_bytes() == b"old"
     assert list(target.parent.iterdir()) == [target]
-    update.mediator.download_complete.emit.assert_not_called()
+    complete.assert_not_called()
+    finished.assert_called_once_with()
 
 
-def test_background_download_does_not_hold_process_open(download):
-    update, _, _ = download
-    done = threading.Event()
-    update.mediator.download_finished.emit.side_effect = done.set
-    workers = []
+@pytest.mark.parametrize("url", [None, "https://example.org/AALC.7z"])
+def test_background_download_finishes_once(qapp, monkeypatch, download, url):
+    from app.workers import update as worker
 
-    def get_assets_url():
-        workers.append(threading.current_thread())
-        return None
+    response, target = download
+    response.iter_content.return_value = [b"abcdef"]
+    signals = Mock()
+    monkeypatch.setattr(worker, "mediator", signals)
+    thread = worker.start_update_thread(SimpleNamespace(get_assets_url=lambda: url))
+    thread.join(timeout=3)
+    assert thread.daemon and not thread.is_alive()
+    signals.download_finished.emit.assert_called_once_with()
+    if url:
+        signals.update_progress.emit.assert_called_once_with(100)
+        signals.download_complete.emit.assert_called_once_with(target.name)
+    else:
+        signals.download_complete.emit.assert_not_called()
 
-    update.start_update_thread(SimpleNamespace(get_assets_url=get_assets_url))
-    assert done.wait(3)
-    assert workers[0].daemon
-    update.mediator.download_finished.emit.assert_called_once_with()
+
+def test_only_visible_update_check_triggers_download(qapp):
+    from app.workers import update as worker
+
+    parent = Mock()
+    thread = Mock()
+    worker.handle_update_status(parent, thread, check_update.UpdateStatus.UPDATE_AVAILABLE, show_update_dialog=False)
+    parent.window().download_update.assert_not_called()
+    worker.handle_update_status(parent, thread, check_update.UpdateStatus.UPDATE_AVAILABLE)
+    parent.window().download_update.assert_called_once_with(thread)
 
 
 @pytest.mark.parametrize(
-    "actions,power,suspended,command_status,exiting",
+    "actions,power_action,suspended,command_status,exiting",
     [
         ([], "shutdown", False, 0, True),
         (["exit_aalc"], "none", False, 0, True),
@@ -106,14 +118,12 @@ def test_background_download_does_not_hold_process_open(download):
         ([], "none", False, 0, False),
     ],
 )
-def test_only_effective_exit_actions_block_install(
-    update_modules, monkeypatch, actions, power, suspended, command_status, exiting
-):
-    _, system = update_modules
-    monkeypatch.setattr(system, "os", SimpleNamespace(name="nt"))
-    monkeypatch.setattr(system, "_run_command", Mock(return_value=command_status))
-    monkeypatch.setattr(system, "_completion_actions_suspended", threading.Event())
-    monkeypatch.setattr(system, "exit_requested", threading.Event())
-    system.suspend_completion_actions(suspended)
-    system.execute_after_completion(actions, power)
-    assert system.exit_requested.is_set() is exiting
+def test_only_effective_exit_actions_block_install(monkeypatch, actions, power_action, suspended, command_status, exiting):
+    monkeypatch.setattr(system_actions, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(power, "supports_power_actions", lambda: True)
+    monkeypatch.setattr(power, "run_command", Mock(return_value=command_status))
+    monkeypatch.setattr(system_actions, "_completion_actions_suspended", threading.Event())
+    monkeypatch.setattr(system_actions, "exit_requested", threading.Event())
+    system_actions.suspend_completion_actions(suspended)
+    system_actions.execute_after_completion(actions, power_action)
+    assert system_actions.exit_requested.is_set() is exiting

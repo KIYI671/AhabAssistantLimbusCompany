@@ -11,21 +11,16 @@ from qfluentwidgets import InfoBarPosition, isDarkTheme
 
 from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm
 from app.common.theme import qss_color, theme_palette
+from app.workers.resource_sync import ResourceCheckPayload, ResourceSyncWorker, ResourceWorkerMode
+from app.workers.update import UpdateStatus, check_update
 from module.config import cfg
 from module.logger import log
 from module.resource_sync import (
     ResourceApplyResult,
-    ResourceCheckPayload,
     ResourceCheckResult,
     ResourceCheckStatus,
     ResourceSyncPlan,
     ResourceSyncService,
-    ResourceSyncWorker,
-    ResourceWorkerMode,
-)
-from module.update.check_update import (
-    UpdateStatus,
-    check_update,
 )
 
 
@@ -119,7 +114,7 @@ class ResourceSyncCoordinator(QObject):
         # 先标记启动链路已恢复，防止多条异步分支重复调用。
         self._startup_sequence_continued = True
 
-        # 再按原顺序恢复公告板、命令行启动参数和系统托盘初始化。
+        # 再按原顺序显示公告板、处理命令行启动参数。
         self._continue_startup()
 
     def _start_resource_sync_gate_check(self, *, trigger: str) -> None:

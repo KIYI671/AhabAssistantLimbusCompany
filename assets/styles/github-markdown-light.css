@@ -1,15 +1,15 @@
 /* light - Qt-compatible styles only */
 QTextBrowser {
-  color: rgba(0, 0, 0, 0.75);
-  background-color: rgb(255, 255, 255);
+  color: #1f2328;
+  background-color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, "Microsoft YaHei", sans-serif;
   font-size: 16px;
   line-height: 1.5;
 }
 
 body {
-  color: rgba(0, 0, 0, 0.75);
-  background-color: rgb(255, 255, 255);
+  color: #1f2328;
+  background-color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, "Microsoft YaHei", sans-serif;
   font-size: 16px;
   line-height: 1.5;
@@ -41,7 +41,7 @@ h1 {
   font-weight: 600;
   padding-bottom: 5px;
   font-size: 32px;
-  border-bottom: 1px solid #d1d9e0;
+  border-bottom: 1px solid #dfe4e9;
 }
 
 h2 {
@@ -50,7 +50,7 @@ h2 {
   font-weight: 600;
   padding-bottom: 5px;
   font-size: 24px;
-  border-bottom: 1px solid #d1d9e0;
+  border-bottom: 1px solid #dfe4e9;
 }
 
 h3 {
@@ -167,8 +167,8 @@ kbd {
   color: #1f2328;
   vertical-align: middle;
   background-color: #f6f8fa;
-  border: 1px solid #d1d9e0;
-  border-bottom-color: #d1d9e0;
+  border: 1px solid #dfe4e9;
+  border-bottom-color: #dfe4e9;
 }
 
 table {
@@ -184,7 +184,7 @@ th {
 
 table tr {
   background-color: #ffffff;
-  border-top: 1px solid #d1d9e0;
+  border-top: 1px solid #dfe4e9;
 }
 
 table th {
@@ -214,7 +214,7 @@ tt {
   margin: 0px;
   font-size: 14px;
   white-space: pre;
-  background-color: #f0f0f0;
+  background-color: #f0f1f2;
 }
 
 pre code {
@@ -227,10 +227,18 @@ pre code {
 }
 
 pre {
-  padding: 16px;
   font-size: 14px;
   line-height: 1.45;
   color: #1f2328;
+}
+
+table.codeblock {
+  margin-bottom: 16px;
+}
+
+table.codeblock td {
+  padding: 16px;
+  border: 0px;
   background-color: #f6f8fa;
 }
 
