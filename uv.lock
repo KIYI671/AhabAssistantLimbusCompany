@@ -7,9 +7,6 @@ resolution-markers = [
     "(platform_machine != 'aarch64' and sys_platform == 'linux') or (sys_platform != 'darwin' and sys_platform != 'linux')",
 ]
 
-[manifest]
-overrides = [{ name = "opencv-python", marker = "python_full_version < '0'" }]
-
 [[package]]
 name = "adbutils"
 version = "2.10.2"
@@ -92,7 +89,7 @@ requires-dist = [
     { name = "pyside6-fluent-widgets", specifier = ">=1.9.1" },
     { name = "pyuac", specifier = "~=0.0.3" },
     { name = "pywin32" },
-    { name = "rapidocr", specifier = ">=3.4.1" },
+    { name = "rapidocr", specifier = ">=3.10.1" },
     { name = "requests" },
     { name = "ruamel-yaml" },
     { name = "tzdata", specifier = ">=2025.2" },
@@ -3721,12 +3718,13 @@ wheels = [
 
 [[package]]
 name = "rapidocr"
-version = "3.4.1"
+version = "3.10.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "colorlog" },
     { name = "numpy" },
     { name = "omegaconf" },
+    { name = "opencv-python-headless" },
     { name = "pillow" },
     { name = "pyclipper" },
     { name = "pyyaml" },
@@ -3736,7 +3734,7 @@ dependencies = [
     { name = "tqdm" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f3/58/2320ca60d9fac735b68fedb3500f5705520fccf0a759ddaf59cd0e7e67d3/rapidocr-3.4.1-py3-none-any.whl", hash = "sha256:3e1e6b339a953282c9b3892c546ea7defa4e471df5e38295d8682bc79c7d5fc9", size = 15055933, upload-time = "2025-09-18T22:43:38.189Z" },
+    { url = "https://files.pythonhosted.org/packages/95/6b/9867b4316ef83931a631470c9a79145a4f1206866085363b012b7bf58c75/rapidocr-3.10.1-py3-none-any.whl", hash = "sha256:2ee479ab844a802aaffb22b8dd3ae05b5a5f73094578cfdd533c16bf8431a31d", size = 27292350, upload-time = "2026-12-08T02:15:59.91Z" },
 ]
 
 [[package]]
