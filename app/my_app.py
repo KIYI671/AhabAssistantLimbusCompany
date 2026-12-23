@@ -55,7 +55,7 @@ from module.after_completion_types import (
 from module.config import cfg
 from module.font_manager import font_manager
 from module.logger import log
-from module.system_actions import autodaily_exit_to_after_completion_config, suspend_completion_actions
+from module.system_actions import autodaily_exit_to_after_completion_config, exit_requested, suspend_completion_actions
 from module.update.check_update import UpdateThread, start_update, start_update_thread
 
 # WinRT toast / Win32 焦点切换存在异步回跳，这里保留一次延迟补偿。
@@ -629,6 +629,11 @@ class MainWindow(FramelessWindow):
         ).exec()
 
     def connect_mediator(self):
+        # Windows 注销、关机或重启会先通知 Qt 保存会话，此时不可再拉起更新器。
+        app = QApplication.instance()
+        app.commitDataRequest.connect(lambda _session: exit_requested.set())
+        app.aboutToQuit.connect(exit_requested.set)
+
         # 连接所有可能信号
         mediator.switch_team_setting.connect(self.add_and_switch_to_page)
         mediator.close_setting.connect(self.close_setting_page)
@@ -704,7 +709,7 @@ class MainWindow(FramelessWindow):
             self.help_interface.load_markdown(url)
 
     def download_update(self, update_thread: UpdateThread):
-        if self._pending_update or self._update_downloading:
+        if exit_requested.is_set() or self._pending_update or self._update_downloading:
             return
         self._update_downloading = True
         if not cfg.auto_install_update and not MessageBoxUpdate(update_thread.title, update_thread.content, self).exec():
@@ -726,10 +731,17 @@ class MainWindow(FramelessWindow):
         self._install_update_when_idle()
 
     def _install_update_when_idle(self, confirmed=False):
+        # 先读线程状态，再检查收尾动作，覆盖下载晚到和确认弹窗结束后重新检查的路径。
+        script_running = self._has_running_script()
+        if exit_requested.is_set():
+            self._pending_update = None
+            log.info("即将退出或结束系统会话，跳过本次更新安装")
+            return
+
         # 仅在已有下载包时等待。定时启动的延迟和队列切换间隙都不算空闲。
         modal = QApplication.activeModalWidget()
         if (
-            self._has_running_script()
+            script_running
             or self._scheduled_start_pending
             or self._pending_start_commands
             or self.tools_interface.has_running_task()

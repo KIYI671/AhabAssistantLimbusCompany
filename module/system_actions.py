@@ -28,6 +28,8 @@ _power_keep_awake_lock = threading.Lock()
 # SetThreadExecutionState 绑定调用线程，因此这里不能用单个全局 depth 表达状态。
 _power_keep_awake_depths: dict[int, int] = {}
 _completion_actions_suspended = threading.Event()
+# 脚本线程结束前发布退出意图，主窗口不能把关机倒计时当作可安装更新的空闲期。
+exit_requested = threading.Event()
 
 
 def suspend_completion_actions(suspended: bool) -> None:
@@ -236,6 +238,7 @@ def _action_power(power_action: str) -> None:
         return
     if power_action == POWER_ACTION_SHUTDOWN:
         if _run_command(["shutdown", "/s", "/t", "30"]) == 0:
+            exit_requested.set()
             log.info("已执行：关机（30 秒后）")
         return
     if power_action == POWER_ACTION_LOCK:
@@ -279,4 +282,6 @@ def execute_after_completion(actions: Iterable[str], power_action: str) -> bool:
     except Exception:
         log.exception("执行电源动作失败")
 
+    if should_exit_aalc:
+        exit_requested.set()
     return should_exit_aalc

@@ -3,6 +3,7 @@ import re
 import shutil
 import subprocess
 from enum import Enum
+from pathlib import Path
 from threading import Thread
 from typing import Callable
 from urllib.parse import quote
@@ -422,6 +423,39 @@ def is_valid_url(url):
         return False
 
 
+def _save_update_package(response: requests.Response, destination: Path) -> None:
+    """完整接收并关闭文件后，才替换同目录下的正式安装包。"""
+    if response.status_code == 206:
+        raise requests.RequestException("服务器只返回了部分更新包")
+
+    # iter_content 会自动解码，压缩传输时 Content-Length 不是落盘大小。
+    total_size = 0
+    if response.headers.get("content-encoding", "identity").lower() == "identity":
+        try:
+            total_size = int(response.headers.get("content-length", 0))
+        except ValueError as exc:
+            raise requests.RequestException("更新包大小无效") from exc
+
+    # 主窗口只允许一个下载。进程中途退出时，下次下载会截断并复用同名暂存文件。
+    destination.parent.mkdir(exist_ok=True)
+    partial = destination.with_name(destination.name + ".downloading")
+    downloaded = 0
+    try:
+        with partial.open("wb") as f:
+            for chunk in response.iter_content(chunk_size=1024):
+                if not chunk:
+                    continue
+                f.write(chunk)
+                downloaded += len(chunk)
+                if total_size > 0:
+                    mediator.update_progress.emit(int(downloaded / total_size * 100))
+        if not downloaded or (total_size and downloaded != total_size):
+            raise requests.RequestException(f"更新包下载不完整，预期 {total_size} 字节，收到 {downloaded} 字节")
+        os.replace(partial, destination)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
 def update(assets_url):
     """
     从给定的URL下载更新文件到本地。
@@ -441,31 +475,15 @@ def update(assets_url):
     log.info(f"正在下载 {file_name} ...")
 
     try:
-        # 第一步：仅发起一次流式下载请求，并在同一响应对象上完成大小读取与内容落盘。
+        download_file_path = Path("update_temp") / file_name
         with requests.get(assets_url, stream=True, timeout=10) as response:
-            response.raise_for_status()  # 检查 HTTP 请求是否成功
-
-            # 第二步：读取总大小并准备本地临时文件路径。
-            total_size = int(response.headers.get("content-length", 0))
-            downloaded = 0
-            os.makedirs("update_temp", exist_ok=True)
-            file_path = os.path.join("update_temp", file_name)
-
-            # 第三步：边下载边写入本地文件，并在可计算百分比时同步上报下载进度。
-            with open(file_path, "wb") as f:
-                for chunk in response.iter_content(chunk_size=1024):
-                    if chunk:
-                        f.write(chunk)
-                        downloaded += len(chunk)
-                        if total_size > 0:
-                            progress = int(downloaded / total_size * 100)
-                            mediator.update_progress.emit(progress)
+            response.raise_for_status()
+            _save_update_package(response, download_file_path)
 
         log.info("下载进度100%")
 
         if "OCR" in file_name:
             exe_path = os.path.abspath("./assets/binary/7za.exe")
-            download_file_path = os.path.join("./update_temp", file_name)
             destination = os.path.abspath("./3rdparty")
             try:
                 if os.path.exists(exe_path):
@@ -501,7 +519,8 @@ def start_update_thread(update_thread: UpdateThread):
             # 获取地址失败时也需要恢复下载状态，让下一次检查可以重试。
             mediator.download_finished.emit()
 
-    Thread(target=download).start()
+    # 退出时不让网络请求拖住进程，避免旧实例继续占用启动端口。
+    Thread(target=download, daemon=True).start()
 
 
 def start_update(assert_name):
