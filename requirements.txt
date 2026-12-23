@@ -51,7 +51,7 @@ pytweening==1.2.0
 pyuac==0.0.3
 pywin32==311
 pyyaml==6.0.2
-rapidocr==3.4.1
+rapidocr==3.10.1
 requests==2.32.5
 retry2==0.9.5
 ruamel-yaml==0.18.15
