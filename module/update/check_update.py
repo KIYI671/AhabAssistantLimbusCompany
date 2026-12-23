@@ -15,7 +15,7 @@ from packaging.version import parse
 
 from module.config import cfg
 from module.logger import log
-from utils.utils import decrypt_string
+from module.system.secret_store import decrypt_string
 
 md_renderer = MarkdownIt("gfm-like", {"html": True})
 

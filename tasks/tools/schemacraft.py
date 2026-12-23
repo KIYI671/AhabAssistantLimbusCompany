@@ -7,7 +7,6 @@ from typing import Callable
 
 import cv2
 import numpy as np
-import win32gui
 from PIL import Image
 
 from module.automation import auto
@@ -18,7 +17,11 @@ from module.ocr import ocr
 from tasks.base.retry import get_task_stall_timeout, retry
 from tasks.tools.schemacraft_map import FloorMap, read_map
 from utils.image_utils import ImageUtils
+from utils.os_flags import IS_WINDOWS
 from utils.path_manager import path_manager
+
+if IS_WINDOWS:
+    import win32gui
 
 FRAME_SIZE = (1280, 720)
 MAP_SETTINGS = (2442, 98)

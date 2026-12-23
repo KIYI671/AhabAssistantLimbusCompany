@@ -87,7 +87,8 @@ from app.workers.update import check_update
 from module.config import cfg
 from module.logger import log
 from module.my_error.my_error import settingsTypeError
-from utils.utils import decrypt_string, encrypt_string
+from module.system.scheduler import ScheduleHelper
+from module.system.secret_store import decrypt_string, encrypt_string
 
 
 class CheckBoxWithButton(QFrame):
@@ -1238,8 +1239,6 @@ class DailySettingCard(SwitchSettingCard):
         return "AALC Daily Task"
 
     def __onAutoDailyCheckboxChanged(self, isChecked):
-        from utils.schedule_helper import ScheduleHelper
-
         helper = ScheduleHelper()
         task_name = self.__autodaily_taskname()
         if self.config_name[-1] in ["2", "3", "4"]:
@@ -1260,8 +1259,6 @@ class DailySettingCard(SwitchSettingCard):
             helper.unregister_task(task_name)
 
     def __onAutoDailyTimepickerChanged(self, time: QTime):
-        from utils.schedule_helper import ScheduleHelper
-
         helper = ScheduleHelper()
         task_name = self.__autodaily_taskname()
         if self.config_name[-1] in ["2", "3", "4"]:

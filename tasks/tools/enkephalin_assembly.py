@@ -4,9 +4,6 @@ from threading import Event
 from time import monotonic
 from typing import Callable
 
-import win32con
-import win32gui
-
 from module.automation import auto
 from module.config import cfg
 from module.game_and_screen import screen
@@ -19,7 +16,12 @@ from tasks.base.make_enkephalin_module import (
     make_enkephalin_module,
 )
 from tasks.base.retry import kill_game
+from utils.os_flags import IS_WINDOWS
 from utils.path_manager import path_manager
+
+if IS_WINDOWS:
+    import win32con
+    import win32gui
 
 
 class ProductionRunner:
