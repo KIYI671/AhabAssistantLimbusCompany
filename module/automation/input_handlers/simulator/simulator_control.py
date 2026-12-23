@@ -15,7 +15,7 @@ from utils.adb_endpoint import build_adb_endpoint
 
 from .. import AbstractInput
 from ..scroll_swipe import build_scroll_swipe_plan
-from .app_state import get_foreground_package, parse_foreground_package
+from . import get_foreground_package, parse_foreground_package
 from .bluestacks_control import (
     BLUESTACKS_SIMULATOR_TYPE,
     BlueStacksLauncher,
@@ -733,19 +733,11 @@ class SimulatorControl(AbstractInput):
         self._call_with_reconnect("关闭游戏", lambda: self.simulator_device.app_stop(self.game_package_name))
 
     def check_game_alive(self) -> bool:
-        """检查游戏是否存活
-        Returns:
-            bool: True表示游戏存活，False表示游戏未启动或已退出
-        """
+        """检查游戏是否在模拟器前台。"""
         if self.simulator_device is None:
             self.get_simulator()
-        package = self._call_with_reconnect(
-            "检查游戏存活",
-            lambda: get_foreground_package(self.simulator_device),
-        )
-        if package != self.game_package_name:
-            return False
-        return True
+        package = self._call_with_reconnect("检查游戏存活", lambda: get_foreground_package(self.simulator_device))
+        return package == self.game_package_name
 
     def mouse_drag_link(self, position: list, drag_time=0.15, move_back=False) -> None:
         """

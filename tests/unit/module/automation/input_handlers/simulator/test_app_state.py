@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from module.automation.input_handlers.simulator.app_state import (
+from module.automation.input_handlers.simulator import (
     get_foreground_package,
     parse_foreground_package,
 )
