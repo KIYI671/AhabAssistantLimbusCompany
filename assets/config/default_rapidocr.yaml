@@ -6,19 +6,23 @@ Global:
     use_cls: false
     use_rec: true
 
-    min_height: 30
-    width_height_ratio: 8
+    use_preprocess_img: true
     max_side_len: 1600 # 限制最大边长为1600px
     # 配合 Det.limit_type: max，将极扁小框（如 720p 下 130x24 / 170x24）短边拉到 96（32 的 3 倍），避免 DBNet 下采样后漏检
     min_side_len: 96
 
+    use_vertical_padding: true
+    min_height: 30
+    width_height_ratio: 8
+
     return_word_box: false
     return_single_char_box: false
 
-    # 本项目不做可视化，设为非空值可让 rapidocr 跳过强制下载/校验 FZYTK.TTF
-    # 该路径仅在可视化绘制时才会被打开，本项目不使用；若将来启用可视化，改成本机真实字体即可
-    font_path: "C:/Windows/Fonts/simhei.ttf"
+    # 仅在绘制可视化结果时加载字体。
+    font_path: null
     log_level: "info" # debug / info / warning / error / critical
+    # 源码运行和打包均使用 rapidocr/models 下的 v4 模型。
+    model_root_dir: null
 
 EngineConfig:
     onnxruntime:
@@ -37,7 +41,7 @@ EngineConfig:
             do_copy_in_default_stream: true
 
         use_dml: false
-        dm_ep_cfg: null
+        dml_ep_cfg: null
 
         use_cann: false
         cann_ep_cfg:
@@ -80,10 +84,8 @@ Det:
     model_path: null
     model_dir: null
 
-    # rapidocr 3.4.1 的 TextDetector.get_preprocess 仅在 limit_type: min 时读取 limit_side_len；
-    # 设为 max 时该值被忽略，det 按长边自动分档（960 / 1500 / 2000，整屏长边已由上方 Global.max_side_len: 1600 封顶），
-    # 避免局部细长框被按短边强行放大至数百万像素。
-    limit_side_len: 736
+    # 3.10.1 的 max 模式直接使用该限制。736 会让奖励页长条截图中的部分文字漏检。
+    limit_side_len: 1600
     limit_type: max
     # 省略 mean/std，沿用 RapidOCR 的 [0.5, 0.5, 0.5]，避免 ListConfig 转数组时滞留截图。
 
