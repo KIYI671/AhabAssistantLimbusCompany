@@ -96,6 +96,8 @@ class ScheduleHelper_Win32:
         task_def.Settings.Enabled = True
         task_def.Settings.Hidden = False
         task_def.Settings.ExecutionTimeLimit = "PT0S"
+        # 上次定时启动的 AALC 可能仍驻留。允许新进程转发参数，由主实例排队执行。
+        task_def.Settings.MultipleInstances = 0  # TASK_INSTANCES_PARALLEL
         task_def.Settings.DisallowStartIfOnBatteries = False
         task_def.Settings.StopIfGoingOnBatteries = False
 
