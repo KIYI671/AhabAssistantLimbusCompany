@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -12,7 +13,7 @@ from urllib.parse import quote, urlparse
 
 import requests
 from markdown_it import MarkdownIt
-from packaging.version import parse
+from packaging.version import InvalidVersion, parse
 
 from module.config import cfg
 from module.logger import log
@@ -319,6 +320,8 @@ def _save_update_package(
     destination.parent.mkdir(exist_ok=True)
     partial = destination.with_name(destination.name + ".downloading")
     downloaded = 0
+    last_percent = -1
+    last_logged_bucket = 0
     try:
         with partial.open("wb") as f:
             for chunk in response.iter_content(chunk_size=1024):
@@ -326,13 +329,130 @@ def _save_update_package(
                     continue
                 f.write(chunk)
                 downloaded += len(chunk)
-                if total_size > 0 and on_progress is not None:
-                    on_progress(int(downloaded / total_size * 100))
+                if total_size > 0:
+                    percent = int(downloaded / total_size * 100)
+                    if percent != last_percent:
+                        last_percent = percent
+                        if on_progress is not None:
+                            on_progress(percent)
+                        bucket = (percent // 10) * 10
+                        if 10 <= bucket < 100 and bucket > last_logged_bucket:
+                            last_logged_bucket = bucket
+                            log.info(f"更新包下载进度: {bucket}%")
         if not downloaded or (total_size and downloaded != total_size):
             raise requests.RequestException(f"更新包下载不完整，预期 {total_size} 字节，收到 {downloaded} 字节")
         os.replace(partial, destination)
     finally:
         partial.unlink(missing_ok=True)
+
+
+_PENDING_UPDATE_FILE = Path("update_temp/pending_update.json")
+_RELEASE_NOTE_FILE = Path("update_temp/release_note.json")
+
+
+def save_release_note(version: str, release_note_html: str) -> None:
+    """缓存新版本更新日志，供更新完成后首次启动展示。"""
+    if not version or not release_note_html:
+        return
+    _RELEASE_NOTE_FILE.parent.mkdir(exist_ok=True)
+    tmp = _RELEASE_NOTE_FILE.with_name(_RELEASE_NOTE_FILE.name + ".tmp")
+    tmp.write_text(
+        json.dumps({"version": version, "html": release_note_html}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    os.replace(tmp, _RELEASE_NOTE_FILE)
+
+
+def pop_release_note_for_current_version(current_version: str | None = None) -> tuple[str, str] | None:
+    """若缓存的更新日志与当前版本匹配则取出并清理；早于当前版本也清理，高于当前版本则保留。"""
+    if not _RELEASE_NOTE_FILE.is_file():
+        return None
+    try:
+        data = json.loads(_RELEASE_NOTE_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        _RELEASE_NOTE_FILE.unlink(missing_ok=True)
+        return None
+    if not isinstance(data, dict):
+        _RELEASE_NOTE_FILE.unlink(missing_ok=True)
+        return None
+
+    version = data.get("version")
+    html = data.get("html")
+    if not isinstance(version, str) or not isinstance(html, str) or not version or not html:
+        _RELEASE_NOTE_FILE.unlink(missing_ok=True)
+        return None
+
+    cur = cfg.version if current_version is None else current_version
+    try:
+        note_ver = parse(version.lstrip("Vv"))
+        cur_ver = parse(cur.lstrip("Vv"))
+    except InvalidVersion:
+        return None
+
+    if note_ver > cur_ver:
+        return None
+    _RELEASE_NOTE_FILE.unlink(missing_ok=True)
+    if note_ver < cur_ver:
+        return None
+    return version, html
+
+
+def save_pending_update(file_name: str, version: str) -> None:
+    """持久化已下载完成、待安装的更新包信息，供下次启动直接安装。"""
+    if not file_name or not version:
+        return
+    _PENDING_UPDATE_FILE.parent.mkdir(exist_ok=True)
+    tmp = _PENDING_UPDATE_FILE.with_name(_PENDING_UPDATE_FILE.name + ".tmp")
+    tmp.write_text(
+        json.dumps({"file_name": file_name, "version": version}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    os.replace(tmp, _PENDING_UPDATE_FILE)
+
+
+def clear_pending_update() -> None:
+    """清理待安装更新标记。"""
+    _PENDING_UPDATE_FILE.unlink(missing_ok=True)
+
+
+def get_ready_pending_update(current_version: str | None = None) -> tuple[str, str] | None:
+    """检查是否存在已下载且版本高于当前版本的待安装更新包。"""
+    if not _PENDING_UPDATE_FILE.is_file():
+        return None
+    try:
+        data = json.loads(_PENDING_UPDATE_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        clear_pending_update()
+        return None
+    if not isinstance(data, dict):
+        clear_pending_update()
+        return None
+
+    file_name = data.get("file_name")
+    version = data.get("version")
+    if not isinstance(file_name, str) or not isinstance(version, str) or not file_name or not version:
+        clear_pending_update()
+        return None
+    if Path(file_name).name != file_name:
+        clear_pending_update()
+        return None
+
+    package_path = _PENDING_UPDATE_FILE.parent / file_name
+    if not package_path.is_file():
+        clear_pending_update()
+        return None
+
+    cur = cfg.version if current_version is None else current_version
+    try:
+        pending_ver = parse(version.lstrip("Vv"))
+        cur_ver = parse(cur.lstrip("Vv"))
+    except InvalidVersion:
+        return None
+
+    if pending_ver <= cur_ver:
+        clear_pending_update()
+        return None
+    return file_name, version
 
 
 def _extract_ocr_archive(file_name: str) -> bool:
@@ -357,6 +477,8 @@ def _extract_ocr_archive(file_name: str) -> bool:
 def update(
     assets_url: str,
     *,
+    version: str = "",
+    release_note_html: str = "",
     on_progress: Callable[[int], None] | None = None,
     on_download_complete: Callable[[str], None] | None = None,
     on_download_finished: Callable[[], None] | None = None,
@@ -374,6 +496,10 @@ def update(
         log.info("下载进度100%")
         if "OCR" in file_name:
             return _extract_ocr_archive(file_name)
+        if version:
+            save_pending_update(file_name, version)
+            if release_note_html:
+                save_release_note(version, release_note_html)
         if on_download_complete is not None:
             on_download_complete(file_name)
     except requests.exceptions.RequestException as e:

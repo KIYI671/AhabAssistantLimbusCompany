@@ -24,15 +24,20 @@ __all__ = [
     "apply_power_keep_awake",
     "autodaily_exit_to_after_completion_config",
     "execute_after_completion",
-    "exit_requested",
     "get_after_completion_config",
+    "is_exit_pending",
     "set_after_completion_config",
     "suspend_completion_actions",
 ]
 
 _completion_actions_suspended = threading.Event()
 # 脚本线程结束前发布退出意图，主窗口不能把关机倒计时当作可安装更新的空闲期。
-exit_requested = threading.Event()
+_exit_pending = threading.Event()
+
+
+def is_exit_pending() -> bool:
+    """是否已触发关机倒计时或退出 AALC 收尾动作（只读）。"""
+    return _exit_pending.is_set()
 
 
 def suspend_completion_actions(suspended: bool) -> None:
@@ -202,10 +207,10 @@ def execute_after_completion(actions: Iterable[str], power_action: str) -> bool:
     try:
         power_started = run_power_action(normalized_power.value)
         if power_started and normalized_power == POWER_ACTION_SHUTDOWN:
-            exit_requested.set()
+            _exit_pending.set()
     except Exception:
         log.exception("执行电源动作失败")
 
     if should_exit_aalc:
-        exit_requested.set()
+        _exit_pending.set()
     return should_exit_aalc

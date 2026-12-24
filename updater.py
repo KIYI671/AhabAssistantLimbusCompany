@@ -1,10 +1,14 @@
+import ctypes
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import threading
 import traceback
 from contextlib import redirect_stderr, redirect_stdout
+from ctypes import wintypes
 from pathlib import Path, PurePosixPath
 
 import psutil
@@ -39,6 +43,7 @@ class Updater:
         self.exe_path = os.path.abspath("./assets/binary/7za.exe")
         self.delete_folder_path = os.path.abspath("./assets/images")
         self.changes_file_path = os.path.abspath("./update_temp/changes.json")
+        self.pending_update_file_path = os.path.abspath("./update_temp/pending_update.json")
 
         if self.file_name is None:
             self.download_file_path = None
@@ -300,6 +305,7 @@ class Updater:
         self._cleanup_file(self.download_file_path, "下载文件")
         self._cleanup_tree(self.extract_folder_path, "提取目录")
         self._cleanup_file(self.changes_file_path, "变更清单文件")
+        self._cleanup_file(self.pending_update_file_path, "待安装更新标记")
         print("清理完成")
 
     @staticmethod
@@ -343,91 +349,730 @@ class Updater:
         print("更新完成，已启动 AALC")
 
 
-def run_with_progress(file_name, apply_mode):
-    from PySide6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, Qt, QThread, Signal, Slot
-    from PySide6.QtGui import QIcon
-    from PySide6.QtWidgets import QApplication, QMessageBox, QProgressBar, QProgressDialog
+def _rgb(r, g, b):
+    return r | (g << 8) | (b << 16)
 
-    class ProgressDialog(QProgressDialog):
-        # 安装开始后不能通过关窗中断文件覆盖。
-        def closeEvent(self, event):
-            event.ignore()
 
-        def reject(self):
+def _is_dark_theme(config_path=Path("config.yaml")):
+    """优先读取 AALC 配置的 theme_mode，AUTO 或缺失时回退到 Windows 系统深浅色。"""
+    try:
+        text = Path(config_path).read_text(encoding="utf-8")
+        match = re.search(r"^\s*theme_mode\s*:\s*['\"]?(DARK|LIGHT|AUTO)['\"]?", text, re.MULTILINE | re.IGNORECASE)
+        if match:
+            mode = match.group(1).upper()
+            if mode == "DARK":
+                return True
+            if mode == "LIGHT":
+                return False
+    except OSError:
+        pass
+
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        ) as key:
+            value, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+            return value == 0
+    except OSError:
+        return False
+
+
+def _palette(dark):
+    if dark:
+        return {
+            "bg": _rgb(0x20, 0x20, 0x20),
+            "card_bg": _rgb(0x2B, 0x2B, 0x2B),
+            "border": _rgb(0x3D, 0x3D, 0x3D),
+            "text": _rgb(0xFF, 0xFF, 0xFF),
+            "subtext": _rgb(0xB4, 0xB4, 0xB4),
+            "error_text": _rgb(0xF2, 0xA4, 0xA4),
+            "track": _rgb(0x3A, 0x3A, 0x3A),
+            "accent": _rgb(0x9C, 0x08, 0x0B),
+            "accent_hover": _rgb(0xB8, 0x18, 0x1B),
+            "accent_pressed": _rgb(0x7E, 0x06, 0x09),
+            "btn_sec": _rgb(0x32, 0x32, 0x32),
+            "btn_sec_hover": _rgb(0x3E, 0x3E, 0x3E),
+            "btn_sec_pressed": _rgb(0x27, 0x27, 0x27),
+            "btn_pri_text": _rgb(0xFF, 0xFF, 0xFF),
+        }
+    return {
+        "bg": _rgb(0xF9, 0xF9, 0xF9),
+        "card_bg": _rgb(0xEF, 0xEF, 0xEF),
+        "border": _rgb(0xD8, 0xD8, 0xD8),
+        "text": _rgb(0x1A, 0x1A, 0x1A),
+        "subtext": _rgb(0x5C, 0x5C, 0x5C),
+        "error_text": _rgb(0x8C, 0x18, 0x1B),
+        "track": _rgb(0xE0, 0xE0, 0xE0),
+        "accent": _rgb(0x9C, 0x08, 0x0B),
+        "accent_hover": _rgb(0x82, 0x06, 0x09),
+        "accent_pressed": _rgb(0x68, 0x05, 0x07),
+        "btn_sec": _rgb(0xFF, 0xFF, 0xFF),
+        "btn_sec_hover": _rgb(0xF2, 0xF2, 0xF2),
+        "btn_sec_pressed": _rgb(0xE6, 0xE6, 0xE6),
+        "btn_pri_text": _rgb(0xFF, 0xFF, 0xFF),
+    }
+
+
+class _Win32UpdaterWindow:
+    """零依赖 Win32 + DWM Fluent 风格更新窗口（进度与失败重试同窗切换）。"""
+
+    _WM_DESTROY = 0x0002
+    _WM_PAINT = 0x000F
+    _WM_CLOSE = 0x0010
+    _WM_ERASEBKGND = 0x0014
+    _WM_SETCURSOR = 0x0020
+    _WM_KEYDOWN = 0x0100
+    _WM_MOUSEMOVE = 0x0200
+    _WM_LBUTTONDOWN = 0x0201
+    _WM_LBUTTONUP = 0x0202
+    _WM_MOUSELEAVE = 0x02A3
+    _WM_DPICHANGED = 0x02E0
+    _WM_APP_STATUS = 0x8001
+    _WM_APP_RETRY = 0x8002
+    _WM_APP_DONE = 0x8003
+
+    _WS_STYLE = 0x00C00000 | 0x00080000  # WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU
+    _SC_CLOSE = 0xF060
+    _VK_RETURN = 0x0D
+    _VK_ESCAPE = 0x1B
+    _IDC_ARROW = 32512
+    _IDC_HAND = 32649
+
+    def __init__(self, *, dark=None, icon_path=Path("assets/logo/my_icon_256X256.ico")):
+        self._init_win32_apis()
+        self._dark = _is_dark_theme() if dark is None else dark
+        self._colors = _palette(self._dark)
+        self._icon_path = Path(icon_path)
+
+        self._lock = threading.Lock()
+        self._hwnd = None
+        self._mode = "progress"
+        self._step = 0
+        self._total_steps = Updater.TOTAL_STEPS
+        self._status_text = "正在准备更新…"
+        self._prompt_heading = ""
+        self._prompt_message = ""
+        self._prompt_detail = ""
+        self._left_label = ""
+        self._right_label = ""
+        self._on_left_action = None
+
+        self._retry_event = None
+        self._retry_result = False
+        self._buttons = {}
+        self._hover_btn = None
+        self._pressed_btn = None
+        self._tracking_leave = False
+        self._hicon = None
+        self._cursor_arrow = self._user32.LoadCursorW(None, ctypes.c_void_p(self._IDC_ARROW))
+        self._cursor_hand = self._user32.LoadCursorW(None, ctypes.c_void_p(self._IDC_HAND))
+
+    def _init_win32_apis(self):
+        self._user32 = ctypes.windll.user32
+        self._gdi32 = ctypes.windll.gdi32
+        self._kernel32 = ctypes.windll.kernel32
+        self._dwmapi = getattr(ctypes.windll, "dwmapi", None)
+
+        self._WNDPROC = ctypes.WINFUNCTYPE(
+            ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+        )
+
+        class WNDCLASSEXW(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.UINT),
+                ("style", wintypes.UINT),
+                ("lpfnWndProc", self._WNDPROC),
+                ("cbClsExtra", ctypes.c_int),
+                ("cbWndExtra", ctypes.c_int),
+                ("hInstance", wintypes.HINSTANCE),
+                ("hIcon", wintypes.HICON),
+                ("hCursor", wintypes.HANDLE),
+                ("hbrBackground", wintypes.HBRUSH),
+                ("lpszMenuName", wintypes.LPCWSTR),
+                ("lpszClassName", wintypes.LPCWSTR),
+                ("hIconSm", wintypes.HICON),
+            ]
+
+        class PAINTSTRUCT(ctypes.Structure):
+            _fields_ = [
+                ("hdc", wintypes.HDC),
+                ("fErase", wintypes.BOOL),
+                ("rcPaint", wintypes.RECT),
+                ("fRestore", wintypes.BOOL),
+                ("fIncUpdate", wintypes.BOOL),
+                ("rgbReserved", ctypes.c_byte * 32),
+            ]
+
+        class TRACKMOUSEEVENT(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("dwFlags", wintypes.DWORD),
+                ("hwndTrack", wintypes.HWND),
+                ("dwHoverTime", wintypes.DWORD),
+            ]
+
+        self._WNDCLASSEXW = WNDCLASSEXW
+        self._PAINTSTRUCT = PAINTSTRUCT
+        self._TRACKMOUSEEVENT = TRACKMOUSEEVENT
+
+        u = self._user32
+        g = self._gdi32
+        k = self._kernel32
+        p_rect = ctypes.POINTER(wintypes.RECT)
+        c_int = ctypes.c_int
+
+        def bind(dll, specs):
+            for name, restype, argtypes in specs:
+                fn = getattr(dll, name)
+                fn.restype = restype
+                fn.argtypes = argtypes
+
+        bind(k, [("GetModuleHandleW", wintypes.HMODULE, [wintypes.LPCWSTR])])
+        bind(u, [
+            ("DefWindowProcW", ctypes.c_ssize_t, [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]),
+            ("RegisterClassExW", wintypes.ATOM, [ctypes.POINTER(WNDCLASSEXW)]),
+            ("UnregisterClassW", wintypes.BOOL, [wintypes.LPCWSTR, wintypes.HINSTANCE]),
+            ("CreateWindowExW", wintypes.HWND, [
+                wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                c_int, c_int, c_int, c_int, wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
+            ]),
+            ("DestroyWindow", wintypes.BOOL, [wintypes.HWND]),
+            ("ShowWindow", wintypes.BOOL, [wintypes.HWND, c_int]),
+            ("UpdateWindow", wintypes.BOOL, [wintypes.HWND]),
+            ("SetWindowTextW", wintypes.BOOL, [wintypes.HWND, wintypes.LPCWSTR]),
+            ("GetWindowRect", wintypes.BOOL, [wintypes.HWND, p_rect]),
+            ("GetClientRect", wintypes.BOOL, [wintypes.HWND, p_rect]),
+            ("SetWindowPos", wintypes.BOOL, [wintypes.HWND, wintypes.HWND, c_int, c_int, c_int, c_int, wintypes.UINT]),
+            ("AdjustWindowRectEx", wintypes.BOOL, [p_rect, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]),
+            ("InvalidateRect", wintypes.BOOL, [wintypes.HWND, p_rect, wintypes.BOOL]),
+            ("PostMessageW", wintypes.BOOL, [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]),
+            ("GetMessageW", wintypes.BOOL, [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]),
+            ("TranslateMessage", wintypes.BOOL, [ctypes.POINTER(wintypes.MSG)]),
+            ("DispatchMessageW", ctypes.c_ssize_t, [ctypes.POINTER(wintypes.MSG)]),
+            ("PostQuitMessage", None, [c_int]),
+            ("GetSystemMenu", wintypes.HMENU, [wintypes.HWND, wintypes.BOOL]),
+            ("EnableMenuItem", wintypes.BOOL, [wintypes.HMENU, wintypes.UINT, wintypes.UINT]),
+            ("BeginPaint", wintypes.HDC, [wintypes.HWND, ctypes.POINTER(PAINTSTRUCT)]),
+            ("EndPaint", wintypes.BOOL, [wintypes.HWND, ctypes.POINTER(PAINTSTRUCT)]),
+            ("FillRect", c_int, [wintypes.HDC, p_rect, wintypes.HBRUSH]),
+            ("DrawTextW", c_int, [wintypes.HDC, wintypes.LPCWSTR, c_int, p_rect, wintypes.UINT]),
+            ("LoadImageW", wintypes.HANDLE, [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, c_int, c_int, wintypes.UINT]),
+            ("DestroyIcon", wintypes.BOOL, [wintypes.HICON]),
+            ("LoadCursorW", wintypes.HANDLE, [wintypes.HINSTANCE, ctypes.c_void_p]),
+            ("SetCursor", wintypes.HANDLE, [wintypes.HANDLE]),
+            ("SetCapture", wintypes.HWND, [wintypes.HWND]),
+            ("ReleaseCapture", wintypes.BOOL, []),
+            ("TrackMouseEvent", wintypes.BOOL, [ctypes.POINTER(TRACKMOUSEEVENT)]),
+            ("GetSystemMetrics", c_int, [c_int]),
+        ])
+        bind(g, [
+            ("CreateCompatibleDC", wintypes.HDC, [wintypes.HDC]),
+            ("DeleteDC", wintypes.BOOL, [wintypes.HDC]),
+            ("CreateCompatibleBitmap", wintypes.HBITMAP, [wintypes.HDC, c_int, c_int]),
+            ("BitBlt", wintypes.BOOL, [wintypes.HDC, c_int, c_int, c_int, c_int, wintypes.HDC, c_int, c_int, wintypes.DWORD]),
+            ("CreateSolidBrush", wintypes.HBRUSH, [wintypes.COLORREF]),
+            ("CreatePen", wintypes.HPEN, [c_int, c_int, wintypes.COLORREF]),
+            ("CreateFontW", wintypes.HFONT, [
+                c_int, c_int, c_int, c_int, c_int, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+                wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.LPCWSTR,
+            ]),
+            ("SelectObject", wintypes.HGDIOBJ, [wintypes.HDC, wintypes.HGDIOBJ]),
+            ("DeleteObject", wintypes.BOOL, [wintypes.HGDIOBJ]),
+            ("GetStockObject", wintypes.HGDIOBJ, [c_int]),
+            ("SetBkMode", c_int, [wintypes.HDC, c_int]),
+            ("SetTextColor", wintypes.COLORREF, [wintypes.HDC, wintypes.COLORREF]),
+            ("RoundRect", wintypes.BOOL, [wintypes.HDC, c_int, c_int, c_int, c_int, c_int, c_int]),
+        ])
+
+    def _enable_dpi_awareness(self):
+        try:
+            self._user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+            self._user32.SetProcessDpiAwarenessContext.restype = wintypes.BOOL
+            self._user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+        except (AttributeError, OSError):
+            try:
+                self._user32.SetProcessDPIAware()
+            except (AttributeError, OSError):
+                pass
+
+    def _get_dpi(self):
+        try:
+            if self._hwnd:
+                fn = self._user32.GetDpiForWindow
+                fn.argtypes = [wintypes.HWND]
+                fn.restype = wintypes.UINT
+                return int(fn(self._hwnd)) or 96
+            fn = self._user32.GetDpiForSystem
+            fn.argtypes = []
+            fn.restype = wintypes.UINT
+            return int(fn()) or 96
+        except (AttributeError, OSError):
+            return 96
+
+    def _outer_size(self, client_w, client_h, dpi):
+        scale = dpi / 96.0
+        rect = wintypes.RECT(0, 0, int(round(client_w * scale)), int(round(client_h * scale)))
+        try:
+            self._user32.AdjustWindowRectExForDpi.argtypes = [
+                ctypes.POINTER(wintypes.RECT), wintypes.DWORD, wintypes.BOOL, wintypes.DWORD, wintypes.UINT
+            ]
+            self._user32.AdjustWindowRectExForDpi.restype = wintypes.BOOL
+            self._user32.AdjustWindowRectExForDpi(ctypes.byref(rect), self._WS_STYLE, False, 0, dpi)
+        except (AttributeError, OSError):
+            self._user32.AdjustWindowRectEx(ctypes.byref(rect), self._WS_STYLE, False, 0)
+        return rect.right - rect.left, rect.bottom - rect.top
+
+    def _apply_dwm_style(self, hwnd):
+        if self._dwmapi is None:
+            return
+        try:
+            self._dwmapi.DwmSetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+            self._dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
+            dark_val = ctypes.c_int(1 if self._dark else 0)
+            # DWMWA_USE_IMMERSIVE_DARK_MODE (Win10 2004+ / Win11)
+            self._dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark_val), 4)
+            # DWMWA_CAPTION_COLOR (Win11 22000+)：标题栏与窗口底色融合
+            cap_val = ctypes.c_int(self._colors["bg"])
+            self._dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(cap_val), 4)
+        except (AttributeError, OSError):
             pass
 
-        @Slot(int, str)
-        def show_status(self, step, text):
-            self.setValue(step)
-            self.setLabelText(text)
+    def _set_close_enabled(self, enabled):
+        hmenu = self._user32.GetSystemMenu(self._hwnd, False)
+        if hmenu:
+            flag = 0x0000 if enabled else 0x0001  # MF_ENABLED / MF_GRAYED
+            self._user32.EnableMenuItem(hmenu, self._SC_CLOSE, flag)
 
-        @Slot(str, str, result=bool)
-        def confirm_retry(self, message, error):
-            box = QMessageBox(QMessageBox.Icon.Warning, "AALC 更新失败", message, parent=self)
-            box.setDetailedText(error)
-            retry = box.addButton("重试", QMessageBox.ButtonRole.AcceptRole)
-            box.addButton("取消", QMessageBox.ButtonRole.RejectRole)
-            box.setDefaultButton(retry)
-            box.exec()
-            return box.clickedButton() == retry
+    def _target_client_size(self):
+        if self._mode == "progress":
+            return 480, 128
+        return 500, 224
 
-    class InstallThread(QThread):
-        status = Signal(int, str)
-        error = None
+    def _resize_centered(self):
+        cw, ch = self._target_client_size()
+        ow, oh = self._outer_size(cw, ch, self._get_dpi())
+        cur = wintypes.RECT()
+        self._user32.GetWindowRect(self._hwnd, ctypes.byref(cur))
+        cx = (cur.left + cur.right) // 2
+        cy = (cur.top + cur.bottom) // 2
+        self._user32.SetWindowPos(self._hwnd, None, cx - ow // 2, cy - oh // 2, ow, oh, 0x0014)
 
-        def ask_retry(self, message, error):
-            # 在主线程显示弹窗，安装线程等用户选择后再继续。
-            return QMetaObject.invokeMethod(
-                dialog,
-                "confirm_retry",
-                Qt.ConnectionType.BlockingQueuedConnection,
-                Q_RETURN_ARG(bool),
-                Q_ARG(str, message),
-                Q_ARG(str, error),
+    def report_status(self, step, text):
+        with self._lock:
+            self._step = step
+            self._status_text = text
+            hwnd = self._hwnd
+        if hwnd:
+            self._user32.PostMessageW(hwnd, self._WM_APP_STATUS, 0, 0)
+
+    def ask_retry(self, message, error):
+        done = threading.Event()
+        with self._lock:
+            self._prompt_heading = "更新遇到问题"
+            self._prompt_message = message
+            self._prompt_detail = error
+            self._left_label = "取消"
+            self._right_label = "重试"
+            self._retry_event = done
+            self._retry_result = False
+            hwnd = self._hwnd
+        if not hwnd:
+            return False
+        self._user32.PostMessageW(hwnd, self._WM_APP_RETRY, 0, 0)
+        done.wait()
+        return self._retry_result
+
+    def _finish_retry(self, accepted):
+        with self._lock:
+            event = self._retry_event
+            self._retry_event = None
+            self._retry_result = accepted
+        if accepted:
+            self._mode = "progress"
+            self._buttons.clear()
+            self._hover_btn = None
+            self._pressed_btn = None
+            self._user32.SetWindowTextW(self._hwnd, "AALC 更新")
+            self._set_close_enabled(False)
+            self._resize_centered()
+            self._user32.InvalidateRect(self._hwnd, None, False)
+        if event is not None:
+            event.set()
+
+    def _hit_button(self, x, y):
+        for name, (x1, y1, x2, y2) in self._buttons.items():
+            if x1 <= x <= x2 and y1 <= y <= y2:
+                return name
+        return None
+
+    def _handle_button_click(self, name):
+        if self._mode == "retry":
+            self._finish_retry(name == "right")
+        elif self._mode == "error":
+            if name == "left" and callable(self._on_left_action):
+                self._on_left_action()
+            elif name == "right":
+                self._user32.DestroyWindow(self._hwnd)
+
+    def _paint(self, hwnd):
+        ps = self._PAINTSTRUCT()
+        hdc = self._user32.BeginPaint(hwnd, ctypes.byref(ps))
+        rc = wintypes.RECT()
+        self._user32.GetClientRect(hwnd, ctypes.byref(rc))
+        w, h = max(1, rc.right - rc.left), max(1, rc.bottom - rc.top)
+
+        mem_dc = self._gdi32.CreateCompatibleDC(hdc)
+        bmp = self._gdi32.CreateCompatibleBitmap(hdc, w, h)
+        old_bmp = self._gdi32.SelectObject(mem_dc, bmp)
+        try:
+            self._draw_content(mem_dc, rc)
+            self._gdi32.BitBlt(hdc, 0, 0, w, h, mem_dc, 0, 0, 0x00CC0020)  # SRCCOPY
+        finally:
+            self._gdi32.SelectObject(mem_dc, old_bmp)
+            self._gdi32.DeleteObject(bmp)
+            self._gdi32.DeleteDC(mem_dc)
+            self._user32.EndPaint(hwnd, ctypes.byref(ps))
+
+    def _draw_content(self, hdc, rc):
+        g = self._gdi32
+        u = self._user32
+        c = self._colors
+        s = self._get_dpi() / 96.0
+
+        def px(v):
+            return int(round(v * s))
+
+        bg_br = g.CreateSolidBrush(c["bg"])
+        u.FillRect(hdc, ctypes.byref(rc), bg_br)
+        g.DeleteObject(bg_br)
+        g.SetBkMode(hdc, 1)  # TRANSPARENT
+
+        f_title = g.CreateFontW(-px(18), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, "Microsoft YaHei UI")
+        f_body = g.CreateFontW(-px(13), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Microsoft YaHei UI")
+        f_code = g.CreateFontW(-px(12), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Consolas")
+        old_font = g.SelectObject(hdc, f_title)
+        try:
+            if self._mode == "progress":
+                self._buttons.clear()
+                with self._lock:
+                    step = self._step
+                    total = self._total_steps
+                    status_text = self._status_text
+
+                g.SetTextColor(hdc, c["text"])
+                r_title = wintypes.RECT(px(28), px(20), rc.right - px(28), px(52))
+                u.DrawTextW(hdc, status_text, -1, ctypes.byref(r_title), 0x0020 | 0x8000)
+
+                subtitle = f"步骤 {step} / {total} · 更新完成后将自动重启 AALC" if step > 0 else "正在初始化更新环境，请稍候…"
+                g.SelectObject(hdc, f_body)
+                g.SetTextColor(hdc, c["subtext"])
+                r_sub = wintypes.RECT(px(28), px(54), rc.right - px(28), px(78))
+                u.DrawTextW(hdc, subtitle, -1, ctypes.byref(r_sub), 0x0020 | 0x8000)
+
+                bx1, by1, bx2, by2 = px(28), px(94), rc.right - px(28), px(102)
+                rad = px(8)
+                null_pen = g.GetStockObject(8)
+                old_pen = g.SelectObject(hdc, null_pen)
+                tr_br = g.CreateSolidBrush(c["track"])
+                old_br = g.SelectObject(hdc, tr_br)
+                g.RoundRect(hdc, bx1, by1, bx2, by2, rad, rad)
+                g.DeleteObject(tr_br)
+
+                if step > 0 and total > 0:
+                    ratio = min(1.0, max(0.0, step / total))
+                    fill_x2 = max(bx1 + px(12), bx1 + int(round((bx2 - bx1) * ratio)))
+                    ac_br = g.CreateSolidBrush(c["accent"])
+                    g.SelectObject(hdc, ac_br)
+                    g.RoundRect(hdc, bx1, by1, fill_x2, by2, rad, rad)
+                    g.DeleteObject(ac_br)
+                g.SelectObject(hdc, old_br)
+                g.SelectObject(hdc, old_pen)
+                return
+
+            with self._lock:
+                heading = self._prompt_heading
+                message = self._prompt_message
+                detail = self._prompt_detail
+                left_label = self._left_label
+                right_label = self._right_label
+
+            g.SetTextColor(hdc, c["text"])
+            r_title = wintypes.RECT(px(24), px(16), rc.right - px(24), px(46))
+            u.DrawTextW(hdc, heading, -1, ctypes.byref(r_title), 0x0020 | 0x8000)
+
+            g.SelectObject(hdc, f_body)
+            g.SetTextColor(hdc, c["subtext"])
+            r_msg = wintypes.RECT(px(24), px(48), rc.right - px(24), px(92))
+            u.DrawTextW(hdc, message, -1, ctypes.byref(r_msg), 0x0010 | 0x2000 | 0x8000)
+
+            pen_border = g.CreatePen(0, max(1, px(1)), c["border"])
+            br_card = g.CreateSolidBrush(c["card_bg"])
+            old_pen = g.SelectObject(hdc, pen_border)
+            old_br = g.SelectObject(hdc, br_card)
+            g.RoundRect(hdc, px(24), px(96), rc.right - px(24), px(152), px(10), px(10))
+            g.DeleteObject(br_card)
+
+            g.SelectObject(hdc, f_code)
+            g.SetTextColor(hdc, c["error_text"])
+            r_detail = wintypes.RECT(px(36), px(104), rc.right - px(36), px(144))
+            u.DrawTextW(hdc, detail, -1, ctypes.byref(r_detail), 0x0010 | 0x2000 | 0x8000)
+
+            btn_h = px(34)
+            btn_y1 = rc.bottom - px(52)
+            btn_y2 = btn_y1 + btn_h
+            gap = px(12)
+            btn_w = (rc.right - px(48) - gap) // 2
+            l_rect = (px(24), btn_y1, px(24) + btn_w, btn_y2)
+            r_rect = (l_rect[2] + gap, btn_y1, rc.right - px(24), btn_y2)
+            self._buttons = {"left": l_rect, "right": r_rect}
+
+            g.SelectObject(hdc, f_body)
+            # 左侧次要按钮（取消 / 打开日志）
+            if self._pressed_btn == "left":
+                l_col = c["btn_sec_pressed"]
+            elif self._hover_btn == "left":
+                l_col = c["btn_sec_hover"]
+            else:
+                l_col = c["btn_sec"]
+            br_sec = g.CreateSolidBrush(l_col)
+            g.SelectObject(hdc, pen_border)
+            g.SelectObject(hdc, br_sec)
+            g.RoundRect(hdc, l_rect[0], l_rect[1], l_rect[2], l_rect[3], px(8), px(8))
+            g.DeleteObject(br_sec)
+            g.SetTextColor(hdc, c["text"])
+            u.DrawTextW(hdc, left_label, -1, ctypes.byref(wintypes.RECT(*l_rect)), 0x0025)
+
+            # 右侧主按钮（重试 / 确定，使用 AALC 主题红 #9c080b）
+            if self._pressed_btn == "right":
+                r_col = c["accent_pressed"]
+            elif self._hover_btn == "right":
+                r_col = c["accent_hover"]
+            else:
+                r_col = c["accent"]
+            br_pri = g.CreateSolidBrush(r_col)
+            g.SelectObject(hdc, g.GetStockObject(8))
+            g.SelectObject(hdc, br_pri)
+            g.RoundRect(hdc, r_rect[0], r_rect[1], r_rect[2], r_rect[3], px(8), px(8))
+            g.DeleteObject(br_pri)
+            g.SetTextColor(hdc, c["btn_pri_text"])
+            u.DrawTextW(hdc, right_label, -1, ctypes.byref(wintypes.RECT(*r_rect)), 0x0025)
+
+            g.SelectObject(hdc, old_br)
+            g.SelectObject(hdc, old_pen)
+            g.DeleteObject(pen_border)
+        finally:
+            g.SelectObject(hdc, old_font)
+            g.DeleteObject(f_title)
+            g.DeleteObject(f_body)
+            g.DeleteObject(f_code)
+
+    def _wndproc(self, hwnd, msg, wparam, lparam):
+        if msg == self._WM_ERASEBKGND:
+            return 1
+        if msg == self._WM_PAINT:
+            self._paint(hwnd)
+            return 0
+        if msg == self._WM_CLOSE:
+            if self._mode == "progress":
+                # 安装开始后不能通过关窗中断文件覆盖。
+                return 0
+            if self._mode == "retry":
+                self._finish_retry(False)
+                return 0
+            self._user32.DestroyWindow(hwnd)
+            return 0
+        if msg == self._WM_APP_STATUS:
+            self._user32.InvalidateRect(hwnd, None, False)
+            return 0
+        if msg == self._WM_APP_RETRY:
+            self._mode = "retry"
+            self._hover_btn = None
+            self._pressed_btn = None
+            self._user32.SetWindowTextW(hwnd, "AALC 更新失败")
+            self._set_close_enabled(True)
+            self._resize_centered()
+            self._user32.InvalidateRect(hwnd, None, False)
+            return 0
+        if msg == self._WM_APP_DONE:
+            self._user32.DestroyWindow(hwnd)
+            return 0
+        if msg == self._WM_DPICHANGED:
+            suggested = ctypes.cast(lparam, ctypes.POINTER(wintypes.RECT)).contents
+            self._user32.SetWindowPos(
+                hwnd,
+                None,
+                suggested.left,
+                suggested.top,
+                suggested.right - suggested.left,
+                suggested.bottom - suggested.top,
+                0x0014,
             )
+            self._user32.InvalidateRect(hwnd, None, False)
+            return 0
+        if msg == self._WM_SETCURSOR and (lparam & 0xFFFF) == 1:
+            self._user32.SetCursor(self._cursor_hand if self._hover_btn else self._cursor_arrow)
+            return 1
+        if msg == self._WM_MOUSEMOVE:
+            if not self._tracking_leave:
+                tme = self._TRACKMOUSEEVENT(ctypes.sizeof(self._TRACKMOUSEEVENT), 0x0002, hwnd, 0)
+                self._user32.TrackMouseEvent(ctypes.byref(tme))
+                self._tracking_leave = True
+            x = ctypes.c_short(lparam & 0xFFFF).value
+            y = ctypes.c_short((lparam >> 16) & 0xFFFF).value
+            hit = self._hit_button(x, y)
+            if hit != self._hover_btn:
+                self._hover_btn = hit
+                self._user32.InvalidateRect(hwnd, None, False)
+            return 0
+        if msg == self._WM_MOUSELEAVE:
+            self._tracking_leave = False
+            if self._hover_btn is not None:
+                self._hover_btn = None
+                self._user32.InvalidateRect(hwnd, None, False)
+            return 0
+        if msg == self._WM_LBUTTONDOWN:
+            x = ctypes.c_short(lparam & 0xFFFF).value
+            y = ctypes.c_short((lparam >> 16) & 0xFFFF).value
+            hit = self._hit_button(x, y)
+            if hit is not None:
+                self._pressed_btn = hit
+                self._user32.SetCapture(hwnd)
+                self._user32.InvalidateRect(hwnd, None, False)
+            return 0
+        if msg == self._WM_LBUTTONUP:
+            if self._pressed_btn is not None:
+                pressed = self._pressed_btn
+                self._pressed_btn = None
+                self._user32.ReleaseCapture()
+                x = ctypes.c_short(lparam & 0xFFFF).value
+                y = ctypes.c_short((lparam >> 16) & 0xFFFF).value
+                self._user32.InvalidateRect(hwnd, None, False)
+                if self._hit_button(x, y) == pressed:
+                    self._handle_button_click(pressed)
+            return 0
+        if msg == self._WM_KEYDOWN:
+            if wparam == self._VK_RETURN and self._mode in ("retry", "error"):
+                self._handle_button_click("right")
+                return 0
+            if wparam == self._VK_ESCAPE:
+                if self._mode == "retry":
+                    self._finish_retry(False)
+                    return 0
+                if self._mode == "error":
+                    self._user32.DestroyWindow(hwnd)
+                    return 0
+        if msg == self._WM_DESTROY:
+            with self._lock:
+                self._hwnd = None
+                event = self._retry_event
+                self._retry_event = None
+                self._retry_result = False
+            if event is not None:
+                event.set()
+            self._user32.PostQuitMessage(0)
+            return 0
+        return self._user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
-        def run(self):
-            try:
-                updater = Updater(file_name, ask_retry=self.ask_retry)
-                updater.run(apply_mode=apply_mode, report_status=self.status.emit)
-            except Exception as exc:
-                self.error = exc
+    def run(self, *, title, initial_mode="progress", worker_fn=None):
+        self._enable_dpi_awareness()
+        self._mode = initial_mode
 
-    app = QApplication([])
-    app.setWindowIcon(QIcon("assets/logo/my_icon_256X256.ico"))
-    dialog = ProgressDialog()
-    dialog.setWindowTitle("AALC 更新")
-    dialog.setMinimumSize(520, 150)
-    font = dialog.font()
-    font.setPointSizeF(max(font.pointSizeF(), 14.0))
-    dialog.setFont(font)
-    dialog.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
-    dialog.setCancelButton(None)
-    dialog.setRange(0, Updater.TOTAL_STEPS)
-    dialog.setValue(0)
-    dialog.setAutoClose(False)
-    dialog.setAutoReset(False)
-    dialog.findChild(QProgressBar).setTextVisible(False)
-    dialog.setLabelText("正在准备更新…")
+        hinst = self._kernel32.GetModuleHandleW(None)
+        if self._icon_path.is_file():
+            self._hicon = self._user32.LoadImageW(None, str(self._icon_path), 1, 32, 32, 0x0010)
 
-    worker = InstallThread()
-    worker.status.connect(dialog.show_status, Qt.ConnectionType.QueuedConnection)
-    worker.finished.connect(app.exit, Qt.ConnectionType.QueuedConnection)
-    dialog.show()
-    worker.start()
-    app.exec()
-    worker.wait()
-    dialog.hide()
-    if worker.error is not None:
-        raise worker.error
+        cls_name = f"AALCUpdaterWindow_{id(self)}"
+        proc_ref = self._WNDPROC(self._wndproc)
+        wc = self._WNDCLASSEXW()
+        wc.cbSize = ctypes.sizeof(self._WNDCLASSEXW)
+        wc.style = 0x0003  # CS_HREDRAW | CS_VREDRAW
+        wc.lpfnWndProc = proc_ref
+        wc.hInstance = hinst
+        wc.hIcon = self._hicon
+        wc.hIconSm = self._hicon
+        wc.hCursor = self._cursor_arrow
+        wc.lpszClassName = cls_name
+        self._user32.RegisterClassExW(ctypes.byref(wc))
+
+        worker = None
+        worker_error = [None]
+        try:
+            cw, ch = self._target_client_size()
+            ow, oh = self._outer_size(cw, ch, self._get_dpi())
+            sx = (self._user32.GetSystemMetrics(0) - ow) // 2
+            sy = (self._user32.GetSystemMetrics(1) - oh) // 2
+            hwnd = self._user32.CreateWindowExW(
+                0, cls_name, title, self._WS_STYLE, sx, sy, ow, oh, None, None, hinst, None
+            )
+            with self._lock:
+                self._hwnd = hwnd
+            self._apply_dwm_style(hwnd)
+            self._set_close_enabled(initial_mode != "progress")
+            self._user32.ShowWindow(hwnd, 5)
+            self._user32.UpdateWindow(hwnd)
+
+            if worker_fn is not None:
+                def _run_worker():
+                    try:
+                        worker_fn(self)
+                    except Exception as exc:
+                        worker_error[0] = exc
+                    finally:
+                        with self._lock:
+                            target = self._hwnd
+                        if target:
+                            self._user32.PostMessageW(target, self._WM_APP_DONE, 0, 0)
+
+                worker = threading.Thread(target=_run_worker, daemon=True)
+                worker.start()
+
+            msg = wintypes.MSG()
+            while self._user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                self._user32.TranslateMessage(ctypes.byref(msg))
+                self._user32.DispatchMessageW(ctypes.byref(msg))
+        finally:
+            if worker is not None:
+                worker.join()
+            self._user32.UnregisterClassW(cls_name, hinst)
+            if self._hicon:
+                self._user32.DestroyIcon(self._hicon)
+                self._hicon = None
+
+        if worker_error[0] is not None:
+            raise worker_error[0]
+
+
+def run_with_progress(file_name, apply_mode):
+    window = _Win32UpdaterWindow()
+    window.run(
+        title="AALC 更新",
+        initial_mode="progress",
+        worker_fn=lambda ui: Updater(file_name, ask_retry=ui.ask_retry).run(
+            apply_mode=apply_mode, report_status=ui.report_status
+        ),
+    )
 
 
 def show_update_error(exc):
-    from PySide6.QtWidgets import QApplication, QMessageBox
-
-    app = QApplication.instance() or QApplication([])
     log_path = Path("update_temp/updater.log").resolve()
-    QMessageBox.critical(app.activeWindow(), "AALC 更新失败", f"{exc}\n\n日志位置：{log_path}")
+
+    def _open_log():
+        try:
+            os.startfile(str(log_path))
+        except OSError:
+            pass
+
+    window = _Win32UpdaterWindow()
+    window._prompt_heading = "更新失败"
+    window._prompt_message = str(exc) or type(exc).__name__
+    window._prompt_detail = f"日志位置：{log_path}"
+    window._left_label = "打开日志"
+    window._right_label = "确定"
+    window._on_left_action = _open_log
+    window.run(title="AALC 更新失败", initial_mode="error")
 
 
 def check_temp_dir_and_run():
@@ -465,6 +1110,8 @@ if __name__ == "__main__":
         try:
             check_temp_dir_and_run()
         except UpdateCancelled:
+            # 保留更新包供手动安装，但清除自动安装标记，避免下次启动循环弹出更新器。
+            Path("update_temp/pending_update.json").unlink(missing_ok=True)
             print("用户已取消更新")
             sys.exit(1)
         except Exception as exc:

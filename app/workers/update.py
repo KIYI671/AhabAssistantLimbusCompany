@@ -164,6 +164,8 @@ def start_update_thread(update_thread: UpdateThread) -> Thread:
             if assets_url:
                 update(
                     assets_url,
+                    version=getattr(update_thread, "new_version", ""),
+                    release_note_html=getattr(update_thread, "content", ""),
                     on_progress=mediator.update_progress.emit,
                     on_download_complete=mediator.download_complete.emit,
                 )

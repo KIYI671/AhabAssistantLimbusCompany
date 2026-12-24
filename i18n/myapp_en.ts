@@ -2069,6 +2069,52 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
         <source>存在未保存的队伍设置</source>
         <translation>You have unsaved team settings.</translation>
     </message>
+    <message>
+        <source>发现新版本 {version}（下载中…）</source>
+        <translation>New version {version} (downloading…)</translation>
+    </message>
+    <message>
+        <source>发现新版本（下载中…）</source>
+        <translation>New version available (downloading…)</translation>
+    </message>
+    <message>
+        <source>正在后台下载更新包，请稍候…</source>
+        <translation>Downloading update package in the background…</translation>
+    </message>
+    <message>
+        <source>新版本 {version} 已就绪 · 点击更新</source>
+        <translation>Update {version} ready · Click to update</translation>
+    </message>
+    <message>
+        <source>新版本已就绪 · 点击更新</source>
+        <translation>Update ready · Click to update</translation>
+    </message>
+    <message>
+        <source>点击立即安装更新并重启 AALC</source>
+        <translation>Click to install the update and restart AALC</translation>
+    </message>
+    <message>
+        <source>任务运行中</source>
+        <translation>Task Running</translation>
+    </message>
+    <message>
+        <source>当前脚本正在运行，任务结束后将自动安装更新</source>
+        <translation>A script is running. The update will install automatically when it finishes.</translation>
+    </message>
+    <message>
+        <source>新版本 {version} 已下载完成，是否立即更新并重启 AALC？</source>
+        <translation>Version {version} is ready. Install and restart AALC now?</translation>
+    </message>
+    <message>
+        <source>更新包已下载完成，是否立即更新并重启 AALC？</source>
+        <translation>The update package is ready. Install and restart AALC now?</translation>
+    </message>
+    <message>
+        <source>已更新至 {version}
+更新日志:</source>
+        <translation>Updated to {version}
+Changelog:</translation>
+    </message>
 </context>
 <context>
     <name>MessageBoxConfirm</name>
@@ -3097,16 +3143,6 @@ Upon entry, gain 1 Dark Vestige, \yellow{1 Faint Vestige}, and \yellow{1 Twinkli
         <location filename="../app/setting_interface.py" line="375"/>
         <source>加入预览版更新渠道</source>
         <translation>Join the Preview Update Channel</translation>
-    </message>
-    <message>
-        <location filename="../app/setting_interface.py" line="382"/>
-        <source>自动下载并安装更新</source>
-        <translation>Automatically Download and Install Updates</translation>
-    </message>
-    <message>
-        <location filename="../app/setting_interface.py" line="383"/>
-        <source>发现新版本时后台下载，空闲时自动安装并重启 AALC</source>
-        <translation>Download updates in the background, then install and restart AALC when idle.</translation>
     </message>
     <message>
         <location filename="../app/setting_interface.py" line="130"/>

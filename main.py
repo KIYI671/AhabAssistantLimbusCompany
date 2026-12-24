@@ -51,6 +51,7 @@ if IS_WINDOWS:
 from app.language_manager import LanguageManager
 from app.my_app import MainWindow
 from module.config import cfg
+from module.update.check_update import get_ready_pending_update, start_update
 
 if IS_WINDOWS and not pyuac.isUserAdmin():
     try:
@@ -110,6 +111,18 @@ if __name__ == "__main__":
     # 1. 尝试发送参数给已有实例
     if send_args_to_existing_instance(APP_PORT, sys.argv[1:]):
         sys.exit(0)
+
+    # 非定时自动任务启动时，若已存在下载完成且高于当前版本的更新包，直接启动更新器。
+    if getattr(sys, "frozen", False) and "start" not in sys.argv[1:]:
+        pending = get_ready_pending_update()
+        if pending is not None:
+            file_name, pending_version = pending
+            log.info(f"检测到已下载的待安装更新 {pending_version}（{file_name}），直接启动更新程序")
+            try:
+                start_update(file_name)
+                sys.exit(0)
+            except OSError as exc:
+                log.error(f"启动更新器失败: {exc}")
 
     # 2. 如果发送失败，说明是第一个实例，开始初始化
     if cfg.zoom_scale != 0:
