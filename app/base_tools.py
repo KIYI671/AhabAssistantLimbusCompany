@@ -134,9 +134,7 @@ class BaseCheckBox(BaseLayout):
         self.check_box_title = title
         self.tips = tips
         self.check_box = RightClickCheckBox(title, self)
-        self.check_box.installEventFilter(
-            ToolTipFilter(self.check_box, showDelay=0, position=ToolTipPosition.TOP_LEFT)
-        )
+        self.check_box.installEventFilter(ToolTipFilter(self.check_box, position=ToolTipPosition.TOP_LEFT))
 
         self.hBoxLayout.addWidget(self.check_box, 0, Qt.AlignLeft)
         self.hBoxLayout.addSpacing(Spacing.L)
@@ -448,7 +446,6 @@ class BaseComboBox(BaseLayout):
         self,
         config_name: str,
         combo_box_width: int | None = None,
-        tool_tip_delay: int = 0,
         parent=None,
         store: ValueStore | None = None,
     ):
@@ -461,7 +458,7 @@ class BaseComboBox(BaseLayout):
         self.item_text = None
         self.combo_box = RightClickComboBox(self)
         self.hBoxLayout.addWidget(self.combo_box, stretch=1)
-        self.installEventFilter(ToolTipFilter(self, showDelay=tool_tip_delay, position=ToolTipPosition.TOP_LEFT))
+        self.installEventFilter(ToolTipFilter(self, position=ToolTipPosition.TOP_LEFT))
         if combo_box_width and isinstance(combo_box_width, int):
             self.combo_box.setFixedWidth(combo_box_width)
 
