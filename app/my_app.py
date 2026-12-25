@@ -147,19 +147,20 @@ class MainWindow(FramelessWindow):
         self.progress_ring = ProgressRing(self)
         self.progress_ring.hide()
 
-        # 标题栏更新提示按钮（下载中彩虹闪烁，下载完成后常亮彩色并可点击确认更新）。
+        # 标题栏更新提示按钮（下载中主题色呼吸闪烁，下载完成后常亮并可点击确认更新）。
         self.update_status_btn = QPushButton(self.titleBar)
         self.update_status_btn.setFlat(True)
         self.update_status_btn.setFocusPolicy(Qt.NoFocus)
+        self.update_status_btn.setFixedHeight(self.titleBar.height())
         self.update_status_btn.clicked.connect(self._on_update_status_clicked)
         self.update_status_btn.hide()
-        self.titleBar.hBoxLayout.insertWidget(3, self.update_status_btn, 0, Qt.AlignLeft)
+        self.titleBar.hBoxLayout.insertWidget(3, self.update_status_btn, 0, Qt.AlignLeft | Qt.AlignVCenter)
 
         # 展示有可更新图片资源，默认隐藏，仅在检查到更新或同步完成后显示。
         self.resource_sync_status_label = QLabel(self.titleBar)
         self.resource_sync_status_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.resource_sync_status_label.hide()
-        self.titleBar.hBoxLayout.insertWidget(4, self.resource_sync_status_label, 0, Qt.AlignLeft)
+        self.titleBar.hBoxLayout.insertWidget(4, self.resource_sync_status_label, 0, Qt.AlignLeft | Qt.AlignVCenter)
 
         # 若此前已下载好高于当前版本的更新包（例如定时任务启动未在 main.py 拦截），直接展示就绪状态。
         ready_pending = get_ready_pending_update()
@@ -791,8 +792,8 @@ class MainWindow(FramelessWindow):
             hover_rule = "QPushButton:hover { text-decoration: underline; }"
         color_hex = qss_color(color)
         self.update_status_btn.setStyleSheet(
-            f"QPushButton {{ background: transparent; border: none; font-size: 13px; "
-            f"font-weight: bold; padding: 0 8px; color: {color_hex}; }} {hover_rule}"
+            f"QPushButton {{ background: transparent; border: none; font-size: 12px; "
+            f"font-weight: 600; padding: 0 4px; margin: 0; color: {color_hex}; }} {hover_rule}"
         )
 
     def _refresh_update_status_indicator(self) -> None:
@@ -808,6 +809,7 @@ class MainWindow(FramelessWindow):
             self.update_status_btn.setCursor(Qt.ArrowCursor)
             self._apply_update_status_style(isDarkTheme())
             self.update_status_btn.adjustSize()
+            self.update_status_btn.setFixedHeight(self.titleBar.height())
             self.update_status_btn.show()
             if not self._update_anim_timer.isActive():
                 self._update_anim_timer.start()
@@ -826,6 +828,7 @@ class MainWindow(FramelessWindow):
             self.update_status_btn.setCursor(Qt.PointingHandCursor)
             self._apply_update_status_style(isDarkTheme())
             self.update_status_btn.adjustSize()
+            self.update_status_btn.setFixedHeight(self.titleBar.height())
             self.update_status_btn.show()
             return
 
