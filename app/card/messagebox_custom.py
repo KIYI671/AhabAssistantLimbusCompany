@@ -17,6 +17,7 @@ from qfluentwidgets import (
 from qfluentwidgets.common.icon import FluentIconBase
 from qfluentwidgets.components.widgets.info_bar import InfoBarIcon, InfoBarPosition
 
+from app.common.theme import Spacing
 from module.config import cfg
 
 
@@ -66,15 +67,15 @@ class MessageBoxHtml(MessageBox):
         # 重新添加控件到布局（调整顺序和拉伸因子）
         # textLayout中滚动区域占满空间（拉伸因子1）
         self.textLayout.addWidget(self.scrollArea, 0, Qt.AlignTop)
-        self.textLayout.setContentsMargins(24, 24, 24, 24)  # 保持边距合理
-        self.textLayout.setSpacing(12)  # 保持内边距合理
+        self.textLayout.setContentsMargins(Spacing.XL, Spacing.XL, Spacing.XL, Spacing.XL)  # 保持边距合理
+        self.textLayout.setSpacing(Spacing.M)  # 保持内边距合理
 
         # buttonLayout中按钮均匀分布（拉伸因子1）
         self.buttonLayout.addWidget(self.cancelButton, 1, Qt.AlignVCenter)
         self.buttonLayout.addWidget(self.jumpButton, 1, Qt.AlignVCenter)
         self.buttonLayout.addWidget(self.yesButton, 1, Qt.AlignVCenter)
-        self.buttonLayout.setSpacing(12)
-        self.buttonLayout.setContentsMargins(24, 24, 24, 24)
+        self.buttonLayout.setSpacing(Spacing.M)
+        self.buttonLayout.setContentsMargins(Spacing.XL, Spacing.XL, Spacing.XL, Spacing.XL)
 
         # 调整主布局的空间分配（textLayout占剩余空间）
         main_layout = self.layout()  # 获取主垂直布局（vBoxLayout）

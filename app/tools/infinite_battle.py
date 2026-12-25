@@ -1,15 +1,10 @@
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (
-    QLabel,
-    QPushButton,
-    QTextEdit,
-    QVBoxLayout,
-    QWidget,
-)
-from qfluentwidgets import CheckBox, qconfig
+from PySide6.QtWidgets import QVBoxLayout, QWidget
+from qfluentwidgets import CheckBox, PrimaryPushButton, TextEdit, qconfig
 
-from app.tools.ui_style import apply_tool_window_theme, get_status_label_style
+from app.common.theme import Spacing
+from app.tools.ui_style import add_tool_header, apply_tool_window_theme
 from module.automation import auto
 from module.config import cfg
 from module.game_and_screen import screen
@@ -86,6 +81,8 @@ class InfiniteBattles(QWidget):
 
         # 创建布局
         layout = QVBoxLayout()
+        layout.setContentsMargins(Spacing.XL, Spacing.XL, Spacing.XL, Spacing.XL)
+        layout.setSpacing(Spacing.L)
         hotkey = cfg.shutdown_hotkey
 
         if cfg.language_in_program == "zh_cn":
@@ -93,20 +90,15 @@ class InfiniteBattles(QWidget):
         else:
             instruction_text = f"You have arrived at the 'The City', a crucible where survival is impossible without combat.\n\nFortunately, you have gained the aid of Ahab's divine power.\n\nEmpowered by Ahab's possession, she will fight for you.\n\nUse {hotkey} to stop the battle."
 
-        self.instruction_label = QLabel(instruction_text)
-        self.instruction_label.setWordWrap(True)
-        layout.addWidget(self.instruction_label)
-
-        # 添加状态显示标签
-        self.status_label = QLabel("状态：初始化中...")
+        self.instruction_label, self.status_label = add_tool_header(layout, instruction_text.splitlines())
         self._apply_theme_style()
         qconfig.themeChanged.connect(self._apply_theme_style)
-        layout.addWidget(self.status_label)
 
         # 添加控制按钮
         button_layout = QVBoxLayout()
+        button_layout.setSpacing(Spacing.S)
 
-        self.start_stop_button = QPushButton(self.tr("开始战斗"))
+        self.start_stop_button = PrimaryPushButton(self.tr("开始战斗"))
         self.start_stop_button.clicked.connect(self.toggle_battle)
         self.defense_box = CheckBox(self.tr("无限守备"))
         self.defense_on_turn1_box = CheckBox(self.tr("第一回合开启守备"))
@@ -116,13 +108,10 @@ class InfiniteBattles(QWidget):
         button_layout.addWidget(self.defense_on_turn1_box)
         button_layout.addWidget(self.not_choose_event_box)
 
-        button_layout.setAlignment(Qt.AlignCenter)
-
         layout.addLayout(button_layout)
 
         # 添加日志显示
-        self.log_text = QTextEdit()
-        self.log_text.setMaximumHeight(150)
+        self.log_text = TextEdit()
         self.log_text.setReadOnly(True)
         self.log_text.append("=== 自动战斗日志 ===")
         layout.addWidget(self.log_text)
@@ -131,7 +120,6 @@ class InfiniteBattles(QWidget):
 
     def _apply_theme_style(self):
         apply_tool_window_theme(self, "InfiniteBattles")
-        self.status_label.setStyleSheet(get_status_label_style())
 
     def start_battle(self):
         """启动战斗工作线程"""
