@@ -2094,12 +2094,40 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
         <translation>Click to install the update and restart AALC</translation>
     </message>
     <message>
-        <source>任务运行中</source>
-        <translation>Task Running</translation>
+        <source>暂无法立即更新</source>
+        <translation>Cannot Update Right Now</translation>
     </message>
     <message>
         <source>当前脚本正在运行，任务结束后将自动安装更新</source>
         <translation>A script is running. The update will install automatically when it finishes.</translation>
+    </message>
+    <message>
+        <source>存在排队或即将启动的自动任务，请稍候再试</source>
+        <translation>Scheduled tasks are queued or starting. Please try again later.</translation>
+    </message>
+    <message>
+        <source>新版本更新包正在下载中，请等待下载完成后再更新</source>
+        <translation>A newer update package is downloading. Please wait until it finishes.</translation>
+    </message>
+    <message>
+        <source>请先关闭正在使用的小工具窗口后再更新</source>
+        <translation>Please close any open tool windows before updating.</translation>
+    </message>
+    <message>
+        <source>图片资源同步正在进行中，请稍候再试</source>
+        <translation>Image resource sync is in progress. Please try again later.</translation>
+    </message>
+    <message>
+        <source>请先保存或关闭队伍设置后再更新</source>
+        <translation>Please save or close team settings before updating.</translation>
+    </message>
+    <message>
+        <source>请先关闭当前弹窗后再更新</source>
+        <translation>Please close the active dialog before updating.</translation>
+    </message>
+    <message>
+        <source>后台检查尚未结束，请稍候再试</source>
+        <translation>Background checks are still running. Please try again shortly.</translation>
     </message>
     <message>
         <source>新版本 {version} 已下载完成，是否立即更新并重启 AALC？</source>

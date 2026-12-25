@@ -1,174 +1,47 @@
 import os
 
-from qfluentwidgets import isDarkTheme
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QVBoxLayout
+from qfluentwidgets import BodyLabel, StrongBodyLabel, isDarkTheme
 
-_THEMES = {
-    "dark": {
-        "window_bg": "#1f1f1f",
-        "window_fg": "#f0f0f0",
-        "control_bg": "#2b2b2b",
-        "button_hover": "#3a3a3a",
-        "border": "#555",
-        "scrollbar_bg": "#2b2b2b",
-        "scrollbar_handle": "#666",
-        "scrollbar_handle_hover": "#666",
-        "splitter": "#555",
-        "arrow": "#f0f0f0",
-    },
-    "light": {
-        "window_bg": "#ffffff",
-        "window_fg": "#202020",
-        "control_bg": "#ffffff",
-        "button_hover": "#f5f5f5",
-        "border": "#d0d0d0",
-        "scrollbar_bg": "#f3f3f3",
-        "scrollbar_handle": "#c8c8c8",
-        "scrollbar_handle_hover": "#a8a8a8",
-        "splitter": "#d0d0d0",
-        "arrow": "#202020",
-    },
-}
-
-_QSS = """\
-{selector} {{
-    background-color: {window_bg};
-    color: {window_fg};
-}}
-QLabel {{
-    background-color: transparent;
-    color: {window_fg};
-}}
-QCheckBox {{
-    background-color: transparent;
-    color: {window_fg};
-}}
-QPushButton {{
-    background-color: {control_bg};
-    color: {window_fg};
-    border: 1px solid {border};
-    border-radius: 4px;
-    padding: 3px 12px;
-}}
-QPushButton:hover {{
-    background-color: {button_hover};
-}}
-QTextEdit {{
-    background-color: {control_bg};
-    color: {window_fg};
-    border: 1px solid {border};
-    border-radius: 4px;
-}}
-QLineEdit, QComboBox, QTableWidget, QTreeWidget, QListWidget {{
-    background-color: {control_bg};
-    color: {window_fg};
-    border: 1px solid {border};
-    border-radius: 4px;
-    padding: 3px 6px;
-    selection-background-color: #9c080b;
-    selection-color: #ffffff;
-}}
-QComboBox::drop-down {{
-    border: none;
-    width: 24px;
-}}
-QComboBox::down-arrow {{
-    width: 0px;
-    height: 0px;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 5px solid {arrow};
-    margin-right: 8px;
-}}
-QComboBox QAbstractItemView {{
-    background-color: {control_bg};
-    color: {window_fg};
-    border: 1px solid {border};
-    border-radius: 4px;
-    selection-background-color: #9c080b;
-    selection-color: #ffffff;
-    outline: none;
-}}
-QGroupBox {{
-    color: {window_fg};
-    border: 1px solid {border};
-    border-radius: 4px;
-    margin-top: 8px;
-    padding-top: 8px;
-}}
-QGroupBox::title {{
-    subcontrol-origin: margin;
-    left: 8px;
-    padding: 0 4px;
-}}
-QHeaderView::section, QStatusBar {{
-    background-color: {control_bg};
-    color: {window_fg};
-    border: 1px solid {border};
-}}
-QSplitter::handle {{
-    background-color: {splitter};
-}}
-QSplitter::handle:horizontal {{
-    width: 1px;
-    margin: 0 4px;
-}}
-QSplitter::handle:vertical {{
-    height: 1px;
-    margin: 4px 0;
-}}
-QScrollBar:vertical {{
-    background-color: {scrollbar_bg};
-    width: 10px;
-    margin: 0;
-    border: none;
-}}
-QScrollBar::handle:vertical {{
-    background-color: {scrollbar_handle};
-    min-height: 24px;
-    border-radius: 5px;
-}}
-QScrollBar::handle:vertical:hover {{
-    background-color: {scrollbar_handle_hover};
-}}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
-    height: 0px;
-}}
-QScrollBar:horizontal {{
-    background-color: {scrollbar_bg};
-    height: 10px;
-    margin: 0;
-    border: none;
-}}
-QScrollBar::handle:horizontal {{
-    background-color: {scrollbar_handle};
-    min-width: 24px;
-    border-radius: 5px;
-}}
-QScrollBar::handle:horizontal:hover {{
-    background-color: {scrollbar_handle_hover};
-}}
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
-    width: 0px;
-}}
-"""
+from app.common.theme import render_qss
 
 
-def get_status_label_style() -> str:
-    if isDarkTheme():
-        return "QLabel { background-color: #2b2b2b; color: #f0f0f0; padding: 5px; border: 1px solid #555; }"
-    return "QLabel { background-color: #f0f0f0; color: #202020; padding: 5px; border: 1px solid #ccc; }"
+class _ToolInstructions(BodyLabel):
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            # heightForWidth 会受旧的最小高度限制，窗口变宽时需要先解除限制。
+            self.setMinimumHeight(0)
+            self.setMinimumHeight(self.heightForWidth(self.width()))
 
 
-def get_tool_window_style(widget_selector: str) -> str:
-    theme = _THEMES["dark"] if isDarkTheme() else _THEMES["light"]
-    return _QSS.format(selector=widget_selector, **theme)
+def add_tool_header(layout: QVBoxLayout, paragraphs: list[str] | tuple[str, ...]) -> tuple[BodyLabel, StrongBodyLabel]:
+    instructions = _ToolInstructions("\n\n".join(filter(None, paragraphs)))
+    instructions.setTextFormat(Qt.PlainText)
+    instructions.setWordWrap(True)
+    layout.addWidget(instructions)
+
+    status = StrongBodyLabel("状态：初始化中...")
+    status.setObjectName("toolStatus")
+    layout.addWidget(status)
+    return instructions, status
 
 
 def apply_tool_window_theme(widget, widget_selector: str) -> None:
-    dark = isDarkTheme()
-    widget.setStyleSheet(get_tool_window_style(widget_selector))
+    """小工具是普通顶层 QWidget，qfluentwidgets 不给它铺底色，深色主题下需要自己画窗口底色和系统标题栏"""
+    qss = """
+        $selector { background-color: $window; }
+        #toolStatus {
+            background-color: $surface_subtle;
+            border: 1px solid $border;
+            border-radius: $radius_control;
+            padding: $spacing_xs $spacing_s;
+        }
+    """
+    widget.setStyleSheet(render_qss(qss, selector=widget_selector))
     if os.name == "nt":
-        _set_windows_title_bar_theme(widget, dark=dark)
+        _set_windows_title_bar_theme(widget, dark=isDarkTheme())
 
 
 def _set_windows_title_bar_theme(widget, dark: bool) -> None:

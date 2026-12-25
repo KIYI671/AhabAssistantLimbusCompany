@@ -85,8 +85,10 @@ class SchemacraftFrame:
     def find(self, name: str, area=None, threshold=0.84, scale=1):
         variants = self.template_variants(name)
         if area is None:
+            # 新版这两个标题在 720p 画面上移约 72 像素，超出默认的 30 像素搜索范围。
+            model = "normal" if name in ("battle_reward_pack_choice_assets", "respite_title_assets") else "clam"
             for template, box in variants:
-                point, score = ImageUtils.match_template(self.gray, template, tuple(coord // 2 for coord in box))
+                point, score = ImageUtils.match_template(self.gray, template, tuple(coord // 2 for coord in box), model)
                 if score >= threshold:
                     self.matched_boxes[name] = box
                     return tuple(coord * 2 for coord in point)

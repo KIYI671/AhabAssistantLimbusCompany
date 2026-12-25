@@ -124,9 +124,26 @@ def test_only_effective_exit_actions_block_install(monkeypatch, actions, power_a
     monkeypatch.setattr(power, "run_command", Mock(return_value=command_status))
     monkeypatch.setattr(system_actions, "_completion_actions_suspended", threading.Event())
     monkeypatch.setattr(system_actions, "_exit_pending", threading.Event())
+    monkeypatch.setattr(system_actions, "_shutdown_block_until", 0.0)
     system_actions.suspend_completion_actions(suspended)
     system_actions.execute_after_completion(actions, power_action)
     assert system_actions.is_exit_pending() is exiting
+
+
+def test_shutdown_exit_block_expires_after_window(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(system_actions, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(power, "supports_power_actions", lambda: True)
+    monkeypatch.setattr(power, "run_command", Mock(return_value=0))
+    monkeypatch.setattr(system_actions, "_completion_actions_suspended", threading.Event())
+    monkeypatch.setattr(system_actions, "_exit_pending", threading.Event())
+    monkeypatch.setattr(system_actions, "_shutdown_block_until", 0.0)
+    monkeypatch.setattr(system_actions.time, "monotonic", lambda: now[0])
+
+    system_actions.execute_after_completion([], "shutdown")
+    assert system_actions.is_exit_pending() is True
+    now[0] += system_actions._SHUTDOWN_BLOCK_SECONDS + 1.0
+    assert system_actions.is_exit_pending() is False
 
 
 def test_pending_update_persistence_and_version_check(tmp_path, monkeypatch):

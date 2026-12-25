@@ -114,42 +114,46 @@ class Updater:
     def _apply_incremental_update(self):
         """根据 changes.json 执行增量更新。"""
         changes = self._incremental_update_plan or self._load_incremental_update_plan()
+        retry_msg = "增量更新失败。请关闭可能占用文件的程序后重试。取消后可能需要手动重新安装。"
 
         print("检测到增量更新清单，执行增量更新...")
 
         for dir_path, full_path in changes["deleted_dir"]:
-            try:
-                shutil.rmtree(full_path)
-                print(f"删除目录: {dir_path}")
-            except FileNotFoundError:
-                print(f"删除目录不存在: {dir_path}")
+            def _remove_dir(path=full_path, label=dir_path):
+                try:
+                    shutil.rmtree(path)
+                    print(f"删除目录: {label}")
+                except FileNotFoundError:
+                    print(f"删除目录不存在: {label}")
+
+            self._run_with_retry(retry_msg, _remove_dir)
 
         for file_path, full_path in changes["deleted"]:
-            try:
-                os.remove(full_path)
-                print(f"删除文件: {file_path}")
-            except FileNotFoundError:
-                print(f"删除文件不存在: {file_path}")
+            def _remove_file(path=full_path, label=file_path):
+                try:
+                    os.remove(path)
+                    print(f"删除文件: {label}")
+                except FileNotFoundError:
+                    print(f"删除文件不存在: {label}")
+
+            self._run_with_retry(retry_msg, _remove_file)
 
         for dir_path, full_path in changes["added_dir"]:
             os.makedirs(full_path, exist_ok=True)
             print(f"创建目录: {dir_path}")
 
-        for file_path, src, dst in changes["added"]:
-            try:
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(src, dst)
-                print(f"新增文件: {file_path}")
-            except FileNotFoundError:
-                print(f"源文件不存在: {file_path}")
+        for op_label, entries in (("新增文件", changes["added"]), ("更新文件", changes["modified"])):
+            for file_path, src, dst in entries:
+                if not os.path.exists(src):
+                    print(f"源文件不存在: {file_path}")
+                    continue
 
-        for file_path, src, dst in changes["modified"]:
-            try:
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(src, dst)
-                print(f"更新文件: {file_path}")
-            except FileNotFoundError:
-                print(f"源文件不存在: {file_path}")
+                def _copy_file(source=src, target=dst, label=file_path, action_label=op_label):
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    shutil.copy2(source, target)
+                    print(f"{action_label}: {label}")
+
+                self._run_with_retry(retry_msg, _copy_file)
 
         print("增量更新完成")
 
@@ -332,21 +336,26 @@ class Updater:
 
     def run(self, apply_mode=False, report_status=lambda *_: None):
         """运行更新流程。"""
-        report_status(1, "正在解压更新包…")
-        self._prepare_update_payload(apply_mode)
-        report_status(2, "正在校验更新包…")
-        self.validate_update_payload()
-        if not apply_mode and self._handoff_to_new_updater():
-            return
-        report_status(3, "正在关闭 AALC…")
-        self.terminate_processes()
-        report_status(4, "正在安装更新…")
-        self.cover_folder()
-        report_status(5, "正在清理临时文件…")
-        self.cleanup()
-        report_status(6, "正在启动 AALC…")
-        os.startfile(os.path.abspath("AALC.exe"))
-        print("更新完成，已启动 AALC")
+        try:
+            report_status(1, "正在解压更新包…")
+            self._prepare_update_payload(apply_mode)
+            report_status(2, "正在校验更新包…")
+            self.validate_update_payload()
+            if not apply_mode and self._handoff_to_new_updater():
+                return
+            report_status(3, "正在关闭 AALC…")
+            self.terminate_processes()
+            report_status(4, "正在安装更新…")
+            self.cover_folder()
+            report_status(5, "正在清理临时文件…")
+            self.cleanup()
+            report_status(6, "正在启动 AALC…")
+            os.startfile(os.path.abspath("AALC.exe"))
+            print("更新完成，已启动 AALC")
+        except Exception:
+            # 取消或任何硬失败时清除自动安装标记（保留更新包），防止下次启动死循环。
+            self._cleanup_file(self.pending_update_file_path, "待安装更新标记")
+            raise
 
 
 def _rgb(r, g, b):
@@ -1115,6 +1124,8 @@ if __name__ == "__main__":
             print("用户已取消更新")
             sys.exit(1)
         except Exception as exc:
+            # 硬失败同样清除自动安装标记（保留安装包），避免下次启动反复进入失败更新器。
+            Path("update_temp/pending_update.json").unlink(missing_ok=True)
             traceback.print_exc()
             show_update_error(exc)
             sys.exit(1)

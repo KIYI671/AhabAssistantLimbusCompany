@@ -1,5 +1,6 @@
 import os
 import threading
+import time
 from collections.abc import Iterable
 
 from module.after_completion_types import (
@@ -33,11 +34,14 @@ __all__ = [
 _completion_actions_suspended = threading.Event()
 # 脚本线程结束前发布退出意图，主窗口不能把关机倒计时当作可安装更新的空闲期。
 _exit_pending = threading.Event()
+# Windows 关机倒计时为 30 秒，留 5 秒缓冲；若用户执行 shutdown /a 取消关机，窗口期满后自动恢复。
+_SHUTDOWN_BLOCK_SECONDS = 35.0
+_shutdown_block_until = 0.0
 
 
 def is_exit_pending() -> bool:
-    """是否已触发关机倒计时或退出 AALC 收尾动作（只读）。"""
-    return _exit_pending.is_set()
+    """是否已触发退出 AALC 或处于关机倒计时窗口内（只读）。"""
+    return _exit_pending.is_set() or time.monotonic() < _shutdown_block_until
 
 
 def suspend_completion_actions(suspended: bool) -> None:
@@ -204,10 +208,11 @@ def execute_after_completion(actions: Iterable[str], power_action: str) -> bool:
             # 在 finally 中统一退出，避免提前中断后续动作执行
             continue
 
+    global _shutdown_block_until
     try:
         power_started = run_power_action(normalized_power.value)
         if power_started and normalized_power == POWER_ACTION_SHUTDOWN:
-            _exit_pending.set()
+            _shutdown_block_until = time.monotonic() + _SHUTDOWN_BLOCK_SECONDS
     except Exception:
         log.exception("执行电源动作失败")
 
