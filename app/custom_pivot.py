@@ -1,7 +1,7 @@
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import QWidget
-from qfluentwidgets import Pivot, themeColor
+from qfluentwidgets import Pivot, setCustomStyleSheet, themeColor
 
 from app.common.theme import theme_palette
 
@@ -11,6 +11,11 @@ class FullWidthPivot(Pivot):
 
     _INDICATOR_HEIGHT = 3
     _DIVIDER_WIDTH = 2
+
+    def insertWidget(self, index, routeKey, widget, onClick=None):
+        super().insertWidget(index, routeKey, widget, onClick)
+        qss = "PivotItem[isSelected=true]:enabled { color: --ThemeColorPrimary; }"
+        setCustomStyleSheet(widget, qss, qss)
 
     def paintEvent(self, e):
         QWidget.paintEvent(self, e)

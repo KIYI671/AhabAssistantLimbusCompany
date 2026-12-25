@@ -32,6 +32,7 @@ class FontSize(IntEnum):
     BODY = 14
     BODY_LARGE = 16
     SUBTITLE = 20
+    KEYCAP = 24
     TITLE = 28
 
 
@@ -50,6 +51,7 @@ class ThemePalette:
     fill_selected: QColor
     divider: QColor
     border: QColor
+    border_group: QColor
     border_strong: QColor
     attention: QColor
 
@@ -68,6 +70,7 @@ def _light_palette() -> ThemePalette:
         fill_selected=QColor(0, 0, 0, 23),
         divider=QColor(0, 0, 0, 26),
         border=QColor(0, 0, 0, 46),
+        border_group=QColor(0, 0, 0, 64),
         border_strong=QColor("#c0c0c0"),
         attention=QColor("#dc2626"),
     )
@@ -87,6 +90,7 @@ def _dark_palette() -> ThemePalette:
         fill_selected=QColor(255, 255, 255, 31),
         divider=QColor(255, 255, 255, 26),
         border=QColor(255, 255, 255, 51),
+        border_group=QColor(255, 255, 255, 64),
         border_strong=QColor("#545454"),
         attention=QColor("#f87171"),
     )

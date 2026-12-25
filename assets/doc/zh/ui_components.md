@@ -24,12 +24,12 @@
 
 ## 主题配色表（`app/common/theme.py`）
 
-- **按用途取色（semantic token）**：手写 `QPainter` 绘制与动态样式统一通过 `theme_palette()` 获取颜色，不要在控件里散落 `isDarkTheme()` 加 hard coded 黑白或 alpha 值。`ThemePalette` 共 14 个字段，按用途分组：
+- **按用途取色（semantic token）**：手写 `QPainter` 绘制与动态样式统一通过 `theme_palette()` 获取颜色，不要在控件里散落 `isDarkTheme()` 加 hard coded 黑白或 alpha 值。`ThemePalette` 的字段按用途分组：
   - 文字：`text_primary`（正文、标题、选中项）、`text_secondary`（次要文字、未选中的导航项）、`text_muted`（提示、占位文字）。
   - 图标：`icon_secondary`（次要图标）。
   - 底色：`window`（窗口与页面背景）、`surface`（输入框、卡片等控件底色）、`surface_subtle`（侧边栏、底部按钮区、浮层）。
   - 填充：`fill_subtle`（静止状态的浅底）、`fill_hover`（悬停）、`fill_selected`（选中、按下）。
-  - 线条：`divider`（区域分隔线、卡片描边）、`border`（控件边框）、`border_strong`（需要明显可见的边框）。
+  - 线条：`divider`（区域分隔线、卡片描边）、`border`（控件边框）、`border_group`（任务列表和编队的公共分组边框）、`border_strong`（需要明显可见的边框）。
   - 状态色：`attention`（警告、错误文字）。
 - **QSS 写法约定**：
   - 优先直接使用 `qfluentwidgets` 现成组件或可复用控件，能不写 QSS 就不写。
@@ -55,7 +55,7 @@
 | 窗口标题栏 | `FluentTitleBar`，高度用 `TITLE_BAR_HEIGHT` | `StandardTitleBar` 加手写标题文字 QSS |
 | 带边框的分组框、行 | `SimpleCardWidget`；需要内边距用 `setContentsMargins()` | `QFrame` 加 `border` / `border-radius` QSS |
 | 列表、侧边导航 | `ListWidget` | `QListWidget` 或可勾选 `QPushButton` 加 hover/selected QSS |
-| 顶部 Tab | `Pivot`；要全宽指示条用 `FullWidthPivot` | 自定义 `PivotItem` 加文字颜色 QSS |
+| 顶部 Tab | `Pivot`；需要全宽指示条和随主题色变化的选中文字时用 `FullWidthPivot` | 自定义 `PivotItem` 加文字颜色 QSS |
 | 按钮 | `PushButton`、`PrimaryPushButton` | `QPushButton` 加 QSS |
 | 文字 | `CaptionLabel`、`BodyLabel`、`StrongBodyLabel`、`SubtitleLabel`、`TitleLabel`；颜色用 `setTextColor(light, dark)` | `QLabel` 加 `font-size` / `color` QSS，或 `setFont(QFont("Microsoft YaHei", ...))` |
 | 悬停提示 | `setToolTip()` 后装 `ToolTipFilter` | 只调 `setToolTip()`，显示成系统原生样式 |
@@ -95,7 +95,7 @@
   - `SMALL=4`：徽章、标签、Tooltip 等小元素。
   - `CONTROL=5`：按钮、输入框、分段控件、普通卡片（同 `PushButton`、`LineEdit`、`CardWidget`）。
   - `OVERLAY=8`：弹窗、Flyout、浮层面板、悬浮卡片（同 `ElevatedCardWidget`、`Flyout`）。
-- **字号 `FontSize`**（px）：`CAPTION=12`、`BODY=14`、`BODY_LARGE=16`、`SUBTITLE=20`、`TITLE=28`。`CAPTION`、`BODY`、`SUBTITLE`、`TITLE` 和 qfluentwidgets 的同名 Label 一致；`BODY_LARGE` 用于帮助文档正文。代码里不写裸的字号数字，用 `setFont(widget, FontSize.BODY_LARGE)` 或 `getFont(FontSize.BODY)`。
+- **字号 `FontSize`**（px）：`CAPTION=12`、`BODY=14`、`BODY_LARGE=16`、`SUBTITLE=20`、`KEYCAP=24`、`TITLE=28`。`CAPTION`、`BODY`、`SUBTITLE`、`TITLE` 和 qfluentwidgets 的同名 Label 一致；`BODY_LARGE` 用于帮助文档正文，`KEYCAP` 仅用于快捷键录入弹窗。代码里不写裸的字号数字，用 `setFont(widget, FontSize.BODY_LARGE)` 或 `getFont(FontSize.BODY)`。
 - **Python 布局与自绘**：`Spacing`、`Radius`、`FontSize` 是 `IntEnum`，可直接传给 Qt：
 
   ```python

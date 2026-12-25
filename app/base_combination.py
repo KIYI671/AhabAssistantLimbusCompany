@@ -56,6 +56,7 @@ from qfluentwidgets import (
     TimePicker,
     ToolTipFilter,
     qconfig,
+    setFont,
 )
 from qfluentwidgets import FluentIcon as FIF
 
@@ -75,7 +76,7 @@ from app.card.messagebox_custom import (
     MessageBoxSpinbox,
 )
 from app.common.font_manager import font_manager
-from app.common.theme import Spacing, theme_palette
+from app.common.theme import FontSize, Spacing, theme_palette
 from app.common.value_store import ValueStore
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
@@ -1429,7 +1430,8 @@ class HotketInputCard(MessageBox):
         self.contentLabel.setText(self.tr("按下键盘以设置快捷键, 部分特殊按键可能无法使用"))
 
         self.key_widget = QWidget()
-        self.key_widget.setFixedSize(400, 96)
+        self.textLayout.addStrut(400)
+        self.key_widget.setFixedHeight(200)
         self.key_layout = QHBoxLayout(self.key_widget)
         self.key_layout.setAlignment(Qt.AlignCenter)
 
@@ -1453,6 +1455,8 @@ class HotketInputCard(MessageBox):
             try:
                 key = key.capitalize()
                 key_button = KeyButton(key, self)
+                setFont(key_button, FontSize.KEYCAP)
+                self.kill_key_input.connect(key_button.hide)
                 self.kill_key_input.connect(key_button.deleteLater)
                 self.key_layout.addWidget(key_button)
             except Exception as e:

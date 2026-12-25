@@ -1,10 +1,10 @@
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QVBoxLayout, QWidget
-from qfluentwidgets import BodyLabel, CheckBox, PrimaryPushButton, StrongBodyLabel, TextEdit, qconfig
+from qfluentwidgets import CheckBox, PrimaryPushButton, TextEdit, qconfig
 
 from app.common.theme import Spacing
-from app.tools.ui_style import apply_tool_window_theme
+from app.tools.ui_style import add_tool_header, apply_tool_window_theme
 from module.automation import auto
 from module.config import cfg
 from module.game_and_screen import screen
@@ -90,15 +90,9 @@ class InfiniteBattles(QWidget):
         else:
             instruction_text = f"You have arrived at the 'The City', a crucible where survival is impossible without combat.\n\nFortunately, you have gained the aid of Ahab's divine power.\n\nEmpowered by Ahab's possession, she will fight for you.\n\nUse {hotkey} to stop the battle."
 
-        self.instruction_label = BodyLabel(instruction_text)
-        self.instruction_label.setWordWrap(True)
-        layout.addWidget(self.instruction_label)
-
-        # 添加状态显示标签
-        self.status_label = StrongBodyLabel("状态：初始化中...")
+        self.instruction_label, self.status_label = add_tool_header(layout, instruction_text.splitlines())
         self._apply_theme_style()
         qconfig.themeChanged.connect(self._apply_theme_style)
-        layout.addWidget(self.status_label)
 
         # 添加控制按钮
         button_layout = QVBoxLayout()

@@ -3,10 +3,10 @@ from datetime import datetime, timedelta
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QVBoxLayout, QWidget
-from qfluentwidgets import BodyLabel, CheckBox, PrimaryPushButton, StrongBodyLabel, TextEdit, qconfig
+from qfluentwidgets import CheckBox, PrimaryPushButton, TextEdit, qconfig
 
 from app.common.theme import Spacing
-from app.tools.ui_style import apply_tool_window_theme
+from app.tools.ui_style import add_tool_header, apply_tool_window_theme
 from module.automation import auto
 from module.config import cfg
 from module.game_and_screen import screen
@@ -64,15 +64,9 @@ class ProductionModule(QWidget):
         else:
             instruction_text = "At T-Nest, everyone knows that more time is the only way to earn more time\nSqueezing every penny of profit and preventing any waste is the specialty of every capitalist\nTry this new automatic savings assistant to grab every penny of your own interests\n(This ad is five cents. Remember to delete the content in brackets)"
 
-        self.instruction_label = BodyLabel(instruction_text)
-        self.instruction_label.setWordWrap(True)
-        layout.addWidget(self.instruction_label)
-
-        # 添加状态显示标签
-        self.status_label = StrongBodyLabel("状态：初始化中...")
+        self.instruction_label, self.status_label = add_tool_header(layout, instruction_text.splitlines())
         self._apply_theme_style()
         qconfig.themeChanged.connect(self._apply_theme_style)
-        layout.addWidget(self.status_label)
 
         # 添加控制按钮
         button_layout = QVBoxLayout()

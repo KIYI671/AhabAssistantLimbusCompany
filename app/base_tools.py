@@ -1,7 +1,7 @@
 from typing import Callable, Union
 
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QPainter
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -38,7 +38,7 @@ from app import (
     toggle_button_group,
 )
 from app.common.bindings import FieldObserver, show_spin_value
-from app.common.theme import Spacing
+from app.common.theme import Spacing, theme_palette
 from app.common.value_store import ValueStore
 from module.config import cfg
 
@@ -66,6 +66,14 @@ class BaseSettingLayout(SimpleCardWidget):
         else:
             self.BoxLayout = QVBoxLayout(self)
             self.BoxLayout.setContentsMargins(0, 0, 0, 0)
+
+    def paintEvent(self, event):
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setBrush(self.backgroundColor)
+            painter.setPen(theme_palette().border_group)
+            rect = self.rect().toRectF().adjusted(0.5, 0.5, -0.5, -0.5)
+            painter.drawRoundedRect(rect, self.borderRadius, self.borderRadius)
 
     def add(self, tool):
         if isinstance(tool, QWidget):
