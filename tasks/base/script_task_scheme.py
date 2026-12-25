@@ -20,6 +20,7 @@ from module.system_actions import (
 from tasks.base.back_init_menu import back_init_menu
 from tasks.base.make_enkephalin_module import (
     lunacy_to_enkephalin,
+    make_enkephalin_if_bar_not_empty,
     make_enkephalin_module,
 )
 from tasks.base.retry_monitor import retry_monitor
@@ -53,7 +54,7 @@ def onetime_EXP_process(combat_count: int = 1):
         return False
     battle.fight(combat_count=combat_count)
     back_init_menu()
-    make_enkephalin_module()
+    make_enkephalin_if_bar_not_empty()
 
 
 @begin_and_finish_time_log(task_name="一次纽本")
@@ -69,7 +70,7 @@ def onetime_thread_process(combat_count: int = 1):
         return False
     battle.fight(combat_count=combat_count)
     back_init_menu()
-    make_enkephalin_module()
+    make_enkephalin_if_bar_not_empty()
 
 
 @begin_and_finish_time_log(task_name="一次镜牢")
@@ -89,7 +90,7 @@ def onetime_mir_process(team_setting: TeamSetting, team_num: int):
             del mirror_adventure
             mirror_adventure = None
             back_init_menu()
-            make_enkephalin_module()
+            make_enkephalin_if_bar_not_empty()
             return True
         else:
             return False
@@ -253,7 +254,6 @@ def _single_combat_run(exp_times, thread_times):
 def Daily_task_wrapper(get_reward=None):
     def wrapper():
         back_init_menu()
-        make_enkephalin_module()
         exp_times = cfg.set_EXP_count
         if get_reward and get_reward == "EXP":
             exp_times -= 1
@@ -375,6 +375,8 @@ def script_task(hooks: TaskHooks | None = None) -> None | int:
     if auto.click_element("battle/turn_assets.png", take_screenshot=True):
         get_reward = battle.fight()
 
+    back_init_menu()
+    make_enkephalin_module()
     task_list = []
     # 执行日常刷本任务
     if cfg.daily_task:
@@ -395,6 +397,8 @@ def script_task(hooks: TaskHooks | None = None) -> None | int:
     for task in task_list:
         task()
 
+    back_init_menu()
+    make_enkephalin_module()
     if cfg.set_reduce_miscontact and not cfg.simulator:
         # 任务已结束，这里只恢复游戏窗口样式，避免把前台重新切回游戏。
         screen.reset_win(activate=False)
