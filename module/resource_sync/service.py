@@ -24,7 +24,7 @@ DEFAULT_LOCAL_IMAGES_DIR = Path("assets/images")
 # 默认的本地同步状态文件路径。
 DEFAULT_LOCAL_STATE_PATH = Path(LOCAL_STATE_PATH)
 # 默认的下载临时目录。
-DEFAULT_TEMP_DIR = Path("update_temp")
+DEFAULT_TEMP_DIR = Path("update_temp/images")
 # 网络请求超时时间，单位为秒。
 DEFAULT_REQUEST_TIMEOUT = 10
 
@@ -668,7 +668,7 @@ class ResourceSyncService:
             # 第三步：仅在存在新增或变更文件时，才下载并解压完整资源包。
             if has_download_entries and package_entry is not None:
                 package_download_path = self.temp_dir / Path(package_entry.path).name
-                # 资源包先下载到 update_temp 根目录，再解压到 update_temp/extracted。
+                # 只清理图片同步自己的工作目录，保留软件安装包和更新日志。
                 extract_dir = self.temp_dir / "extracted"
 
                 current_step += 1

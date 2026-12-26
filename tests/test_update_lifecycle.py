@@ -1,6 +1,11 @@
-"""更新下载和任务收尾测试，不连接网络、不执行系统命令。"""
+"""更新下载和任务收尾测试。仅使用本地文件与回环 HTTP，不访问外网。"""
 
+import sys
 import threading
+from contextlib import chdir
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
@@ -8,8 +13,18 @@ import pytest
 import requests
 
 from module import system_actions
+from module.resource_sync import (
+    ResourceCheckResult,
+    ResourceCheckStatus,
+    ResourceFileEntry,
+    ResourceManifest,
+    ResourcePackageEntry,
+    ResourceSyncPlan,
+    ResourceSyncService,
+)
+from module.resource_sync.source import ResourceSource
 from module.system import power
-from module.update import check_update
+from module.update import check_update, handoff
 
 
 @pytest.fixture
@@ -118,7 +133,9 @@ def test_only_visible_update_check_triggers_download(qapp):
         ([], "none", False, 0, False),
     ],
 )
-def test_only_effective_exit_actions_block_install(monkeypatch, actions, power_action, suspended, command_status, exiting):
+def test_only_effective_exit_actions_block_install(
+    monkeypatch, actions, power_action, suspended, command_status, exiting
+):
     monkeypatch.setattr(system_actions, "os", SimpleNamespace(name="nt"))
     monkeypatch.setattr(power, "supports_power_actions", lambda: True)
     monkeypatch.setattr(power, "run_command", Mock(return_value=command_status))
@@ -184,3 +201,88 @@ def test_post_update_release_note_pops_once_on_matching_version(tmp_path, monkey
     check_update.save_release_note("V1.6.4", "<p>old</p>")
     assert check_update.pop_release_note_for_current_version(current_version="V1.6.5") is None
     assert not note_file.exists()
+
+
+def test_bad_cache_and_disabled_preview_do_not_block_startup(tmp_path):
+    with chdir(tmp_path):
+        cache = Path("update_temp")
+        cache.mkdir()
+        for name in ("pending_update.json", "release_note.json"):
+            (cache / name).write_bytes(b"\xff")
+        assert check_update.get_ready_pending_update("1.7.0") is None
+        assert check_update.pop_release_note_for_current_version("1.7.0") is None
+        (cache / "AALC.7z").write_bytes(b"beta")
+        check_update.save_pending_update("AALC.7z", "V1.7.1-beta.2")
+        assert check_update.get_ready_pending_update("1.7.0") is None
+        assert not (cache / "pending_update.json").exists()
+
+
+@pytest.fixture
+def update_server(tmp_path):
+    handler = partial(SimpleHTTPRequestHandler, directory=str(tmp_path))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def test_metadata_failure_preserves_previous_download(tmp_path, update_server):
+    with chdir(tmp_path):
+        url = f"{update_server}/AALC.7z"
+        cache = Path("update_temp")
+        cache.mkdir()
+        (cache / "release_note.json.tmp").mkdir()
+        Path("AALC.7z").write_bytes(b"first")
+        ready = []
+        check_update.update(url, version="V1.7.0", release_note_html="note", on_download_complete=ready.append)
+        assert len(ready) == 1
+        (cache / "pending_update.json.tmp").mkdir()
+        Path("AALC.7z").write_bytes(b"second")
+        check_update.update(url, version="V1.7.1", on_download_complete=ready.append)
+        assert len(ready) == 1
+        assert check_update.get_ready_pending_update("1.6.0") == (ready[0], "V1.7.0")
+        assert (cache / ready[0]).read_bytes() == b"first"
+
+
+def test_image_sync_cleanup_preserves_software_update(tmp_path, update_server):
+    with chdir(tmp_path):
+        check_update.save_pending_update("AALC.7z", "V1.7.0")
+        check_update.save_release_note("V1.7.0", "note")
+        Path("update_temp/AALC.7z").write_bytes(b"pkg")
+        result = ResourceCheckResult(
+            status=ResourceCheckStatus.UPDATE_AVAILABLE,
+            source=ResourceSource("local", f"{update_server}/manifest.json"),
+            remote_manifest=ResourceManifest(package=ResourcePackageEntry("missing.7z", "", 1, "7z")),
+        )
+        plan = ResourceSyncPlan(files_to_add=[ResourceFileEntry("image.png", "", 1)])
+        with pytest.raises(requests.HTTPError):
+            ResourceSyncService().apply_sync_plan(check_result=result, sync_plan=plan)
+        assert check_update.get_ready_pending_update("1.6.0") == ("AALC.7z", "V1.7.0")
+        assert check_update.pop_release_note_for_current_version("1.7.0") == ("V1.7.0", "note")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 打包更新器")
+def test_update_handoff_defers_scheduled_starts_once(tmp_path):
+    # 子进程也要取得启动锁，因此在父进程释放锁前不会退出。
+    root = Path(__file__).resolve().parents[1]
+    code = (
+        f"import sys; sys.path.insert(0, {str(root)!r})\n"
+        "from module.update.handoff import launch_guard, defer_if_installing\n"
+        "with launch_guard(): assert defer_if_installing(['start', '--exit', '2'])"
+    )
+    with chdir(tmp_path):
+        with handoff.launch_guard():
+            child = handoff.launch_updater([sys.executable, "-c", code])
+            assert handoff.defer_if_installing([])
+            assert handoff.defer_if_installing(["start", "--exit", "1"])
+            with pytest.raises(BlockingIOError):
+                handoff.launch_updater([sys.executable, "-c", code])
+        assert child.wait(timeout=20) == 0
+        with handoff.launch_guard():
+            assert not handoff.defer_if_installing([])
+            assert handoff.take_deferred_starts() == [["start", "--exit", "1"], ["start", "--exit", "2"]]
+            assert handoff.take_deferred_starts() == []

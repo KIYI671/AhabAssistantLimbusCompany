@@ -17,6 +17,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QAction, QCursor, QIcon
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -71,9 +72,11 @@ from module.system_actions import (
 )
 from module.update.check_update import (
     get_ready_pending_update,
+    is_update_allowed,
     pop_release_note_for_current_version,
     start_update,
 )
+from module.update.handoff import launch_guard
 
 # WinRT toast / Win32 焦点切换存在异步回跳，这里保留一次延迟补偿。
 _FOREGROUND_RETRY_DELAY_MS = 600
@@ -99,10 +102,10 @@ class TrayRoundMenu(RoundMenu):
 
 # 使用无框窗口
 class MainWindow(FramelessWindow):
-    def __init__(self, argv: list[str]):
+    def __init__(self, argv: list[str], queued_starts: list[list[str]] | None = None):
         super().__init__()
 
-        self._pending_start_commands: list[list[str]] = []
+        self._pending_start_commands = queued_starts or []
         self._scheduled_start_pending = False
         self._scheduled_start_command: list[str] | None = None
         self.announcement_thread: AnnouncementThread | None = None
@@ -166,10 +169,7 @@ class MainWindow(FramelessWindow):
         self.titleBar.hBoxLayout.insertWidget(3, self.resource_sync_status_label, 0, Qt.AlignLeft | Qt.AlignVCenter)
 
         # 若此前已下载好高于当前版本的更新包（例如定时任务启动未在 main.py 拦截），直接展示就绪状态。
-        ready_pending = get_ready_pending_update()
-        if ready_pending is not None:
-            self._pending_update, self._pending_update_version = ready_pending
-            self._refresh_update_status_indicator()
+        self.refresh_pending_update()
 
         self.resize(1080, 600)
         # 恢复窗口位置
@@ -215,6 +215,7 @@ class MainWindow(FramelessWindow):
         self.setting_interface.manualResourceSyncRequested.connect(
             self.resource_sync_coordinator.start_manual_resource_sync_check
         )
+        self.setting_interface.check_update_card.switchButton.checkedChanged.connect(self.refresh_pending_update)
         # self.team_setting = TeamSettingCard(self)
 
         # 向 pivot 添加子界面
@@ -522,7 +523,7 @@ class MainWindow(FramelessWindow):
             QTimer.singleShot(250, self._start_next_queued_command)
         elif not self._scheduled_start_pending:
             self._set_completion_actions_suspended(False)
-            if self._pending_update or self._update_downloading:
+            if self._pending_update or self._update_downloading or self._is_checking_update():
                 self._auto_install_armed = True
                 # 留出极短窗口让 kill_signal / 关机收尾先落定，再持续等待至真正空闲后安装。
                 self._schedule_auto_install_check(500)
@@ -823,13 +824,23 @@ class MainWindow(FramelessWindow):
 
         self.update_status_btn.hide()
 
+    @Slot()
+    def refresh_pending_update(self) -> None:
+        self._pending_update, self._pending_update_version = get_ready_pending_update() or (None, "")
+        self._refresh_update_status_indicator()
+
+    def _is_checking_update(self) -> bool:
+        return self.update_thread is not None and self.update_thread.isRunning()
+
     def download_update(self, update_thread: UpdateThread):
         if self._is_exiting() or self._update_downloading:
             return
-        new_version = getattr(update_thread, "new_version", "")
-        if self._pending_update and (not new_version or self._pending_update_version == new_version):
+        new_version = update_thread.new_version
+        if not is_update_allowed(new_version):
+            return
+        self.refresh_pending_update()
+        if self._pending_update and self._pending_update_version == new_version:
             # 已存在同版本就绪包，直接维持标题栏高亮状态，不重复下载。
-            self._refresh_update_status_indicator()
             return
         self._downloading_version = new_version
         self._update_downloading = True
@@ -859,11 +870,12 @@ class MainWindow(FramelessWindow):
             return self.tr("图片资源同步正在进行中，请稍候再试")
         if self.findChild(TeamSettingCard) is not None:
             return self.tr("请先保存或关闭队伍设置后再更新")
-        if QApplication.activeModalWidget() is not None:
-            return self.tr("请先关闭当前弹窗后再更新")
-        if (self.announcement_thread is not None and self.announcement_thread.isRunning()) or (
-            self.update_thread is not None and self.update_thread.isRunning()
+        # Fluent 的遮罩对话框是子控件，exec() 期间也可能不在 Qt 的顶层模态窗口列表中。
+        if QApplication.activeModalWidget() is not None or any(
+            dialog.isVisible() and dialog.isModal() for dialog in self.findChildren(QDialog)
         ):
+            return self.tr("请先关闭当前弹窗后再更新")
+        if self._is_checking_update() or (self.announcement_thread and self.announcement_thread.isRunning()):
             return self.tr("后台检查尚未结束，请稍候再试")
         return None
 
@@ -875,7 +887,7 @@ class MainWindow(FramelessWindow):
         self._update_downloading = False
         self._downloading_version = ""
         self.progress_ring.hide()
-        self._refresh_update_status_indicator()
+        self.refresh_pending_update()
         if not self._pending_update:
             self._auto_install_armed = False
         elif self._auto_install_armed:
@@ -883,15 +895,8 @@ class MainWindow(FramelessWindow):
 
     @Slot(str)
     def download_and_install(self, file_name: str):
-        self._pending_update = file_name
-        if self._downloading_version:
-            self._pending_update_version = self._downloading_version
-        self._update_downloading = False
-        self._downloading_version = ""
-        self._refresh_update_status_indicator()
-        log.info("更新包已下载完成，可点击标题栏立即更新，或在脚本运行结束后/下次启动时自动安装")
-        if self._auto_install_armed:
-            self._schedule_auto_install_check(500)
+        # 统一在 download_finished 时从磁盘恢复就绪状态，避免信号排队期间渠道已切换。
+        log.info("更新包 %s 已下载完成，可点击标题栏立即更新，或在脚本运行结束后/下次启动时自动安装", file_name)
 
     def _on_update_status_clicked(self) -> None:
         if not self._pending_update or self._is_exiting():
@@ -909,6 +914,9 @@ class MainWindow(FramelessWindow):
             )
             return
 
+        # 手动确认接管本轮安装。弹窗的嵌套事件循环仍可处理计时器，必须先撤销。
+        self._auto_install_timer.stop()
+        self._auto_install_armed = False
         self.ensure_window_visible()
         ver = self._pending_update_version
         prompt = (
@@ -917,7 +925,11 @@ class MainWindow(FramelessWindow):
             else self.tr("更新包已下载完成，是否立即更新并重启 AALC？")
         )
         confirmed = bool(MessageBoxConfirm(self.tr("更新提醒"), prompt, self).exec())
-        if not confirmed or self._is_exiting():
+        if not confirmed:
+            self._auto_install_armed = False
+            self._auto_install_timer.stop()
+            return
+        if self._is_exiting() or ver != self._pending_update_version:
             return
         # 确认弹窗期间可能有定时任务、工具或后台检查启动，交接前再校验一次统一门禁。
         reason = self._get_update_block_reason()
@@ -954,7 +966,7 @@ class MainWindow(FramelessWindow):
             self._auto_install_armed = False
             log.info("即将退出或执行关机，保留已下载更新包，下次启动时将自动安装")
             return
-        if not self._pending_update and not self._update_downloading:
+        if not self._pending_update and not self._update_downloading and not self._is_checking_update():
             self._auto_install_armed = False
             return
         if self._get_update_block_reason() is not None:
@@ -965,11 +977,18 @@ class MainWindow(FramelessWindow):
     def _trigger_update_install(self) -> None:
         if not self.can_install_update_now():
             return
+        expected = (self._pending_update, self._pending_update_version)
+        self.refresh_pending_update()
+        if expected != (self._pending_update, self._pending_update_version):
+            self._auto_install_armed = False
+            log.warning("待安装包已变更或不可用，取消本轮安装")
+            return
         cfg.set_value("window_position_x", self.x())
         cfg.set_value("window_position_y", self.y())
         cfg.flush()
         try:
-            start_update(self._pending_update)
+            with launch_guard():
+                start_update(self._pending_update)
         except OSError as exc:
             self._auto_install_armed = False
             log.error(f"启动更新器失败: {exc}")

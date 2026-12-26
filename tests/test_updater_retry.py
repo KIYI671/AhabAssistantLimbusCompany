@@ -1,11 +1,14 @@
+import hashlib
 import os
 import shutil
+from contextlib import chdir
 from pathlib import Path
 from unittest.mock import Mock
 from zipfile import ZipFile
 
 import pytest
 
+from module.update.check_update import save_pending_update
 from updater import UpdateCancelled, UpdateManifestError, Updater
 
 
@@ -35,20 +38,61 @@ def test_extract_retry_discards_partial_files_even_in_apply_mode(tmp_path, monke
     assert not manifest.exists()
 
 
-def test_full_copy_can_retry_without_deleting_resources_again(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    installer = Updater("AALC.zip", ask_retry=Mock(return_value=True))
-    remove = Mock()
-    copy = Mock(side_effect=[shutil.Error("locked"), PermissionError("still locked"), None])
-    monkeypatch.setattr(shutil, "rmtree", remove)
-    monkeypatch.setattr(shutil, "copytree", copy)
+@pytest.mark.parametrize("retry", [True, False])
+def test_full_copy_replaces_images_only_on_success(tmp_path, retry):
+    # 目标路径被同名文件占用，使 copytree 真实发生部分复制失败。
+    blocker = tmp_path / "blocked"
+    blocker.touch()
+    images = tmp_path / "assets/images"
+    images.mkdir(parents=True)
+    (images / "old.png").write_bytes(b"original")
 
-    installer.cover_folder()
+    def resolve_conflict(message, error):
+        blocker.unlink()
+        return retry
 
-    remove.assert_called_once_with(installer.delete_folder_path)
-    assert installer.ask_retry.call_count == 2
-    assert copy.call_count == 3
-    copy.assert_called_with(installer.extract_folder_path, installer.cover_folder_path, dirs_exist_ok=True)
+    with chdir(tmp_path):
+        installer = Updater("AALC.zip", ask_retry=resolve_conflict)
+        extracted = Path(installer.extract_folder_path)
+        (extracted / "blocked").mkdir(parents=True)
+        (extracted / "assets/images").mkdir(parents=True)
+        (extracted / "assets/images/new.png").write_bytes(b"new")
+        if retry:
+            installer.cover_folder()
+            assert blocker.is_dir()
+            assert list(images.iterdir()) == [images / "new.png"]
+        else:
+            with pytest.raises(UpdateCancelled):
+                installer.cover_folder()
+            assert list(images.iterdir()) == [images / "old.png"]
+            assert (images / "old.png").read_bytes() == b"original"
+
+
+def test_incomplete_delta_is_rejected_before_deletion(tmp_path):
+    with chdir(tmp_path):
+        installer = Updater("AALC.zip")
+        Path(installer.changes_file_path).write_text(
+            '{"deleted":["old.dll"],"modified":["AALC/AALC.exe"]}', encoding="utf-8"
+        )
+        with pytest.raises(UpdateManifestError, match="AALC.exe"):
+            installer.validate_update_payload()
+
+
+def test_downloaded_archive_is_bound_to_its_record(tmp_path):
+    with chdir(tmp_path):
+        installer = Updater("AALC_1.7.0.zip")
+        archive = Path(installer.download_file_path)
+        with ZipFile(archive, "w") as package:
+            package.writestr("AALC/AALC.exe", b"new")
+            package.writestr("AALC/assets/config/version.txt", "V1.7.0")
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        save_pending_update(archive.name, "V1.7.0", digest)
+        installer._check_cached_package()
+        installer.extract_file()
+        installer.validate_update_payload()
+        archive.write_bytes(b"changed")
+        with pytest.raises(UpdateManifestError, match="校验失败"):
+            installer._check_cached_package()
 
 
 @pytest.mark.parametrize("stage", ["extract", "copy"])

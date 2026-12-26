@@ -1,10 +1,12 @@
 import ctypes
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import traceback
 from contextlib import redirect_stderr, redirect_stdout
@@ -12,6 +14,8 @@ from ctypes import wintypes
 from pathlib import Path, PurePosixPath
 
 import psutil
+
+from module.update.handoff import launch_guard, launch_updater, restart_app
 
 
 class UpdateManifestError(ValueError):
@@ -29,7 +33,6 @@ class Updater:
 
     def __init__(self, file_name=None, *, ask_retry=None):
         self.ask_retry = ask_retry
-        self.process_names = ["AALC.exe"]
         self.updater_name = "AALC Updater.exe"
         self.apply_updater_name = "AALC Updater.apply.exe"
 
@@ -50,9 +53,12 @@ class Updater:
             self.extract_folder_path = self.temp_path
         else:
             self.download_file_path = os.path.join(self.temp_path, self.file_name)
-            self.extract_folder_path = os.path.join(self.temp_path, self.file_name.rsplit(".", 1)[0])
+            # 分版本缓存文件名不改变发布包内的 AALC/ 根目录。
+            stem = "AALC" if self.file_name.startswith("AALC_") else Path(self.file_name).stem
+            self.extract_folder_path = os.path.join(self.temp_path, stem)
 
         self._incremental_update_plan = None
+        self._expected_version = None
 
     def _run_with_retry(self, message, action):
         """只重试失败的操作，取消时保留更新包并中止后续步骤。"""
@@ -98,17 +104,27 @@ class Updater:
         if self._incremental_update_plan is not None:
             self._apply_incremental_update()
         else:
-            try:
-                shutil.rmtree(self.delete_folder_path)
-            except FileNotFoundError:
-                print("待删除目录不存在，跳过")
-            except Exception as e:
-                print(f"删除旧资源文件失败: {e}")
+            # 全量覆盖前暂存原图片。失败重试复用同一份备份，取消则恢复。
+            images = Path(self.delete_folder_path)
+            backup = None
+            if images.is_dir():
+                backup = Path(tempfile.mkdtemp(prefix="previous-", dir=self.temp_path))
+                self._run_with_retry("无法暂存旧图片，请解除占用后重试。", lambda: images.rename(backup / "images"))
             print("开始覆盖安装...")
-            self._run_with_retry(
-                "覆盖安装失败。请关闭可能占用文件的程序后重试。取消后可能需要手动重新安装。",
-                lambda: shutil.copytree(self.extract_folder_path, self.cover_folder_path, dirs_exist_ok=True),
-            )
+            try:
+                self._run_with_retry(
+                    "覆盖安装失败。请关闭可能占用文件的程序后重试。取消后可能需要手动重新安装。",
+                    lambda: shutil.copytree(self.extract_folder_path, self.cover_folder_path, dirs_exist_ok=True),
+                )
+            except Exception:
+                if backup is not None:
+                    if images.exists():
+                        images.rename(backup / "partial")
+                    (backup / "images").rename(images)
+                    self._cleanup_tree(backup, "残留图片目录")
+                raise
+            if backup is not None:
+                self._cleanup_tree(backup, "旧图片目录")
             print("覆盖安装完成")
 
     def _apply_incremental_update(self):
@@ -119,6 +135,7 @@ class Updater:
         print("检测到增量更新清单，执行增量更新...")
 
         for dir_path, full_path in changes["deleted_dir"]:
+
             def _remove_dir(path=full_path, label=dir_path):
                 try:
                     shutil.rmtree(path)
@@ -129,6 +146,7 @@ class Updater:
             self._run_with_retry(retry_msg, _remove_dir)
 
         for file_path, full_path in changes["deleted"]:
+
             def _remove_file(path=full_path, label=file_path):
                 try:
                     os.remove(path)
@@ -144,9 +162,6 @@ class Updater:
 
         for op_label, entries in (("新增文件", changes["added"]), ("更新文件", changes["modified"])):
             for file_path, src, dst in entries:
-                if not os.path.exists(src):
-                    print(f"源文件不存在: {file_path}")
-                    continue
 
                 def _copy_file(source=src, target=dst, label=file_path, action_label=op_label):
                     os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -225,12 +240,38 @@ class Updater:
 
         return plan
 
+    def _check_cached_package(self):
+        """下载时记录的摘要用于识别落盘后损坏或被换掉的包。兼容旧版手动安装。"""
+        marker = Path(self.pending_update_file_path)
+        if not self.file_name or not marker.is_file():
+            return
+        data = json.loads(marker.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or data.get("file_name") != self.file_name:
+            raise UpdateManifestError("待安装记录与安装包不匹配")
+        expected = data.get("sha256")
+        if expected:
+            with open(self.download_file_path, "rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                    raise UpdateManifestError("更新包校验失败，请重新下载")
+        self._expected_version = data.get("version")
+
     def validate_update_payload(self):
-        """在终止应用进程前验证增量更新清单及其所有目标路径。"""
+        """在终止进程和更改安装目录前检查版本、清单及文件完整性。"""
         self._incremental_update_plan = None
+        version_path = Path(self.extract_folder_path, "assets/config/version.txt")
+        if self._expected_version and version_path.is_file():
+            actual = version_path.read_text(encoding="utf-8").strip().lstrip("Vv")
+            if actual != self._expected_version.lstrip("Vv"):
+                raise UpdateManifestError("解压后的版本与待安装记录不匹配，请重新下载")
         if not os.path.exists(self.changes_file_path):
+            if not Path(self.extract_folder_path, "AALC.exe").is_file():
+                raise UpdateManifestError("完整更新包缺少 AALC.exe")
             return
         self._incremental_update_plan = self._load_incremental_update_plan()
+        for operation in ("added", "modified"):
+            for label, source, _ in self._incremental_update_plan[operation]:
+                if not os.path.isfile(source):
+                    raise UpdateManifestError(f"增量更新包缺少文件: {label}")
 
     def _get_extracted_updater_path(self):
         return os.path.join(self.extract_folder_path, self.updater_name)
@@ -261,11 +302,8 @@ class Updater:
                 return False
 
             shutil.copy2(extracted_updater_path, staged_updater_path)
-            subprocess.Popen(
-                [staged_updater_path, "--apply-update", self.file_name],
-                creationflags=subprocess.DETACHED_PROCESS,
-                cwd=self.cover_folder_path,
-            )
+            with launch_guard():
+                launch_updater([staged_updater_path, "--apply-update", self.file_name], handoff=True)
             print("已切换到新版本更新器继续更新...")
             return True
         except Exception as e:
@@ -288,19 +326,26 @@ class Updater:
             if os.path.normcase(exe_path).startswith(temp_root):
                 continue
             # 覆盖 AALC 及安装目录内的附属进程（如 adb 服务），否则其可执行文件会被占用无法覆盖
-            is_install_binary = os.path.normcase(exe_path).startswith(install_root)
-            if proc.info["name"] in self.process_names or any(name in proc.info["name"] for name in self.process_names) or is_install_binary:
-                try:
-                    proc.terminate()
+            if not os.path.normcase(exe_path).startswith(install_root):
+                continue
+            try:
+                if proc.info["name"] == "AALC.exe":
+                    # 刚到达的计划任务需要时间写入队列并自行退出。
                     try:
-                        proc.wait(timeout=10)  # 等待最多10秒
+                        proc.wait(timeout=5)
+                        continue
                     except psutil.TimeoutExpired:
-                        proc.kill()  # 超时强制终止
-                        proc.wait(timeout=5)  # 再次等待
-                except psutil.AccessDenied:
-                    print(f"无权限终止进程 PID: {proc.info['pid']}")
-                except psutil.NoSuchProcess:
-                    print(f"进程 PID: {proc.info['pid']} 已退出")
+                        pass
+                proc.terminate()
+                try:
+                    proc.wait(timeout=10)
+                except psutil.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
+            except psutil.AccessDenied:
+                print(f"无权限终止进程 PID: {proc.info['pid']}")
+            except psutil.NoSuchProcess:
+                print(f"进程 PID: {proc.info['pid']} 已退出")
         print("终止进程完成")
 
     def cleanup(self):
@@ -336,8 +381,11 @@ class Updater:
 
     def run(self, apply_mode=False, report_status=lambda *_: None):
         """运行更新流程。"""
+        pending = Path(self.pending_update_file_path)
+        can_restore = pending.is_file() and Path("AALC.exe").is_file()
         try:
-            report_status(1, "正在解压更新包…")
+            report_status(1, "正在校验并解压更新包…")
+            self._check_cached_package()
             self._prepare_update_payload(apply_mode)
             report_status(2, "正在校验更新包…")
             self.validate_update_payload()
@@ -346,15 +394,22 @@ class Updater:
             report_status(3, "正在关闭 AALC…")
             self.terminate_processes()
             report_status(4, "正在安装更新…")
+            can_restore = False
             self.cover_folder()
             report_status(5, "正在清理临时文件…")
             self.cleanup()
             report_status(6, "正在启动 AALC…")
-            os.startfile(os.path.abspath("AALC.exe"))
+            restart_app()
             print("更新完成，已启动 AALC")
         except Exception:
             # 取消或任何硬失败时清除自动安装标记（保留更新包），防止下次启动死循环。
             self._cleanup_file(self.pending_update_file_path, "待安装更新标记")
+            # 尚未覆盖任何程序文件，可恢复原版并继续处理更新期间到达的任务。
+            if can_restore and not pending.exists():
+                try:
+                    restart_app()
+                except OSError:
+                    traceback.print_exc()
             raise
 
 
@@ -1100,7 +1155,8 @@ def check_temp_dir_and_run():
         os.makedirs(temp_path, exist_ok=True)
         shutil.copy(file_path, destination_path)
         args = [destination_path] + sys.argv[1:]
-        subprocess.Popen(args, creationflags=subprocess.DETACHED_PROCESS)
+        with launch_guard():
+            launch_updater(args, handoff=True)
         sys.exit(0)
 
     apply_mode = len(sys.argv) >= 3 and sys.argv[1] == "--apply-update"
@@ -1120,12 +1176,12 @@ if __name__ == "__main__":
             check_temp_dir_and_run()
         except UpdateCancelled:
             # 保留更新包供手动安装，但清除自动安装标记，避免下次启动循环弹出更新器。
-            Path("update_temp/pending_update.json").unlink(missing_ok=True)
             print("用户已取消更新")
             sys.exit(1)
         except Exception as exc:
             # 硬失败同样清除自动安装标记（保留安装包），避免下次启动反复进入失败更新器。
-            Path("update_temp/pending_update.json").unlink(missing_ok=True)
+            # 引导阶段出错还未进入 Updater.run，需在这里收尾。
+            Updater._cleanup_file("update_temp/pending_update.json", "待安装更新标记")
             traceback.print_exc()
             show_update_error(exc)
             sys.exit(1)
