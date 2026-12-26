@@ -129,6 +129,8 @@ class AfterCompletionActionEditor(FlyoutViewBase):
         self.vbox.addWidget(self.box_exit_emulator)
         self.vbox.addWidget(self.box_exit_aalc)
 
+        # 组内（标题和它的选项、选项之间）间距 S，两组之间多留一个 S
+        self.vbox.addSpacing(Spacing.S)
         self.label_power = BodyLabel(self._title_power)
         self.vbox.addWidget(self.label_power)
 
@@ -136,6 +138,9 @@ class AfterCompletionActionEditor(FlyoutViewBase):
         self.power_combo.addItems([self.tr(text) for text, _ in self._power_items])
         self.vbox.addWidget(self.power_combo)
 
+        # 弹窗比内容高，多出来的高度放在按钮上面；不放的话会分给两个标题，标题和选项之间就空出一大块
+        self.vbox.addSpacing(Spacing.S)
+        self.vbox.addStretch(1)
         self.button_row = QHBoxLayout()
         self.button_apply = PushButton(self._button_apply_once, self)
         self.button_save = PrimaryPushButton(self._button_save_default, self)
@@ -525,7 +530,6 @@ class FarmingInterfaceLeft(QWidget):
             tips=QT_TRANSLATE_NOOP("CheckBoxWithButton", "都是你的错，以实玛利！"),
         )
 
-
         self.select_all = NormalTextButton(QT_TRANSLATE_NOOP("NormalTextButton", "全选"), "select_all")
         self.select_all.clicked.connect(self.select_all_function)
 
@@ -535,7 +539,8 @@ class FarmingInterfaceLeft(QWidget):
         self.then = BaseLabel(QT_TRANSLATE_NOOP("BaseLabel", "之后"))
         self.then.hBoxLayout.setContentsMargins(0, 0, 0, 0)
 
-        self.after_completion_selector = AfterCompletionSelector(self)
+        # 不传 parent：Tab 顺序按 parent 关系建立的先后，传了会排在任务列表前面
+        self.after_completion_selector = AfterCompletionSelector()
         self.link_start_button = NormalTextButton("Link Start!", "link_start", 0)
         self.link_start_button.clicked.connect(self.start_and_stop_tasks)
         self.link_start_button.button.setMinimumSize(130, 70)
