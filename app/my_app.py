@@ -39,6 +39,7 @@ from qframelesswindow.titlebar.title_bar_buttons import TitleBarButtonState
 from app import AnnouncementStatus, mediator
 from app.announcement_board import AnnouncementBoard, AnnouncementThread
 from app.card.messagebox_custom import MessageBoxConfirm, MessageBoxWarning
+from app.common.fluent_tooltip import install_fluent_tooltips
 from app.common.font_manager import font_manager
 from app.common.theme import TITLE_BAR_HEIGHT, Spacing, render_qss, theme_palette
 from app.common.ui_config import apply_font_config
@@ -93,6 +94,7 @@ class MainWindow(FramelessWindow):
 
         # 应用全局字体配置
         apply_font_config()
+        install_fluent_tooltips(QApplication.instance())
 
         self.setTitleBar(FluentTitleBar(self))
         self.titleBar.setFixedHeight(TITLE_BAR_HEIGHT)

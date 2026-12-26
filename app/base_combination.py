@@ -83,7 +83,7 @@ from app.card.messagebox_custom import (
 )
 from app.common.font_manager import font_manager
 from app.common.icons import AppIcons, LiveColoredIcon
-from app.common.theme import FontSize, Spacing, theme_palette
+from app.common.theme import FontSize, Spacing, attention_markup, theme_palette
 from app.common.value_store import ValueStore
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
@@ -761,6 +761,9 @@ class ComboBoxSettingCard(SettingCard):
         self.title = title
         self.content = content
         self.texts = texts
+        self.setContent(content or "")
+        # 说明文字里的提醒色跟着主题换
+        qconfig.themeChanged.connect(self.retranslateUi)
 
         self.comboBox = ComboBox(self)
         self.hBoxLayout.addWidget(self.comboBox, 0, Qt.AlignRight)
@@ -778,6 +781,9 @@ class ComboBoxSettingCard(SettingCard):
         cfg.set_value(self.config_name, self.comboBox.itemData(index))
         if self.config_name == "language_in_program":
             LanguageManager().set_language(self.comboBox.itemData(index))
+
+    def setContent(self, content: str):
+        super().setContent(attention_markup(content))
 
     def retranslateUi(self):
         self.setTitle(self.tr(self.title))
@@ -799,11 +805,15 @@ class BaseSettingCardGroup(SettingCardGroup):
 
 
 class BasePushSettingCard(PushSettingCard):
-    def __init__(self, text, icon: str | QIcon | FluentIconBase, title, content=None, parent=None):
+    def __init__(self, text, icon: str | QIcon | FluentIconBase, title, content=None, parent=None, running_text=None):
         super().__init__(text, icon, title, content, parent)
         self.text = text
         self.title = title
         self.content = content
+        self.idle_text = text
+        self.running_text = running_text
+        self.is_running = False
+        self._keep_button_width()
 
     def add_value_box(self, value: str, max_width: int) -> LineEdit:
         """按钮左边放一个只读值框；LineEdit 固定 33px，按钮高度随字体变化，两者要对齐"""
@@ -819,18 +829,36 @@ class BasePushSettingCard(PushSettingCard):
         return box
 
     def update_button(self, is_running: bool):
+        self.is_running = is_running
+        self._show_state(is_running)
+
+    def _show_state(self, is_running: bool):
         # primaryButton 是 qfluentwidgets setting_card.qss 里 PrimaryPushSettingCard 按钮的样式
+        self.text = self.running_text if is_running else self.idle_text
         self.button.setObjectName("primaryButton" if is_running else "")
-        self.text = self.button.text()
         self.button.setText(self.tr(self.text))
         self.button.style().unpolish(self.button)
         self.button.style().polish(self.button)
         self.button.update()
 
+    def _keep_button_width(self):
+        # primaryButton 左右 padding 12px，普通按钮 36px，两种状态的文字也不一样长；
+        # 按较宽的那种定最小宽，切换状态时按钮宽度不变
+        if self.running_text is None:
+            return
+        self.button.setMinimumWidth(0)
+        widths = []
+        for is_running in (True, False):
+            self._show_state(is_running)
+            widths.append(self.button.sizeHint().width())
+        self._show_state(self.is_running)
+        self.button.setMinimumWidth(max(widths))
+
     def retranslateUi(self):
         self.titleLabel.setText(self.tr(self.title))
         self.contentLabel.setText(self.tr(self.content))
         self.button.setText(self.tr(self.text))
+        self._keep_button_width()
 
 
 class BasePrimaryPushSettingCard(PrimaryPushSettingCard):
@@ -921,6 +949,9 @@ class SwitchSettingCard(SettingCard):
 
         self.title = title
         self.content = content
+        self.setContent(content or "")
+        # 说明文字里的提醒色跟着主题换
+        qconfig.themeChanged.connect(self.retranslateUi)
 
         # add switch button to layout
         self.hBoxLayout.addWidget(self.switchButton, 0, Qt.AlignRight)
@@ -937,10 +968,13 @@ class SwitchSettingCard(SettingCard):
         self.switchButton.setChecked(isChecked)
         self.switchButton.setText(self.tr("开") if isChecked else self.tr("关"))
 
+    def setContent(self, content: str):
+        super().setContent(attention_markup(content))
+
     def retranslateUi(self):
         self.switchButton.setText(self.tr("开") if self.switchButton.checked else self.tr("关"))
         self.titleLabel.setText(self.tr(self.title))
-        self.contentLabel.setText(self.tr(self.content))
+        self.setContent(self.tr(self.content))
 
 
 class PushSettingCardDate(BasePushSettingCard):
