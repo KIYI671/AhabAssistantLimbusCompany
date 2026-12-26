@@ -952,6 +952,11 @@ Right-click to save this setting as the default.</translation>
 <context>
     <name>BaseLabel</name>
     <message>
+        <location filename="../app/farming_interface.py" line="466"/>
+        <source>窗口设置</source>
+        <translation>Window Settings</translation>
+    </message>
+    <message>
         <location filename="../app/farming_interface.py" line="495"/>
         <source>之后</source>
         <translation>After the Run</translation>
@@ -1190,6 +1195,11 @@ Right-click to save this setting as the default.</translation>
 </context>
 <context>
     <name>CheckBoxWithButton</name>
+    <message>
+        <location filename="../app/farming_interface.py" line="497"/>
+        <source>都是你的错，以实玛利！</source>
+        <translation>The fault lies with you, Ishmael!</translation>
+    </message>
     <message>
         <location filename="../app/farming_interface.py" line="449"/>
         <source>窗口设置</source>
@@ -1712,6 +1722,14 @@ The code will overwrite your current team settings.</translation>
     <message>
         <source>当前选择后会永久保存</source>
         <translation type="vanished">The current selection will be saved permanently.</translation>
+    </message>
+</context>
+<context>
+    <name>FarmingInterfaceRight</name>
+    <message>
+        <location filename="../app/farming_interface.py" line="1028"/>
+        <source>任务开始后，日志显示在这里</source>
+        <translation>Logs appear here once a task starts</translation>
     </message>
 </context>
 <context>
