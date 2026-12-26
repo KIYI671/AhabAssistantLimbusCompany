@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -14,12 +13,11 @@ from urllib.parse import quote, urlparse
 
 import requests
 from markdown_it import MarkdownIt
-from packaging.version import InvalidVersion, parse
+from packaging.version import parse
 
 from module.config import cfg
 from module.logger import log
 from module.system.secret_store import decrypt_string
-from module.update.handoff import launch_updater
 
 md_renderer = MarkdownIt("gfm-like", {"html": True})
 
@@ -291,190 +289,62 @@ def _resolve_download_filename(assets_url: str) -> str:
     return file_name
 
 
-def _download_file(
-    assets_url: str,
-    file_name: str,
-    on_progress: Callable[[int], None] | None,
-) -> str:
-    with requests.get(assets_url, stream=True, timeout=10) as response:
-        response.raise_for_status()
-        return _save_update_package(response, Path("update_temp") / file_name, on_progress)
+_TEMP = Path("update_temp")
+_PENDING = _TEMP / "pending_update.json"
+_NOTE = _TEMP / "release_note.json"
 
 
-def _save_update_package(
-    response: requests.Response,
-    destination: Path,
-    on_progress: Callable[[int], None] | None,
-) -> str:
-    """完整接收并关闭文件后，才替换同目录下的正式安装包。"""
-    if response.status_code == 206:
-        raise requests.RequestException("服务器只返回了部分更新包")
-
-    # iter_content 会自动解码，压缩传输时 Content-Length 不是落盘大小。
-    total_size = 0
-    if response.headers.get("content-encoding", "identity").lower() == "identity":
-        try:
-            total_size = int(response.headers.get("content-length", 0))
-        except ValueError as exc:
-            raise requests.RequestException("更新包大小无效") from exc
-
-    # 主窗口只允许一个下载。进程中途退出时，下次下载会截断并复用同名暂存文件。
-    destination.parent.mkdir(exist_ok=True)
-    partial = destination.with_name(destination.name + ".downloading")
-    digest = hashlib.sha256()
-    downloaded = 0
-    last_percent = -1
-    last_logged_bucket = 0
+def _download_file(assets_url: str, file_name: str, on_progress: Callable[[int], None] | None) -> None:
+    _TEMP.mkdir(exist_ok=True)
+    partial = _TEMP / (file_name + ".downloading")
     try:
-        with partial.open("wb") as f:
-            for chunk in response.iter_content(chunk_size=1024):
-                if not chunk:
-                    continue
-                f.write(chunk)
-                digest.update(chunk)
-                downloaded += len(chunk)
-                if total_size > 0:
-                    percent = int(downloaded / total_size * 100)
-                    if percent != last_percent:
-                        last_percent = percent
-                        if on_progress is not None:
-                            on_progress(percent)
-                        bucket = (percent // 10) * 10
-                        if 10 <= bucket < 100 and bucket > last_logged_bucket:
-                            last_logged_bucket = bucket
-                            log.info(f"更新包下载进度: {bucket}%")
-        if not downloaded or (total_size and downloaded != total_size):
-            raise requests.RequestException(f"更新包下载不完整，预期 {total_size} 字节，收到 {downloaded} 字节")
-        os.replace(partial, destination)
-        return digest.hexdigest()
+        with requests.get(assets_url, stream=True, timeout=10) as response:
+            response.raise_for_status()
+            if response.status_code == 206:
+                raise ValueError("服务器只返回了部分更新包")
+            size = 0 if response.headers.get("content-encoding") else int(response.headers.get("content-length", 0))
+            received = 0
+            with partial.open("wb") as f:
+                for chunk in response.iter_content(chunk_size=65536):
+                    received += f.write(chunk)
+                    if size and on_progress:
+                        on_progress(received * 100 // size)
+            if not received or (size and received != size):
+                raise ValueError("更新包下载不完整")
+        partial.replace(_TEMP / file_name)
     finally:
         partial.unlink(missing_ok=True)
 
 
-_PENDING_UPDATE_FILE = Path("update_temp/pending_update.json")
-_RELEASE_NOTE_FILE = Path("update_temp/release_note.json")
-
-
-def _discard_cache(path: Path) -> None:
-    try:
-        path.unlink(missing_ok=True)
-    except OSError as exc:
-        log.warning("清理更新缓存 %s 失败: %s", path, exc)
-
-
-def _read_cache(path: Path) -> dict:
+def _read_record(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-    except FileNotFoundError:
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
         return {}
-    except (UnicodeDecodeError, json.JSONDecodeError):
+
+
+def get_ready_pending_update() -> tuple[str, str] | None:
+    record = _read_record(_PENDING)
+    try:
+        name, version = record["file_name"], record["version"]
+        newer = parse(str(version).lstrip("Vv"))
+        if newer.is_prerelease and not cfg.update_prerelease_enable:
+            return None
+        if name in ("AALC.7z", "AALC.zip") and (_TEMP / name).is_file() and newer > parse(cfg.version.lstrip("Vv")):
+            return name, version
+    except (KeyError, ValueError):
         pass
-    except OSError as exc:
-        log.warning("读取更新缓存 %s 失败: %s", path, exc)
-        return {}
-    _discard_cache(path)
-    return {}
+    return None
 
 
-def is_update_allowed(version: str) -> bool:
-    """检查结果和下载结果返回时，预览渠道可能已被关闭。"""
-    try:
-        return not parse(version.lstrip("Vv")).is_prerelease or cfg.update_prerelease_enable
-    except InvalidVersion:
-        return False
-
-
-def save_release_note(version: str, release_note_html: str) -> None:
-    """缓存新版本更新日志，供更新完成后首次启动展示。"""
-    if not version or not release_note_html:
-        return
-    _RELEASE_NOTE_FILE.parent.mkdir(exist_ok=True)
-    tmp = _RELEASE_NOTE_FILE.with_name(_RELEASE_NOTE_FILE.name + ".tmp")
-    tmp.write_text(
-        json.dumps({"version": version, "html": release_note_html}, ensure_ascii=False),
-        encoding="utf-8",
-    )
-    os.replace(tmp, _RELEASE_NOTE_FILE)
-
-
-def pop_release_note_for_current_version(current_version: str | None = None) -> tuple[str, str] | None:
-    """若缓存的更新日志与当前版本匹配则取出并清理；早于当前版本也清理，高于当前版本则保留。"""
-    data = _read_cache(_RELEASE_NOTE_FILE)
-    if not data:
-        return None
-
-    version = data.get("version")
-    html = data.get("html")
-    if not isinstance(version, str) or not isinstance(html, str) or not version or not html:
-        _discard_cache(_RELEASE_NOTE_FILE)
-        return None
-
-    cur = cfg.version if current_version is None else current_version
-    try:
-        note_ver = parse(version.lstrip("Vv"))
-        cur_ver = parse(cur.lstrip("Vv"))
-    except InvalidVersion:
-        return None
-
-    if note_ver > cur_ver:
-        return None
-    _discard_cache(_RELEASE_NOTE_FILE)
-    if note_ver < cur_ver:
-        return None
-    return version, html
-
-
-def save_pending_update(file_name: str, version: str, sha256: str = "") -> None:
-    """持久化已下载完成、待安装的更新包信息，供下次启动直接安装。"""
-    if not file_name or not version:
-        return
-    _PENDING_UPDATE_FILE.parent.mkdir(exist_ok=True)
-    tmp = _PENDING_UPDATE_FILE.with_name(_PENDING_UPDATE_FILE.name + ".tmp")
-    tmp.write_text(
-        json.dumps({"file_name": file_name, "version": version, "sha256": sha256}, ensure_ascii=False),
-        encoding="utf-8",
-    )
-    os.replace(tmp, _PENDING_UPDATE_FILE)
-
-
-def clear_pending_update() -> None:
-    """清理待安装更新标记。"""
-    _discard_cache(_PENDING_UPDATE_FILE)
-
-
-def get_ready_pending_update(current_version: str | None = None) -> tuple[str, str] | None:
-    """检查是否存在已下载且版本高于当前版本的待安装更新包。"""
-    data = _read_cache(_PENDING_UPDATE_FILE)
-    if not data:
-        return None
-
-    file_name = data.get("file_name")
-    version = data.get("version")
-    if not isinstance(file_name, str) or not isinstance(version, str) or not file_name or not version:
-        clear_pending_update()
-        return None
-    if Path(file_name).name != file_name or not is_update_allowed(version):
-        clear_pending_update()
-        return None
-
-    package_path = _PENDING_UPDATE_FILE.parent / file_name
-    if not package_path.is_file():
-        clear_pending_update()
-        return None
-
-    cur = cfg.version if current_version is None else current_version
-    try:
-        pending_ver = parse(version.lstrip("Vv"))
-        cur_ver = parse(cur.lstrip("Vv"))
-    except InvalidVersion:
-        return None
-
-    if pending_ver <= cur_ver:
-        clear_pending_update()
-        return None
-    return file_name, version
+def pop_release_note_for_current_version() -> str:
+    record = _read_record(_NOTE)
+    if record:
+        _NOTE.unlink(missing_ok=True)
+        if record.get("version") == cfg.version:
+            return record.get("html", "")
+    return ""
 
 
 def _extract_ocr_archive(file_name: str) -> bool:
@@ -513,38 +383,18 @@ def update(
     try:
         file_name = _resolve_download_filename(assets_url)
         if version and "OCR" not in file_name:
-            if not is_update_allowed(version):
-                return None
-            # 归档内根目录始终为 AALC。分版本落盘，发布新标记失败时旧标记仍指向旧包。
-            extension = ".7z" if "7z" in file_name else ".zip"
-            file_name = f"AALC_{parse(version.lstrip('Vv'))}{extension}"
+            file_name = "AALC.7z" if "7z" in file_name else "AALC.zip"
+            _PENDING.unlink(missing_ok=True)
         log.info(f"正在下载 {file_name} ...")
-        digest = _download_file(assets_url, file_name, on_progress)
-        log.info("下载进度100%")
+        _download_file(assets_url, file_name, on_progress)
         if "OCR" in file_name:
             return _extract_ocr_archive(file_name)
         if version:
-            package = _PENDING_UPDATE_FILE.parent / file_name
-            if not is_update_allowed(version):
-                _discard_cache(package)
-                return None
-            previous = get_ready_pending_update()
-            try:
-                save_pending_update(file_name, version, digest)
-            except OSError:
-                if previous is None or previous[0] != file_name:
-                    _discard_cache(package)
-                raise
-            if previous and previous[0] != file_name and re.fullmatch(r"AALC_[\w.+!-]+\.(7z|zip)", previous[0]):
-                _discard_cache(package.with_name(previous[0]))
-            if release_note_html:
-                try:
-                    save_release_note(version, release_note_html)
-                except OSError as exc:
-                    log.warning("保存更新日志失败: %s", exc)
+            record = {"file_name": file_name, "version": version, "html": release_note_html}
+            _PENDING.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
         if on_download_complete is not None:
             on_download_complete(file_name)
-    except requests.exceptions.RequestException as e:
+    except (requests.exceptions.RequestException, ValueError) as e:
         log.error(f"下载失败，请检查网络: {e}")
     except OSError as e:
         log.error(f"文件操作失败: {e}")
@@ -556,6 +406,8 @@ def update(
 
 
 def start_update(file_name: str) -> None:
-    """必须在启动锁内调用，与新实例检查和定时任务入队互斥。"""
-    source_file = os.path.abspath("./AALC Updater.exe")
-    launch_updater([source_file, file_name])
+    subprocess.Popen(
+        [os.path.abspath("AALC Updater.exe"), file_name],
+        creationflags=subprocess.DETACHED_PROCESS,
+        env={**os.environ, "AALC_THEME": cfg.get_value("theme_mode", "AUTO")},
+    )

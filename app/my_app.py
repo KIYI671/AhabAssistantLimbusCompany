@@ -1,5 +1,4 @@
 import ctypes
-import math
 import os
 import re
 import sys
@@ -20,34 +19,19 @@ from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
-    QPushButton,
     QStackedWidget,
     QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
 )
-from qfluentwidgets import (
-    CaptionLabel,
-    FluentTitleBar,
-    InfoBar,
-    InfoBarPosition,
-    ProgressRing,
-    RoundMenu,
-    Theme,
-    isDarkTheme,
-    qconfig,
-    setTheme,
-    setThemeColor,
-)
-from qfluentwidgets.components.widgets.frameless_window import FramelessWindow
+from qfluentwidgets import CaptionLabel, ProgressRing, RoundMenu
 from qframelesswindow.titlebar.title_bar_buttons import TitleBarButtonState
 
 from app import AnnouncementStatus, mediator
 from app.announcement_board import AnnouncementBoard, AnnouncementThread
 from app.card.messagebox_custom import MessageBoxConfirm, MessageBoxUpdate, MessageBoxWarning
 from app.common.font_manager import font_manager
-from app.common.theme import TITLE_BAR_HEIGHT, qss_color, render_qss, theme_palette
-from app.common.ui_config import apply_font_config
+from app.common.theme import theme_palette
 from app.custom_pivot import FullWidthPivot
 from app.farming_interface import FarmingInterface
 from app.language_manager import LanguageManager
@@ -56,6 +40,7 @@ from app.resource_sync_coordinator import ResourceSyncCoordinator
 from app.setting_interface import SettingInterface
 from app.team_setting_card import TeamSettingCard
 from app.tools_interface import ToolsInterface
+from app.widget.aalc_window import AALCWindow
 from app.widget.dev_watermark import DevWatermark
 from app.workers.update import UpdateThread, start_update_thread
 from module.after_completion_types import (
@@ -65,18 +50,8 @@ from module.after_completion_types import (
 )
 from module.config import cfg
 from module.logger import log
-from module.system_actions import (
-    autodaily_exit_to_after_completion_config,
-    is_exit_pending,
-    suspend_completion_actions,
-)
-from module.update.check_update import (
-    get_ready_pending_update,
-    is_update_allowed,
-    pop_release_note_for_current_version,
-    start_update,
-)
-from module.update.handoff import launch_guard
+from module.system_actions import autodaily_exit_to_after_completion_config, exit_pending, suspend_completion_actions
+from module.update.check_update import get_ready_pending_update, pop_release_note_for_current_version, start_update
 
 # WinRT toast / Win32 焦点切换存在异步回跳，这里保留一次延迟补偿。
 _FOREGROUND_RETRY_DELAY_MS = 600
@@ -101,75 +76,33 @@ class TrayRoundMenu(RoundMenu):
 
 
 # 使用无框窗口
-class MainWindow(FramelessWindow):
-    def __init__(self, argv: list[str], queued_starts: list[list[str]] | None = None):
-        super().__init__()
+class MainWindow(AALCWindow):
+    def __init__(self, argv: list[str]):
+        super().__init__(cfg.get_value("theme_mode", "AUTO"))
 
-        self._pending_start_commands = queued_starts or []
+        self._pending_start_commands: list[list[str]] = []
         self._scheduled_start_pending = False
         self._scheduled_start_command: list[str] | None = None
         self.announcement_thread: AnnouncementThread | None = None
         self.update_thread: UpdateThread | None = None
-        self._exiting = False
-        self._update_downloading = False
-        self._pending_update: str | None = None
-        self._pending_update_version = ""
         self._downloading_version = ""
-        self._auto_install_armed = False
-        self._auto_install_timer = QTimer(self)
-        self._auto_install_timer.setSingleShot(True)
-        self._auto_install_timer.timeout.connect(self._auto_install_after_script)
-        self._update_anim_phase = 0
-        self._update_anim_timer = QTimer(self)
-        self._update_anim_timer.setInterval(70)
-        self._update_anim_timer.timeout.connect(self._tick_update_status_animation)
+        self._install_timer = QTimer(self)
+        self._install_timer.timeout.connect(self._install_update)
 
-        # 应用全局字体配置
-        apply_font_config()
-
-        self.setTitleBar(FluentTitleBar(self))
-        self.titleBar.setFixedHeight(TITLE_BAR_HEIGHT)
-        self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
         self.setWindowTitle(f"Ahab Assistant Limbus Company - {cfg.version}")
         self.setObjectName("MainWindow")
-        setThemeColor("#9c080b")
         LanguageManager().register_component(self)
-
-        # Apply theme
-        setTheme(getattr(Theme, cfg.get_value("theme_mode", "AUTO"), Theme.AUTO))
-
-        # 监听主题变化
-        qconfig.themeChanged.connect(self._apply_theme_styles)
-        self._apply_theme_styles()
-
-        # 禁用最大化
-        self.titleBar.maxBtn.setHidden(True)
-        self.titleBar.maxBtn.setDisabled(True)
-        self.titleBar.setDoubleClickEnabled(False)
-        self.setResizeEnabled(False)
 
         # 进度环（用于显示下载/更新进度）
         self.progress_ring = ProgressRing(self)
         self.progress_ring.hide()
-
-        # 标题栏更新提示按钮（下载中主题色呼吸闪烁，下载完成后常亮并可点击确认更新）。
-        self.update_status_btn = QPushButton(self.titleBar)
-        self.update_status_btn.setFlat(True)
-        self.update_status_btn.setFocusPolicy(Qt.NoFocus)
-        self.update_status_btn.setFixedHeight(self.titleBar.height())
-        self.update_status_btn.clicked.connect(self._on_update_status_clicked)
-        self.update_status_btn.hide()
-        self.titleBar.hBoxLayout.insertWidget(2, self.update_status_btn, 0, Qt.AlignLeft | Qt.AlignVCenter)
 
         # 展示有可更新图片资源，默认隐藏，仅在检查到更新或同步完成后显示。
         self.resource_sync_status_label = CaptionLabel(self.titleBar)
         self.resource_sync_status_label.setTextColor(theme_palette(False).attention, theme_palette(True).attention)
         self.resource_sync_status_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.resource_sync_status_label.hide()
-        self.titleBar.hBoxLayout.insertWidget(3, self.resource_sync_status_label, 0, Qt.AlignLeft | Qt.AlignVCenter)
-
-        # 若此前已下载好高于当前版本的更新包（例如定时任务启动未在 main.py 拦截），直接展示就绪状态。
-        self.refresh_pending_update()
+        self.titleBar.hBoxLayout.insertWidget(2, self.resource_sync_status_label, 0, Qt.AlignLeft)
 
         self.resize(1080, 600)
         # 恢复窗口位置
@@ -215,7 +148,6 @@ class MainWindow(FramelessWindow):
         self.setting_interface.manualResourceSyncRequested.connect(
             self.resource_sync_coordinator.start_manual_resource_sync_check
         )
-        self.setting_interface.check_update_card.switchButton.checkedChanged.connect(self.refresh_pending_update)
         # self.team_setting = TeamSettingCard(self)
 
         # 向 pivot 添加子界面
@@ -523,10 +455,7 @@ class MainWindow(FramelessWindow):
             QTimer.singleShot(250, self._start_next_queued_command)
         elif not self._scheduled_start_pending:
             self._set_completion_actions_suspended(False)
-            if self._pending_update or self._update_downloading or self._is_checking_update():
-                self._auto_install_armed = True
-                # 留出极短窗口让 kill_signal / 关机收尾先落定，再持续等待至真正空闲后安装。
-                self._schedule_auto_install_check(500)
+            self._install_update()
 
     def _start_next_queued_command(self) -> None:
         if not self._pending_start_commands:
@@ -540,11 +469,6 @@ class MainWindow(FramelessWindow):
         self.command_start(argv)
         if self._pending_start_commands:
             self._set_completion_actions_suspended(True)
-
-    def _apply_theme_styles(self):
-        self.setStyleSheet(render_qss("MainWindow { background-color: $window; }"))
-        if hasattr(self, "update_status_btn"):
-            self._apply_update_status_style(isDarkTheme())
 
     def closeEvent(self, e):
         # 保存窗口位置
@@ -587,6 +511,7 @@ class MainWindow(FramelessWindow):
             else:
                 e.ignore()
                 return
+        exit_pending.set()
         return super().closeEvent(e)
 
     def changeEvent(self, event):
@@ -679,10 +604,7 @@ class MainWindow(FramelessWindow):
         ).exec()
 
     def connect_mediator(self):
-        # Windows 注销、关机或重启会先通知 Qt 保存会话，此时不可再拉起更新器。
-        app = QApplication.instance()
-        app.commitDataRequest.connect(lambda _session: self._mark_exiting())
-        app.aboutToQuit.connect(self._mark_exiting)
+        QApplication.instance().commitDataRequest.connect(lambda _: exit_pending.set())
 
         # 连接所有可能信号
         mediator.switch_team_setting.connect(self.add_and_switch_to_page)
@@ -690,14 +612,12 @@ class MainWindow(FramelessWindow):
         mediator.save_warning.connect(self.show_save_warning)
         mediator.tasks_warning.connect(self.show_tasks_warning)
         mediator.update_progress.connect(self.set_progress_ring)
-        mediator.download_complete.connect(self.download_and_install)
         mediator.download_finished.connect(self._on_download_finished)
         mediator.warning.connect(self.show_warning)
         mediator.hdr_warning.connect(self.show_hdr_warning)
-        mediator.kill_signal.connect(self._mark_exiting)
         # 由任务线程发起请求、由主窗口执行前台切换，避免执行层直接耦合 UI。
         mediator.request_focus.connect(self._force_foreground)
-        mediator.script_finished.connect(self._schedule_next_queued_start)
+        mediator.script_finished.connect(self._schedule_next_queued_start, Qt.QueuedConnection)
 
     def _force_foreground(self) -> None:
         """强制将 AALC 主窗口拉至前台，绕过 Windows 焦点保护。
@@ -759,245 +679,59 @@ class MainWindow(FramelessWindow):
         if url.endswith(".md"):
             self.help_interface.load_markdown(url)
 
-    def _mark_exiting(self) -> None:
-        self._exiting = True
-
-    def _is_exiting(self) -> bool:
-        return self._exiting or is_exit_pending()
-
-    def _tick_update_status_animation(self) -> None:
-        self._update_anim_phase = (self._update_anim_phase + 1) % 36
-        self._apply_update_status_style(isDarkTheme())
-
-    def _apply_update_status_style(self, is_dark: bool) -> None:
-        if not self._update_downloading and not self._pending_update:
-            self.update_status_btn.hide()
-            return
-        color = theme_palette(is_dark).attention
-        if self._update_downloading:
-            breath = 0.5 * (1.0 - math.cos(2 * math.pi * self._update_anim_phase / 36))
-            color.setAlpha(int(95 + breath * 160))
-            hover_rule = ""
-        else:
-            hover_rule = "QPushButton:hover { text-decoration: underline; }"
-        color_hex = qss_color(color)
-        self.update_status_btn.setStyleSheet(
-            f"QPushButton {{ background: transparent; border: none; font-size: 12px; "
-            f"font-weight: 600; padding: 0 4px; margin: 0; color: {color_hex}; }} {hover_rule}"
-        )
-
-    def _refresh_update_status_indicator(self) -> None:
-        if self._update_downloading:
-            ver = self._downloading_version
-            text = (
-                self.tr("发现新版本 {version}（下载中…）").format(version=ver)
-                if ver
-                else self.tr("发现新版本（下载中…）")
-            )
-            self.update_status_btn.setText(text)
-            self.update_status_btn.setToolTip(self.tr("正在后台下载更新包，请稍候…"))
-            self.update_status_btn.setCursor(Qt.ArrowCursor)
-            self._apply_update_status_style(isDarkTheme())
-            self.update_status_btn.adjustSize()
-            self.update_status_btn.setFixedHeight(self.titleBar.height())
-            self.update_status_btn.show()
-            if not self._update_anim_timer.isActive():
-                self._update_anim_timer.start()
-            return
-
-        self._update_anim_timer.stop()
-        if self._pending_update:
-            ver = self._pending_update_version
-            text = (
-                self.tr("新版本 {version} 已就绪 · 点击更新").format(version=ver)
-                if ver
-                else self.tr("新版本已就绪 · 点击更新")
-            )
-            self.update_status_btn.setText(text)
-            self.update_status_btn.setToolTip(self.tr("点击立即安装更新并重启 AALC"))
-            self.update_status_btn.setCursor(Qt.PointingHandCursor)
-            self._apply_update_status_style(isDarkTheme())
-            self.update_status_btn.adjustSize()
-            self.update_status_btn.setFixedHeight(self.titleBar.height())
-            self.update_status_btn.show()
-            return
-
-        self.update_status_btn.hide()
-
-    @Slot()
-    def refresh_pending_update(self) -> None:
-        self._pending_update, self._pending_update_version = get_ready_pending_update() or (None, "")
-        self._refresh_update_status_indicator()
-
-    def _is_checking_update(self) -> bool:
-        return self.update_thread is not None and self.update_thread.isRunning()
-
     def download_update(self, update_thread: UpdateThread):
-        if self._is_exiting() or self._update_downloading:
+        if exit_pending.is_set() or self._downloading_version:
             return
-        new_version = update_thread.new_version
-        if not is_update_allowed(new_version):
+        pending = get_ready_pending_update()
+        if pending and pending[1] == update_thread.new_version:
+            self._install_update()
             return
-        self.refresh_pending_update()
-        if self._pending_update and self._pending_update_version == new_version:
-            # 已存在同版本就绪包，直接维持标题栏高亮状态，不重复下载。
-            return
-        self._downloading_version = new_version
-        self._update_downloading = True
-        self._refresh_update_status_indicator()
+        self._downloading_version = update_thread.new_version
         start_update_thread(update_thread)
-
-    def _schedule_auto_install_check(self, delay_ms: int = 500) -> None:
-        if not self._auto_install_armed or self._is_exiting():
-            return
-        self._auto_install_timer.start(delay_ms)
-
-    def _on_background_thread_finished(self) -> None:
-        if self._auto_install_armed:
-            self._schedule_auto_install_check(100)
-
-    def _get_update_block_reason(self) -> str | None:
-        """统一判断当前是否允许立即安装更新；返回 None 表示所有任务与后台线程均已空闲。"""
-        if self._has_running_script():
-            return self.tr("当前脚本正在运行，任务结束后将自动安装更新")
-        if self._scheduled_start_pending or self._pending_start_commands:
-            return self.tr("存在排队或即将启动的自动任务，请稍候再试")
-        if self._update_downloading:
-            return self.tr("新版本更新包正在下载中，请等待下载完成后再更新")
-        if bool(self.tools_interface.tools):
-            return self.tr("请先关闭正在使用的小工具窗口后再更新")
-        if self.resource_sync_coordinator.is_busy():
-            return self.tr("图片资源同步正在进行中，请稍候再试")
-        if self.findChild(TeamSettingCard) is not None:
-            return self.tr("请先保存或关闭队伍设置后再更新")
-        # Fluent 的遮罩对话框是子控件，exec() 期间也可能不在 Qt 的顶层模态窗口列表中。
-        if QApplication.activeModalWidget() is not None or any(
-            dialog.isVisible() and dialog.isModal() for dialog in self.findChildren(QDialog)
-        ):
-            return self.tr("请先关闭当前弹窗后再更新")
-        if self._is_checking_update() or (self.announcement_thread and self.announcement_thread.isRunning()):
-            return self.tr("后台检查尚未结束，请稍候再试")
-        return None
-
-    def can_install_update_now(self) -> bool:
-        return bool(self._pending_update) and not self._is_exiting() and self._get_update_block_reason() is None
 
     @Slot()
     def _on_download_finished(self):
-        self._update_downloading = False
+        version = self._downloading_version
         self._downloading_version = ""
         self.progress_ring.hide()
-        self.refresh_pending_update()
-        if not self._pending_update:
-            self._auto_install_armed = False
-        elif self._auto_install_armed:
-            self._schedule_auto_install_check(500)
+        self._install_update(version)
 
-    @Slot(str)
-    def download_and_install(self, file_name: str):
-        # 统一在 download_finished 时从磁盘恢复就绪状态，避免信号排队期间渠道已切换。
-        log.info("更新包 %s 已下载完成，可点击标题栏立即更新，或在脚本运行结束后/下次启动时自动安装", file_name)
-
-    def _on_update_status_clicked(self) -> None:
-        if not self._pending_update or self._is_exiting():
+    def _install_update(self, version=None):
+        self._install_timer.stop()
+        if exit_pending.is_set() or self._downloading_version:
             return
-        reason = self._get_update_block_reason()
-        if reason is not None:
-            InfoBar.info(
-                title=self.tr("暂无法立即更新"),
-                content=reason,
-                orient=Qt.Horizontal,
-                isClosable=True,
-                position=InfoBarPosition.TOP,
-                duration=3000,
-                parent=self,
-            )
+        # 脚本和定时任务由队列结束时再次触发安装。
+        if self._has_running_script() or self._scheduled_start_pending or self._pending_start_commands:
+            return
+        pending = get_ready_pending_update()
+        if not pending or (version and pending[1] != version):
+            return
+        if (
+            self.resource_sync_coordinator.is_busy()
+            or self.tools_interface.tools or self.findChild(TeamSettingCard)
+            or any(dialog.isVisible() and dialog.isModal() for dialog in self.findChildren(QDialog))
+            or any(t and t.isRunning() for t in (self.update_thread, self.announcement_thread))
+        ):
+            self._install_timer.start(1000)
             return
 
-        # 手动确认接管本轮安装。弹窗的嵌套事件循环仍可处理计时器，必须先撤销。
-        self._auto_install_timer.stop()
-        self._auto_install_armed = False
-        self.ensure_window_visible()
-        ver = self._pending_update_version
-        prompt = (
-            self.tr("新版本 {version} 已下载完成，是否立即更新并重启 AALC？").format(version=ver)
-            if ver
-            else self.tr("更新包已下载完成，是否立即更新并重启 AALC？")
-        )
-        confirmed = bool(MessageBoxConfirm(self.tr("更新提醒"), prompt, self).exec())
-        if not confirmed:
-            self._auto_install_armed = False
-            self._auto_install_timer.stop()
-            return
-        if self._is_exiting() or ver != self._pending_update_version:
-            return
-        # 确认弹窗期间可能有定时任务、工具或后台检查启动，交接前再校验一次统一门禁。
-        reason = self._get_update_block_reason()
-        if reason is not None:
-            InfoBar.info(
-                title=self.tr("暂无法立即更新"),
-                content=reason,
-                orient=Qt.Horizontal,
-                isClosable=True,
-                position=InfoBarPosition.TOP,
-                duration=3000,
-                parent=self,
-            )
-            return
-        self._trigger_update_install()
-
-    def _show_post_update_release_note(self) -> None:
-        """更新完成并重启进入新版本后，首次手动启动时展示一次更新日志。"""
-        if self._is_exiting():
-            return
-        note = pop_release_note_for_current_version()
-        if note is None:
-            return
-        version, html = note
-        self.ensure_window_visible()
-        box = MessageBoxUpdate(self.tr("已更新至 {version}\n更新日志:").format(version=version), html, self)
-        box.yesButton.hide()
-        box.exec()
-
-    def _auto_install_after_script(self) -> None:
-        if not self._auto_install_armed:
-            return
-        if self._is_exiting():
-            self._auto_install_armed = False
-            log.info("即将退出或执行关机，保留已下载更新包，下次启动时将自动安装")
-            return
-        if not self._pending_update and not self._update_downloading and not self._is_checking_update():
-            self._auto_install_armed = False
-            return
-        if self._get_update_block_reason() is not None:
-            self._schedule_auto_install_check(1000)
-            return
-        self._trigger_update_install()
-
-    def _trigger_update_install(self) -> None:
-        if not self.can_install_update_now():
-            return
-        expected = (self._pending_update, self._pending_update_version)
-        self.refresh_pending_update()
-        if expected != (self._pending_update, self._pending_update_version):
-            self._auto_install_armed = False
-            log.warning("待安装包已变更或不可用，取消本轮安装")
-            return
         cfg.set_value("window_position_x", self.x())
         cfg.set_value("window_position_y", self.y())
         cfg.flush()
         try:
-            with launch_guard():
-                start_update(self._pending_update)
+            start_update(pending[0])
         except OSError as exc:
-            self._auto_install_armed = False
-            log.error(f"启动更新器失败: {exc}")
             self.show_warning(str(exc))
             return
-        self._auto_install_armed = False
-        self._mark_exiting()
-        # 交接后退出，避免更新器解压期间又启动脚本。
         QApplication.exit()
+
+    def _show_post_update_release_note(self):
+        html = pop_release_note_for_current_version()
+        if html:
+            title = self.tr("已更新至 {version}\n更新日志:").format(version=cfg.version)
+            box = MessageBoxUpdate(title, html, self)
+            box.yesButton.hide()
+            box.exec()
 
     def retranslateUi(self):
         self.pivot.setItemText("farming_interface", self.tr("一键长草"))
@@ -1009,8 +743,6 @@ class MainWindow(FramelessWindow):
             self.pivot.setItemText("team_setting", self.tr("队伍设置"))
         if hasattr(self, "resource_sync_coordinator"):
             self.resource_sync_coordinator.refresh_status_text()
-        if hasattr(self, "update_status_btn"):
-            self._refresh_update_status_indicator()
 
     def show_announcement_board(self):
         def handler_update(status):
@@ -1033,7 +765,6 @@ class MainWindow(FramelessWindow):
             self.announcement_thread = AnnouncementThread()
             # 将公告处理函数连接到更新线程的信号
             self.announcement_thread.AnnouncementSignal.connect(handler_update)
-            self.announcement_thread.finished.connect(self._on_background_thread_finished)
             # 启动公告线程
             self.announcement_thread.start()
         except Exception as e:

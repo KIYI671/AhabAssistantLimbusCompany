@@ -13,14 +13,18 @@ _ORIG_SSLKEYLOGFILE = os.environ.pop("SSLKEYLOGFILE", None)
 os.chdir(
     os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
 )
-from module.update.handoff import defer_if_installing, launch_guard, take_deferred_starts
 from utils.os_flags import IS_WINDOWS
 
-# 安装时尽早让位，在 Qt、OCR、配置加载前保存计划任务参数。
-if __name__ == "__main__" and getattr(sys, "frozen", False):
-    with launch_guard():
-        if defer_if_installing(sys.argv[1:]):
-            sys.exit(0)
+# 更新期间忽略重复启动，放行更新器完成安装后拉起的主程序。
+if __name__ == "__main__" and getattr(sys, "frozen", False) and "--updated" not in sys.argv:
+    from pathlib import Path
+
+    import psutil
+
+    root = Path.cwd()
+    updaters = {root / "AALC Updater.exe", root / "update_temp/AALC Updater.exe", root / "update_temp/AALC Updater.apply.exe"}
+    if any(Path(p.info["exe"]) in updaters for p in psutil.process_iter(["exe"]) if p.info["exe"]):
+        sys.exit(0)
 
 # 解决 Windows DPI 缩放问题
 if IS_WINDOWS:
@@ -79,9 +83,11 @@ class ArgumentSignaler(QObject):
     arguments_received = Signal(list)
 
 
-def start_socket_server(s, signaler):
+def start_socket_server(port, signaler):
     """后台线程：监听新实例发来的参数"""
-    with s:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", port))
+        s.listen(5)
         while True:
             conn, addr = s.accept()
             with conn:
@@ -113,27 +119,19 @@ if __name__ == "__main__":
     # 定义一个唯一的端口号（建议选择 1024-65535 之间的随机数）
     APP_PORT = 62333
 
-    # 导入依赖期间旧实例可能已进入更新。检查、占用监听端口、交接必须串行。
-    with launch_guard():
-        if defer_if_installing(sys.argv[1:]) or send_args_to_existing_instance(APP_PORT, sys.argv[1:]):
-            sys.exit(0)
-        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        server.bind(("127.0.0.1", APP_PORT))
-        server.listen(5)
-        deferred = take_deferred_starts()
-        if "start" in sys.argv[1:]:
-            deferred.append(sys.argv[1:])
-        startup_argv = [sys.argv[0], *deferred.pop(0)] if deferred else sys.argv
-        if getattr(sys, "frozen", False) and "start" not in startup_argv[1:]:
-            pending = get_ready_pending_update()
-            if pending is not None:
-                file_name, pending_version = pending
-                log.info(f"检测到已下载的待安装更新 {pending_version}（{file_name}），直接启动更新程序")
-                try:
-                    start_update(file_name)
-                    sys.exit(0)
-                except OSError as exc:
-                    log.error(f"启动更新器失败: {exc}")
+    # 1. 尝试发送参数给已有实例
+    if send_args_to_existing_instance(APP_PORT, sys.argv[1:]):
+        sys.exit(0)
+
+    # 定时任务先执行，普通启动直接安装已下载的更新。
+    if getattr(sys, "frozen", False) and "start" not in sys.argv[1:]:
+        pending = get_ready_pending_update()
+        if pending:
+            try:
+                start_update(pending[0])
+                sys.exit(0)
+            except OSError as exc:
+                log.error(f"启动更新器失败: {exc}")
 
     # 2. 如果发送失败，说明是第一个实例，开始初始化
     if cfg.zoom_scale != 0:
@@ -147,7 +145,7 @@ if __name__ == "__main__":
     lang_manager.reload_translator(lang)
 
     # 创建主窗口
-    ui = MainWindow(startup_argv, [[sys.argv[0], *args] for args in deferred])
+    ui = MainWindow(sys.argv)
     lang_manager.retranslate_registered()
 
     # 3. 设置参数监听信号
@@ -164,6 +162,12 @@ if __name__ == "__main__":
 
     signaler.arguments_received.connect(handle_args)
 
-    threading.Thread(target=start_socket_server, args=(server, signaler), daemon=True).start()
+    # 4. 在后台启动 Socket 服务器（非阻塞主线程）
+    # 注意：这里需要捕获 bind 异常，防止极短时间内双击导致的竞争
+    try:
+        threading.Thread(target=start_socket_server, args=(APP_PORT, signaler), daemon=True).start()
+    except OSError:
+        # 如果走到这说明刚才的 bind 突然成功了但又瞬间失败，通常直接退出即可
+        sys.exit(1)
 
     sys.exit(app.exec())

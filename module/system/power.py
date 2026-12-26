@@ -68,33 +68,28 @@ def apply_power_keep_awake(enable: bool) -> None:
         log.exception("设置防息屏状态失败")
 
 
-def run_power_action(power_action: str) -> bool:
-    """返回系统是否已接受该电源操作。"""
+def run_power_action(power_action: str) -> None:
     if power_action == POWER_ACTION_NONE:
-        return False
+        return
     if not supports_power_actions():
         log.info(f"跳过电源动作 {power_action}：当前系统暂不支持")
-        return False
+        return
     if power_action == POWER_ACTION_SLEEP:
         if run_command(["rundll32.exe", "powrprof.dll,SetSuspendState", "Sleep"]) == 0:
             log.info("已执行：睡眠")
-            return True
-        return False
+        return
     if power_action == POWER_ACTION_HIBERNATE:
         if run_command(["rundll32.exe", "powrprof.dll,SetSuspendState", "Hibernate"]) == 0:
             log.info("已执行：休眠")
-            return True
-        return False
+        return
     if power_action == POWER_ACTION_SHUTDOWN:
         if run_command(["shutdown", "/s", "/t", "30"]) == 0:
             log.info("已执行：关机（30 秒后）")
-            return True
-        return False
+        return
     if power_action == POWER_ACTION_LOCK:
         if ctypes.windll.user32.LockWorkStation() == 0:
             log.warning("执行锁屏失败：LockWorkStation 返回 0")
-            return False
-        log.info("已执行：锁屏")
-        return True
+        else:
+            log.info("已执行：锁屏")
+        return
     log.warning(f"未知电源动作: {power_action}")
-    return False

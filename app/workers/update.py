@@ -164,10 +164,9 @@ def start_update_thread(update_thread: UpdateThread) -> Thread:
             if assets_url:
                 update(
                     assets_url,
-                    version=getattr(update_thread, "new_version", ""),
-                    release_note_html=getattr(update_thread, "content", ""),
+                    version=update_thread.new_version,
+                    release_note_html=update_thread.content,
                     on_progress=mediator.update_progress.emit,
-                    on_download_complete=mediator.download_complete.emit,
                 )
         finally:
             # 地址解析失败也要恢复下载状态，统一在这里发送一次结束信号。

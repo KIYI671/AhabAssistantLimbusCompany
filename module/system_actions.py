@@ -1,6 +1,5 @@
 import os
 import threading
-import time
 from collections.abc import Iterable
 
 from module.after_completion_types import (
@@ -26,22 +25,13 @@ __all__ = [
     "autodaily_exit_to_after_completion_config",
     "execute_after_completion",
     "get_after_completion_config",
-    "is_exit_pending",
+    "exit_pending",
     "set_after_completion_config",
     "suspend_completion_actions",
 ]
 
 _completion_actions_suspended = threading.Event()
-# 脚本线程结束前发布退出意图，主窗口不能把关机倒计时当作可安装更新的空闲期。
-_exit_pending = threading.Event()
-# Windows 关机倒计时为 30 秒，留 5 秒缓冲；若用户执行 shutdown /a 取消关机，窗口期满后自动恢复。
-_SHUTDOWN_BLOCK_SECONDS = 35.0
-_shutdown_block_until = 0.0
-
-
-def is_exit_pending() -> bool:
-    """是否已触发退出 AALC 或处于关机倒计时窗口内（只读）。"""
-    return _exit_pending.is_set() or time.monotonic() < _shutdown_block_until
+exit_pending = threading.Event()
 
 
 def suspend_completion_actions(suspended: bool) -> None:
@@ -208,14 +198,11 @@ def execute_after_completion(actions: Iterable[str], power_action: str) -> bool:
             # 在 finally 中统一退出，避免提前中断后续动作执行
             continue
 
-    global _shutdown_block_until
+    if should_exit_aalc or normalized_power == POWER_ACTION_SHUTDOWN:
+        exit_pending.set()
     try:
-        power_started = run_power_action(normalized_power.value)
-        if power_started and normalized_power == POWER_ACTION_SHUTDOWN:
-            _shutdown_block_until = time.monotonic() + _SHUTDOWN_BLOCK_SECONDS
+        run_power_action(normalized_power.value)
     except Exception:
         log.exception("执行电源动作失败")
 
-    if should_exit_aalc:
-        _exit_pending.set()
     return should_exit_aalc
