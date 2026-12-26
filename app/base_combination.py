@@ -266,6 +266,7 @@ class LabelWithSpinBox(QFrame):
     ):
         super().__init__(parent)
         self.vbox_layout = QVBoxLayout(self)
+        self.vbox_layout.setContentsMargins(0, 0, 0, 0)
         self.tips = tips
         self.text = label_text
         self.label = BaseLabel(label_text)
@@ -291,8 +292,10 @@ class MirrorSpinBox(QFrame):
     ):
         super().__init__(parent)
         self.box_layout = QHBoxLayout(self)
+        self.box_layout.setContentsMargins(0, 0, 0, 0)
         self.text = label_text
         self.label = BaseLabel(label_text)
+        setFont(self.label.label, FontSize.BODY_LARGE)
         self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step, store=store)
         self.box_layout.addWidget(self.label, stretch=1)
         self.box_layout.addWidget(self.box, stretch=2)
@@ -306,7 +309,6 @@ class MirrorTeamCombination(QFrame):
         self,
         team_number: int,
         check_box_name,
-        check_box_title,
         check_box_icon: Union[str, QIcon, FluentIconBase, None],
         button_name,
         parent=None,
@@ -314,29 +316,31 @@ class MirrorTeamCombination(QFrame):
         super().__init__(parent)
         self.setObjectName(f"team_{team_number}")
 
-        self.box_text = check_box_title
-
         self.hBoxLayout = QHBoxLayout(self)
-        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self)
+        self.hBoxLayout.setContentsMargins(0, Spacing.XS, 0, Spacing.XS)
+        self.hBoxLayout.setSpacing(Spacing.S)
+        self.team_number = team_number
+        self.box = BaseCheckBox(check_box_name, check_box_icon, self._title(team_number), parent=self, center=False)
         self.button = ToSettingButton(button_name, parent=self)
 
-        self.hBoxLayout.setAlignment(Qt.AlignCenter)
-
-        self.team_number = team_number
-
         self.remark_name = LineEdit()
-        self.remark_name.setAlignment(Qt.AlignCenter)
         self.remark_name.setPlaceholderText("备注名")
-        self.remark_name.setMaximumWidth(100)
         self.remark_name.textChanged.connect(self.remark_name_changed)
 
+        # 只显示勾选后的出战顺序，不可编辑，不该抢焦点
         self.order = LineEdit()
         self.order.setAlignment(Qt.AlignCenter)
         self.order.setReadOnly(True)
-        self.order.setMaximumWidth(60)
+        self.order.setFocusPolicy(Qt.NoFocus)
+        self.order.setPlaceholderText("-")
+        self.order.setFixedWidth(48)
+        self.order.setToolTip(self.tr("出战顺序"))
+        self.order.installEventFilter(ToolTipFilter(self.order, showDelay=300, position=ToolTipPosition.TOP))
+        # 设置按钮默认比输入框高，一行里要一样高
+        self.button.button.setFixedHeight(self.remark_name.maximumHeight())
 
         self.hBoxLayout.addWidget(self.box)
-        self.hBoxLayout.addWidget(self.remark_name)
+        self.hBoxLayout.addWidget(self.remark_name, 1)
         self.hBoxLayout.addWidget(self.order)
         self.hBoxLayout.addWidget(self.button)
 
@@ -346,6 +350,7 @@ class MirrorTeamCombination(QFrame):
         self.button.paste_settings.triggered.connect(self.paste_team_settings)
 
         self.refresh_remark_name()
+        self.retranslateUi()
 
     def copy_team_settings(self):
         setting = cfg.config.teams[f"{self.team_number}"].model_dump_json()
@@ -450,17 +455,21 @@ class MirrorTeamCombination(QFrame):
 
     def retranslateUi(self):
         self.remark_name.setPlaceholderText(self.tr("备注名"))
+        self.order.setToolTip(self.tr("出战顺序"))
         self.button.retranslateUi()
-        if self.team_number == 1:
-            self.box.check_box.setText(self.tr(self.box_text))
-        elif self.team_number <= 9:
-            text = self.box_text[:-1]
-            box_text = f"{self.tr(text)}{self.team_number}"
-            self.box.check_box.setText(box_text)
-        else:
-            text = self.box_text[:-2]
-            box_text = f"{self.tr(text)}{self.team_number}"
-            self.box.check_box.setText(box_text)
+        self.box.check_box.setText(self._title(self.team_number))
+        # 编队号最多两位；一位数的行也按两位数留宽，各行勾选框一样宽，右边的输入框才对得齐。
+        # 最小宽设在外层：勾选框自己的最小宽会在重新套用 QSS 时被 min-width 盖掉。
+        # 量文字用 TextShowMnemonic，和 QCheckBox.sizeHint 一样，否则差 1px 的取整
+        metrics = self.box.check_box.fontMetrics()
+        two_digits, current = (
+            metrics.size(Qt.TextFlag.TextShowMnemonic, text).width()
+            for text in (self._title(10), self.box.check_box.text())
+        )
+        self.box.setMinimumWidth(self.box.sizeHint().width() + max(0, two_digits - current))
+
+    def _title(self, team_number: int) -> str:
+        return self.tr("编队{0}").format(team_number)
 
     def retranslateTempUi(self, message_box: MessageBoxEdit):
         message_box.retranslateUi()

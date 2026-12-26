@@ -6,7 +6,10 @@ from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QGridLayout,
     QHBoxLayout,
+    QSizePolicy,
+    QStackedWidget,
     QStyle,
     QStyleOptionButton,
     QVBoxLayout,
@@ -51,6 +54,7 @@ from app.common.log_dispatcher import ui_log_dispatcher
 from app.common.theme import Spacing, render_qss_pair
 from app.language_manager import LanguageManager
 from app.page_card import (
+    PageCard,
     PageDailyTask,
     PageGetPrize,
     PageLunacyToEnkephalin,
@@ -193,7 +197,7 @@ _LOG_TEXT_EDIT_QSS = """
     PlainTextEdit, PlainTextEdit:hover, PlainTextEdit:focus {
         color: $text_secondary;
         background-color: transparent;
-        border: 1px solid $border;
+        border: 1px solid transparent;
         padding: $spacing_m;
     }
 """
@@ -395,11 +399,7 @@ class FarmingInterface(QWidget):
         self.hbox_layout.setContentsMargins(0, 0, 0, 0)
         self.hbox_layout.setSpacing(Spacing.L)
         self.hbox_layout_left = QVBoxLayout()
-        self.hbox_layout_center = QVBoxLayout()
         self.hbox_layout_right = QVBoxLayout()
-        self.hbox_layout.addLayout(self.hbox_layout_left, stretch=3)
-        self.hbox_layout.addLayout(self.hbox_layout_center, stretch=4)
-        self.hbox_layout.addLayout(self.hbox_layout_right, stretch=3)
 
         """
         self.setWidget(self.scroll_widget)
@@ -412,8 +412,11 @@ class FarmingInterface(QWidget):
         self.interface_right = FarmingInterfaceRight()
         self.listener = None
         self.hbox_layout_left.addWidget(self.interface_left)
-        self.hbox_layout_center.addWidget(self.interface_center)
         self.hbox_layout_right.addWidget(self.interface_right)
+        # 左右两栏各占一个顶部 Tab 宽，中间占两个
+        self.hbox_layout.addLayout(self.hbox_layout_left, stretch=1)
+        self.hbox_layout.addWidget(self.interface_center, stretch=2)
+        self.hbox_layout.addLayout(self.hbox_layout_right, stretch=1)
         # self.setStyleSheet("border: 1px solid black;")
         # 启动快捷键监听
 
@@ -889,6 +892,11 @@ class FarmingInterfaceLeft(QWidget):
         self.sync_pause_resume_button()
 
 
+# 中间栏宽两个顶部 Tab，按 1/8 个 Tab 分成三列，中间一列 1.25 个 Tab 宽。常规/高级切换和设置页放在中间一列，
+# 镜牢页一行放的控件多，横跨三列
+_COLUMN_EIGHTHS = (3, 10, 3)
+
+
 class FarmingInterfaceCenter(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
@@ -905,9 +913,17 @@ class FarmingInterfaceCenter(QWidget):
 
     def __init_widget(self):
         # self.setting_box = CardWidget()
-        self.vbox = QVBoxLayout(self)
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(0)
+        # 和镜牢页列表下面几个控件之间的间距一致
+        self.grid.setVerticalSpacing(Spacing.M)
+        for column, eighths in enumerate(_COLUMN_EIGHTHS):
+            self.grid.setColumnStretch(column, eighths)
+        self.grid.setRowStretch(0, 1)
 
         self.setting_page = PopUpAniStackedWidget(self)
+        self.pivot_stack = QStackedWidget(self)
 
     def __init_card(self):
         self.set_windows = PageSetWindows(self)
@@ -922,8 +938,35 @@ class FarmingInterfaceCenter(QWidget):
         self.setting_page.addWidget(self.get_reward)
         self.setting_page.addWidget(self.buy_enkephalin)
         self.setting_page.addWidget(self.mirror)
-        self.vbox.addWidget(self.setting_page)
+        for page in (self.set_windows, self.daily_task, self.get_reward, self.buy_enkephalin, self.mirror):
+            self.pivot_stack.addWidget(page.pivot)
+        self.setting_page.currentChanged.connect(self.pivot_stack.setCurrentIndex)
+        pivot_row = QVBoxLayout()
+        left, _, right, _ = PageCard.CONTENT_MARGINS
+        pivot_row.setContentsMargins(left, 0, right, 0)
+        pivot_row.addWidget(self.pivot_stack)
+        self.grid.addLayout(pivot_row, 1, 1)
+        self.setting_page.currentChanged.connect(self._fit_page_columns)
+        self._fit_page_columns()
         # self.setting_box.setLayout(self.vbox)
+
+    def _fit_page_columns(self):
+        current = self.setting_page.currentWidget()
+        pages = [self.setting_page.widget(i) for i in range(self.setting_page.count())]
+        # QStackedWidget 的最小宽取所有页里最大的；镜牢页不显示时不算它，否则会把中间一列撑宽
+        policy = self.mirror.sizePolicy()
+        policy.setHorizontalPolicy(
+            QSizePolicy.Policy.Preferred if current is self.mirror else QSizePolicy.Policy.Ignored
+        )
+        self.mirror.setSizePolicy(policy)
+        # 窗口窄到放不下时，中间一列按最宽的非镜牢页放宽；切到镜牢页也保持这个宽度，常规/高级切换才不变宽窄
+        widest = max(page.minimumSizeHint().width() for page in pages if page is not self.mirror)
+        self.grid.setColumnMinimumWidth(1, widest)
+        self.grid.removeWidget(self.setting_page)
+        if current is self.mirror:
+            self.grid.addWidget(self.setting_page, 0, 0, 1, len(_COLUMN_EIGHTHS))
+        else:
+            self.grid.addWidget(self.setting_page, 0, 1)
 
     def __init_setting(self):
         self.setting_page.setCurrentIndex(cfg.get_value("default_page"))
@@ -948,15 +991,17 @@ class FarmingInterfaceCenter(QWidget):
         self.get_reward.retranslateUi()
         self.buy_enkephalin.retranslateUi()
         self.mirror.retranslateUi()
+        self._fit_page_columns()
 
 
-class FarmingInterfaceRight(QWidget):
+class FarmingInterfaceRight(BaseSettingLayout):
     def __init__(self, parent=None):
-        super().__init__(parent=parent)
-
-        self.__init_widget()
-        self.__init_card()
-        self.__init_layout()
+        super().__init__(box_type=2, parent=parent)
+        self.setContentsMargins(0, 0, 0, 0)
+        self.scroll_log_edit = PlainTextEdit()
+        self.scroll_log_edit.setReadOnly(True)
+        self.scroll_log_edit.setMaximumBlockCount(ui_log_dispatcher.max_lines)
+        self.add(self.scroll_log_edit)
 
         self._apply_theme_style()
         self._connect_log_stream()
@@ -965,21 +1010,9 @@ class FarmingInterfaceRight(QWidget):
         LanguageManager().register_component(self)
         self.retranslateUi()
 
-    def __init_widget(self):
-        self.main_layout = QVBoxLayout(self)
-        self.main_layout.setContentsMargins(0, 0, 0, 0)
-
-    def __init_card(self):
-        self.scroll_log_edit = PlainTextEdit()
-        self.scroll_log_edit.setReadOnly(True)
-        self.scroll_log_edit.setMaximumBlockCount(ui_log_dispatcher.max_lines)
-
     def _apply_theme_style(self):
         setCustomStyleSheet(self.scroll_log_edit, *render_qss_pair(_LOG_TEXT_EDIT_QSS))
         self.scroll_log_edit.layer.hide()  # 隐藏指示线
-
-    def __init_layout(self):
-        self.main_layout.addWidget(self.scroll_log_edit)
 
     def _connect_log_stream(self):
         ui_log_dispatcher.new_lines.connect(self._handle_new_lines)
