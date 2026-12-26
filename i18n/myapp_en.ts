@@ -2069,6 +2069,12 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
         <source>存在未保存的队伍设置</source>
         <translation>You have unsaved team settings.</translation>
     </message>
+    <message>
+        <source>已更新至 {version}
+更新日志:</source>
+        <translation>Updated to {version}
+Changelog:</translation>
+    </message>
 </context>
 <context>
     <name>MessageBoxConfirm</name>

@@ -15,6 +15,17 @@ os.chdir(
 )
 from utils.os_flags import IS_WINDOWS
 
+# 更新期间忽略重复启动，放行更新器完成安装后拉起的主程序。
+if __name__ == "__main__" and getattr(sys, "frozen", False) and "--updated" not in sys.argv:
+    from pathlib import Path
+
+    import psutil
+
+    root = Path.cwd()
+    updaters = {root / "AALC Updater.exe", root / "update_temp/AALC Updater.exe", root / "update_temp/AALC Updater.apply.exe"}
+    if any(Path(p.info["exe"]) in updaters for p in psutil.process_iter(["exe"]) if p.info["exe"]):
+        sys.exit(0)
+
 # 解决 Windows DPI 缩放问题
 if IS_WINDOWS:
     from ctypes import c_void_p, windll
@@ -51,6 +62,7 @@ if IS_WINDOWS:
 from app.language_manager import LanguageManager
 from app.my_app import MainWindow
 from module.config import cfg
+from module.update.check_update import get_ready_pending_update, start_update
 
 if IS_WINDOWS and not pyuac.isUserAdmin():
     try:
@@ -110,6 +122,16 @@ if __name__ == "__main__":
     # 1. 尝试发送参数给已有实例
     if send_args_to_existing_instance(APP_PORT, sys.argv[1:]):
         sys.exit(0)
+
+    # 定时任务先执行，普通启动直接安装已下载的更新。
+    if getattr(sys, "frozen", False) and "start" not in sys.argv[1:]:
+        pending = get_ready_pending_update()
+        if pending:
+            try:
+                start_update(pending[0])
+                sys.exit(0)
+            except OSError as exc:
+                log.error(f"启动更新器失败: {exc}")
 
     # 2. 如果发送失败，说明是第一个实例，开始初始化
     if cfg.zoom_scale != 0:

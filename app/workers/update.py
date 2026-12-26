@@ -7,7 +7,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, QThread, Signal
 from qfluentwidgets import InfoBarPosition
 
 from app import mediator
-from app.card.messagebox_custom import BaseInfoBar, MessageBoxUpdate
+from app.card.messagebox_custom import BaseInfoBar
 from module.config import cfg
 from module.decorator.decorator import begin_and_finish_time_log
 from module.update.check_update import (
@@ -94,20 +94,8 @@ def handle_update_status(
 ):
     """根据更新状态执行默认的界面提示逻辑。"""
     if status == UpdateStatus.UPDATE_AVAILABLE:
-        if not show_update_dialog:
-            return
-
-        # 联网检查期间用户可能移动了窗口，创建模态弹窗前再校正一次位置。
-        window = self.window()
-        ensure_visible = getattr(window, "ensure_window_visible", None)
-        if callable(ensure_visible):
-            ensure_visible()
-
-        messages_box = MessageBoxUpdate(update_thread.title, update_thread.content, window)
-        if messages_box.exec():
-            assets_url = update_thread.get_assets_url()
-            if assets_url:
-                start_update_thread(assets_url)
+        if show_update_dialog:
+            self.window().download_update(update_thread)
     elif status == UpdateStatus.SUCCESS:
         if not show_success:
             return
@@ -167,16 +155,23 @@ def check_update(
     update_thread.start()
 
 
-def start_update_thread(assets_url: str) -> Thread:
-    """在单独的线程中启动更新下载功能。"""
-    thread = Thread(
-        target=update,
-        args=(assets_url,),
-        kwargs={
-            "on_progress": mediator.update_progress.emit,
-            "on_download_complete": mediator.download_complete.emit,
-            "on_download_finished": mediator.download_finished.emit,
-        },
-    )
+def start_update_thread(update_thread: UpdateThread) -> Thread:
+    """在后台解析下载地址并下载更新包，退出时不等待网络请求。"""
+
+    def download():
+        try:
+            assets_url = update_thread.get_assets_url()
+            if assets_url:
+                update(
+                    assets_url,
+                    version=update_thread.new_version,
+                    release_note_html=update_thread.content,
+                    on_progress=mediator.update_progress.emit,
+                )
+        finally:
+            # 地址解析失败也要恢复下载状态，统一在这里发送一次结束信号。
+            mediator.download_finished.emit()
+
+    thread = Thread(target=download, daemon=True)
     thread.start()
     return thread

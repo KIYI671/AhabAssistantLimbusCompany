@@ -1,7 +1,6 @@
 import ctypes
 import os
 import re
-import subprocess
 import sys
 from enum import Enum
 
@@ -12,10 +11,12 @@ from PySide6.QtCore import (
     Qt,
     QThread,
     QTimer,
+    Slot,
 )
 from PySide6.QtGui import QAction, QCursor, QIcon
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QHBoxLayout,
     QLabel,
     QStackedWidget,
@@ -23,25 +24,14 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from qfluentwidgets import (
-    CaptionLabel,
-    FluentTitleBar,
-    ProgressRing,
-    RoundMenu,
-    Theme,
-    qconfig,
-    setTheme,
-    setThemeColor,
-)
-from qfluentwidgets.components.widgets.frameless_window import FramelessWindow
+from qfluentwidgets import CaptionLabel, ProgressRing, RoundMenu
 from qframelesswindow.titlebar.title_bar_buttons import TitleBarButtonState
 
 from app import AnnouncementStatus, mediator
 from app.announcement_board import AnnouncementBoard, AnnouncementThread
-from app.card.messagebox_custom import MessageBoxConfirm, MessageBoxWarning
+from app.card.messagebox_custom import MessageBoxConfirm, MessageBoxUpdate, MessageBoxWarning
 from app.common.font_manager import font_manager
-from app.common.theme import TITLE_BAR_HEIGHT, render_qss, theme_palette
-from app.common.ui_config import apply_font_config
+from app.common.theme import theme_palette
 from app.custom_pivot import FullWidthPivot
 from app.farming_interface import FarmingInterface
 from app.language_manager import LanguageManager
@@ -50,7 +40,9 @@ from app.resource_sync_coordinator import ResourceSyncCoordinator
 from app.setting_interface import SettingInterface
 from app.team_setting_card import TeamSettingCard
 from app.tools_interface import ToolsInterface
+from app.widget.aalc_window import AALCWindow
 from app.widget.dev_watermark import DevWatermark
+from app.workers.update import UpdateThread, start_update_thread
 from module.after_completion_types import (
     LEGACY_AFTER_COMPLETION_TO_CONFIG,
     POWER_ACTION_NONE,
@@ -58,7 +50,8 @@ from module.after_completion_types import (
 )
 from module.config import cfg
 from module.logger import log
-from module.system_actions import autodaily_exit_to_after_completion_config, suspend_completion_actions
+from module.system_actions import autodaily_exit_to_after_completion_config, exit_pending, suspend_completion_actions
+from module.update.check_update import get_ready_pending_update, pop_release_note_for_current_version, start_update
 
 # WinRT toast / Win32 焦点切换存在异步回跳，这里保留一次延迟补偿。
 _FOREGROUND_RETRY_DELAY_MS = 600
@@ -83,37 +76,22 @@ class TrayRoundMenu(RoundMenu):
 
 
 # 使用无框窗口
-class MainWindow(FramelessWindow):
+class MainWindow(AALCWindow):
     def __init__(self, argv: list[str]):
-        super().__init__()
+        super().__init__(cfg.get_value("theme_mode", "AUTO"))
 
         self._pending_start_commands: list[list[str]] = []
         self._scheduled_start_pending = False
         self._scheduled_start_command: list[str] | None = None
+        self.announcement_thread: AnnouncementThread | None = None
+        self.update_thread: UpdateThread | None = None
+        self._downloading_version = ""
+        self._install_timer = QTimer(self)
+        self._install_timer.timeout.connect(self._install_update)
 
-        # 应用全局字体配置
-        apply_font_config()
-
-        self.setTitleBar(FluentTitleBar(self))
-        self.titleBar.setFixedHeight(TITLE_BAR_HEIGHT)
-        self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
         self.setWindowTitle(f"Ahab Assistant Limbus Company - {cfg.version}")
         self.setObjectName("MainWindow")
-        setThemeColor("#9c080b")
         LanguageManager().register_component(self)
-
-        # Apply theme
-        setTheme(getattr(Theme, cfg.get_value("theme_mode", "AUTO"), Theme.AUTO))
-
-        # 监听主题变化
-        qconfig.themeChanged.connect(self._apply_theme_styles)
-        self._apply_theme_styles()
-
-        # 禁用最大化
-        self.titleBar.maxBtn.setHidden(True)
-        self.titleBar.maxBtn.setDisabled(True)
-        self.titleBar.setDoubleClickEnabled(False)
-        self.setResizeEnabled(False)
 
         # 进度环（用于显示下载/更新进度）
         self.progress_ring = ProgressRing(self)
@@ -278,6 +256,8 @@ class MainWindow(FramelessWindow):
 
         self.show_announcement_board()
         self.command_start(argv)
+        if not self._is_start_command(argv):
+            QTimer.singleShot(0, self._show_post_update_release_note)
 
     def _has_running_script(self) -> bool:
         """判断当前是否存在正在运行的主脚本任务。
@@ -475,6 +455,7 @@ class MainWindow(FramelessWindow):
             QTimer.singleShot(250, self._start_next_queued_command)
         elif not self._scheduled_start_pending:
             self._set_completion_actions_suspended(False)
+            self._install_update()
 
     def _start_next_queued_command(self) -> None:
         if not self._pending_start_commands:
@@ -488,9 +469,6 @@ class MainWindow(FramelessWindow):
         self.command_start(argv)
         if self._pending_start_commands:
             self._set_completion_actions_suspended(True)
-
-    def _apply_theme_styles(self):
-        self.setStyleSheet(render_qss("MainWindow { background-color: $window; }"))
 
     def closeEvent(self, e):
         # 保存窗口位置
@@ -533,6 +511,7 @@ class MainWindow(FramelessWindow):
             else:
                 e.ignore()
                 return
+        exit_pending.set()
         return super().closeEvent(e)
 
     def changeEvent(self, event):
@@ -625,20 +604,20 @@ class MainWindow(FramelessWindow):
         ).exec()
 
     def connect_mediator(self):
+        QApplication.instance().commitDataRequest.connect(lambda _: exit_pending.set())
+
         # 连接所有可能信号
         mediator.switch_team_setting.connect(self.add_and_switch_to_page)
         mediator.close_setting.connect(self.close_setting_page)
         mediator.save_warning.connect(self.show_save_warning)
         mediator.tasks_warning.connect(self.show_tasks_warning)
         mediator.update_progress.connect(self.set_progress_ring)
-        mediator.download_complete.connect(self.download_and_install)
-        # 下载结束（成功/失败/取消）后隐藏进度环，避免其以最终百分比常驻遮挡界面
-        mediator.download_finished.connect(self.progress_ring.hide)
+        mediator.download_finished.connect(self._on_download_finished)
         mediator.warning.connect(self.show_warning)
         mediator.hdr_warning.connect(self.show_hdr_warning)
         # 由任务线程发起请求、由主窗口执行前台切换，避免执行层直接耦合 UI。
         mediator.request_focus.connect(self._force_foreground)
-        mediator.script_finished.connect(self._schedule_next_queued_start)
+        mediator.script_finished.connect(self._schedule_next_queued_start, Qt.QueuedConnection)
 
     def _force_foreground(self) -> None:
         """强制将 AALC 主窗口拉至前台，绕过 Windows 焦点保护。
@@ -700,12 +679,59 @@ class MainWindow(FramelessWindow):
         if url.endswith(".md"):
             self.help_interface.load_markdown(url)
 
-    def download_and_install(self, file_name):
-        messages_box = MessageBoxConfirm(self.tr("更新提醒"), self.tr("下载已经完成，是否开始更新"), self.window())
-        if messages_box.exec():
-            source_file = os.path.abspath("./AALC Updater.exe")
-            assert_name = file_name
-            subprocess.Popen([source_file, assert_name], creationflags=subprocess.DETACHED_PROCESS)
+    def download_update(self, update_thread: UpdateThread):
+        if exit_pending.is_set() or self._downloading_version:
+            return
+        pending = get_ready_pending_update()
+        if pending and pending[1] == update_thread.new_version:
+            self._install_update()
+            return
+        self._downloading_version = update_thread.new_version
+        start_update_thread(update_thread)
+
+    @Slot()
+    def _on_download_finished(self):
+        version = self._downloading_version
+        self._downloading_version = ""
+        self.progress_ring.hide()
+        self._install_update(version)
+
+    def _install_update(self, version=None):
+        self._install_timer.stop()
+        if exit_pending.is_set() or self._downloading_version:
+            return
+        # 脚本和定时任务由队列结束时再次触发安装。
+        if self._has_running_script() or self._scheduled_start_pending or self._pending_start_commands:
+            return
+        pending = get_ready_pending_update()
+        if not pending or (version and pending[1] != version):
+            return
+        if (
+            self.resource_sync_coordinator.is_busy()
+            or self.tools_interface.tools or self.findChild(TeamSettingCard)
+            or any(dialog.isVisible() and dialog.isModal() for dialog in self.findChildren(QDialog))
+            or any(t and t.isRunning() for t in (self.update_thread, self.announcement_thread))
+        ):
+            self._install_timer.start(1000)
+            return
+
+        cfg.set_value("window_position_x", self.x())
+        cfg.set_value("window_position_y", self.y())
+        cfg.flush()
+        try:
+            start_update(pending[0])
+        except OSError as exc:
+            self.show_warning(str(exc))
+            return
+        QApplication.exit()
+
+    def _show_post_update_release_note(self):
+        html = pop_release_note_for_current_version()
+        if html:
+            title = self.tr("已更新至 {version}\n更新日志:").format(version=cfg.version)
+            box = MessageBoxUpdate(title, html, self)
+            box.yesButton.hide()
+            box.exec()
 
     def retranslateUi(self):
         self.pivot.setItemText("farming_interface", self.tr("一键长草"))

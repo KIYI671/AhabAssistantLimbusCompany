@@ -25,11 +25,13 @@ __all__ = [
     "autodaily_exit_to_after_completion_config",
     "execute_after_completion",
     "get_after_completion_config",
+    "exit_pending",
     "set_after_completion_config",
     "suspend_completion_actions",
 ]
 
 _completion_actions_suspended = threading.Event()
+exit_pending = threading.Event()
 
 
 def suspend_completion_actions(suspended: bool) -> None:
@@ -196,6 +198,8 @@ def execute_after_completion(actions: Iterable[str], power_action: str) -> bool:
             # 在 finally 中统一退出，避免提前中断后续动作执行
             continue
 
+    if should_exit_aalc or normalized_power == POWER_ACTION_SHUTDOWN:
+        exit_pending.set()
     try:
         run_power_action(normalized_power.value)
     except Exception:

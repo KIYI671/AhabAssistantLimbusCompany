@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import subprocess
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import quote, urlparse
 
@@ -287,26 +289,62 @@ def _resolve_download_filename(assets_url: str) -> str:
     return file_name
 
 
-def _download_file(
-    assets_url: str,
-    file_name: str,
-    on_progress: Callable[[int], None] | None,
-) -> None:
-    with requests.get(assets_url, stream=True, timeout=10) as response:
-        response.raise_for_status()
-        total_size = int(response.headers.get("content-length", 0))
-        downloaded = 0
-        os.makedirs("update_temp", exist_ok=True)
-        file_path = os.path.join("update_temp", file_name)
+_TEMP = Path("update_temp")
+_PENDING = _TEMP / "pending_update.json"
+_NOTE = _TEMP / "release_note.json"
 
-        with open(file_path, "wb") as f:
-            for chunk in response.iter_content(chunk_size=1024):
-                if not chunk:
-                    continue
-                f.write(chunk)
-                downloaded += len(chunk)
-                if total_size > 0 and on_progress is not None:
-                    on_progress(int(downloaded / total_size * 100))
+
+def _download_file(assets_url: str, file_name: str, on_progress: Callable[[int], None] | None) -> None:
+    _TEMP.mkdir(exist_ok=True)
+    partial = _TEMP / (file_name + ".downloading")
+    try:
+        with requests.get(assets_url, stream=True, timeout=10) as response:
+            response.raise_for_status()
+            if response.status_code == 206:
+                raise ValueError("服务器只返回了部分更新包")
+            size = 0 if response.headers.get("content-encoding") else int(response.headers.get("content-length", 0))
+            received = 0
+            with partial.open("wb") as f:
+                for chunk in response.iter_content(chunk_size=65536):
+                    received += f.write(chunk)
+                    if size and on_progress:
+                        on_progress(received * 100 // size)
+            if not received or (size and received != size):
+                raise ValueError("更新包下载不完整")
+        partial.replace(_TEMP / file_name)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def _read_record(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def get_ready_pending_update() -> tuple[str, str] | None:
+    record = _read_record(_PENDING)
+    try:
+        name, version = record["file_name"], record["version"]
+        newer = parse(str(version).lstrip("Vv"))
+        if newer.is_prerelease and not cfg.update_prerelease_enable:
+            return None
+        if name in ("AALC.7z", "AALC.zip") and (_TEMP / name).is_file() and newer > parse(cfg.version.lstrip("Vv")):
+            return name, version
+    except (KeyError, ValueError):
+        pass
+    return None
+
+
+def pop_release_note_for_current_version() -> str:
+    record = _read_record(_NOTE)
+    if record:
+        _NOTE.unlink(missing_ok=True)
+        if record.get("version") == cfg.version:
+            return record.get("html", "")
+    return ""
 
 
 def _extract_ocr_archive(file_name: str) -> bool:
@@ -331,6 +369,8 @@ def _extract_ocr_archive(file_name: str) -> bool:
 def update(
     assets_url: str,
     *,
+    version: str = "",
+    release_note_html: str = "",
     on_progress: Callable[[int], None] | None = None,
     on_download_complete: Callable[[str], None] | None = None,
     on_download_finished: Callable[[], None] | None = None,
@@ -340,17 +380,21 @@ def update(
         log.error("更新失败：获取的URL无效 ")
         return None
 
-    file_name = _resolve_download_filename(assets_url)
-    log.info(f"正在下载 {file_name} ...")
-
     try:
+        file_name = _resolve_download_filename(assets_url)
+        if version and "OCR" not in file_name:
+            file_name = "AALC.7z" if "7z" in file_name else "AALC.zip"
+            _PENDING.unlink(missing_ok=True)
+        log.info(f"正在下载 {file_name} ...")
         _download_file(assets_url, file_name, on_progress)
-        log.info("下载进度100%")
         if "OCR" in file_name:
             return _extract_ocr_archive(file_name)
+        if version:
+            record = {"file_name": file_name, "version": version, "html": release_note_html}
+            _PENDING.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
         if on_download_complete is not None:
             on_download_complete(file_name)
-    except requests.exceptions.RequestException as e:
+    except (requests.exceptions.RequestException, ValueError) as e:
         log.error(f"下载失败，请检查网络: {e}")
     except OSError as e:
         log.error(f"文件操作失败: {e}")
@@ -361,6 +405,9 @@ def update(
     return None
 
 
-def start_update(assert_name: str) -> None:
-    source_file = os.path.abspath("./AALC Updater.exe")
-    subprocess.Popen([source_file, assert_name], creationflags=subprocess.DETACHED_PROCESS)
+def start_update(file_name: str) -> None:
+    subprocess.Popen(
+        [os.path.abspath("AALC Updater.exe"), file_name],
+        creationflags=subprocess.DETACHED_PROCESS,
+        env={**os.environ, "AALC_THEME": cfg.get_value("theme_mode", "AUTO")},
+    )
