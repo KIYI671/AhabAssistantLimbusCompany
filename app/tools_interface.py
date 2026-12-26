@@ -11,6 +11,7 @@ from qfluentwidgets import FluentIcon as FIF
 
 from app.base_combination import BasePushSettingCard, BaseSettingCardGroup
 from app.card.messagebox_custom import BaseInfoBar
+from app.common.theme import Spacing
 from app.language_manager import LanguageManager
 from app.tools import manager as tool_manager
 
@@ -33,6 +34,8 @@ class ToolsInterface(ScrollArea):
         self.scroll_widget = QWidget()
         self.scroll_widget.setObjectName("scrollWidget")
         self.expand_layout = ExpandLayout(self.scroll_widget)
+        # 右边距给悬浮滚动条留位置
+        self.expand_layout.setContentsMargins(0, 0, Spacing.L, Spacing.L)
         self.setWidgetResizable(True)
 
     def __init_card(self):
@@ -46,6 +49,7 @@ class ToolsInterface(ScrollArea):
                 "这只是一个为你自动按下P键和Enter键的小工具，不要怀抱太多期待",
             ),
             parent=self.tools_group,
+            running_text=QT_TRANSLATE_NOOP("BasePushSettingCard", "运行中"),
         )
         self.auto_production_card = BasePushSettingCard(
             QT_TRANSLATE_NOOP("BasePushSettingCard", "运行"),
@@ -53,6 +57,7 @@ class ToolsInterface(ScrollArea):
             QT_TRANSLATE_NOOP("BasePushSettingCard", "自动体力换饼"),
             QT_TRANSLATE_NOOP("BasePushSettingCard", "辅助自动换饼小工具，防止体力溢出"),
             parent=self.tools_group,
+            running_text=QT_TRANSLATE_NOOP("BasePushSettingCard", "运行中"),
         )
         self.schemacraft_card = BasePushSettingCard(
             QT_TRANSLATE_NOOP("BasePushSettingCard", "运行"),
@@ -60,6 +65,7 @@ class ToolsInterface(ScrollArea):
             QT_TRANSLATE_NOOP("BasePushSettingCard", "图式构筑"),
             QT_TRANSLATE_NOOP("BasePushSettingCard", "击败第一层首领后结算图式构筑通行证经验，并自动重开"),
             parent=self.tools_group,
+            running_text=QT_TRANSLATE_NOOP("BasePushSettingCard", "运行中"),
         )
         self.get_screenshot_card = BasePushSettingCard(
             QT_TRANSLATE_NOOP("BasePushSettingCard", "运行"),
@@ -67,6 +73,7 @@ class ToolsInterface(ScrollArea):
             QT_TRANSLATE_NOOP("BasePushSettingCard", "截图小工具"),
             QT_TRANSLATE_NOOP("BasePushSettingCard", "辅助截图小工具"),
             parent=self.tools_group,
+            running_text=QT_TRANSLATE_NOOP("BasePushSettingCard", "运行中"),
         )
 
     def __initLayout(self):
@@ -109,9 +116,9 @@ class ToolsInterface(ScrollArea):
             tool.w.can_start = lambda: not self.window()._has_running_script() and not (
                 self.tools.keys() - {"schemacraft"}
             )
-        self._update_running_button(card)
+        card.update_button(is_running=True)
         tool.w.destroyed.connect(lambda _: self.tools.pop(tool_name, None))
-        tool.w.destroyed.connect(lambda _: self._restore_button_style(card))
+        tool.w.destroyed.connect(lambda _: card.update_button(is_running=False))
         if tool_name == "screenshot":
             tool.w.on_saved_timestr.connect(self._onScreenshotToolButtonPressed)
         if isinstance(tool.w, QThread):
@@ -120,14 +127,6 @@ class ToolsInterface(ScrollArea):
     def schemacraft_running(self) -> bool:
         tool = self.tools.get("schemacraft")
         return tool is not None and tool.w is not None and tool.w.is_running()
-
-    def _update_running_button(self, card: BasePushSettingCard):
-        card.button.setText(QT_TRANSLATE_NOOP("BasePushSettingCard", "运行中"))
-        card.update_button(is_running=True)
-
-    def _restore_button_style(self, card: BasePushSettingCard):
-        card.button.setText(QT_TRANSLATE_NOOP("BasePushSettingCard", "运行"))
-        card.update_button(is_running=False)
 
     def _onScreenshotToolButtonPressed(self, time_str: str):
         title = QT_TRANSLATE_NOOP("BaseInfoBar", "截图完成")

@@ -6,7 +6,12 @@ from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QGridLayout,
     QHBoxLayout,
+    QSizePolicy,
+    QStackedWidget,
+    QStyle,
+    QStyleOptionButton,
     QVBoxLayout,
     QWidget,
 )
@@ -14,7 +19,10 @@ from qfluentwidgets import (
     BodyLabel,
     CheckBox,
     ComboBox,
+    FluentIcon,
     FlyoutViewBase,
+    HorizontalSeparator,
+    IconWidget,
     PlainTextEdit,
     PopUpAniStackedWidget,
     PrimaryPushButton,
@@ -28,10 +36,17 @@ from qfluentwidgets import (
 )
 
 from app import mediator, page_name_and_index, task_check_box, toggle_button_group
-from app.base_combination import CheckBoxWithButton
+from app.base_combination import (
+    TASK_ROW_HEIGHT,
+    TASK_ROW_MARGINS,
+    CheckBoxWithButton,
+    fit_task_row_button,
+)
 from app.base_tools import (
     BaseLabel,
     BaseSettingLayout,
+    ChangePageButton,
+    HoverRow,
     NormalTextButton,
     ToSettingButton,
 )
@@ -39,6 +54,7 @@ from app.common.log_dispatcher import ui_log_dispatcher
 from app.common.theme import Spacing, render_qss_pair
 from app.language_manager import LanguageManager
 from app.page_card import (
+    PageCard,
     PageDailyTask,
     PageGetPrize,
     PageLunacyToEnkephalin,
@@ -99,8 +115,8 @@ class AfterCompletionActionEditor(FlyoutViewBase):
         self._button_save_default = QT_TRANSLATE_NOOP("AfterCompletionActionEditor", "保存为默认")
 
         self.vbox = QVBoxLayout(self)
-        self.vbox.setSpacing(10)
-        self.vbox.setContentsMargins(18, 14, 18, 14)
+        self.vbox.setSpacing(Spacing.S)
+        self.vbox.setContentsMargins(Spacing.L, Spacing.M, Spacing.L, Spacing.M)
 
         self.label_actions = BodyLabel(self._title_actions)
         self.vbox.addWidget(self.label_actions)
@@ -112,6 +128,8 @@ class AfterCompletionActionEditor(FlyoutViewBase):
         self.vbox.addWidget(self.box_exit_emulator)
         self.vbox.addWidget(self.box_exit_aalc)
 
+        # 组内（标题和它的选项、选项之间）间距 S，两组之间多留一个 S
+        self.vbox.addSpacing(Spacing.S)
         self.label_power = BodyLabel(self._title_power)
         self.vbox.addWidget(self.label_power)
 
@@ -119,6 +137,9 @@ class AfterCompletionActionEditor(FlyoutViewBase):
         self.power_combo.addItems([self.tr(text) for text, _ in self._power_items])
         self.vbox.addWidget(self.power_combo)
 
+        # 弹窗比内容高，多出来的高度放在按钮上面；不放的话会分给两个标题，标题和选项之间就空出一大块
+        self.vbox.addSpacing(Spacing.S)
+        self.vbox.addStretch(1)
         self.button_row = QHBoxLayout()
         self.button_apply = PushButton(self._button_apply_once, self)
         self.button_save = PrimaryPushButton(self._button_save_default, self)
@@ -220,24 +241,23 @@ class AfterCompletionSelector(SimpleCardWidget):
         )
 
         self.hbox = QHBoxLayout(self)
-        self.hbox.setContentsMargins(Spacing.S, Spacing.XS, Spacing.S, Spacing.XS)
+        self.hbox.setContentsMargins(Spacing.L, Spacing.S, Spacing.S, Spacing.S)
         self.hbox.setSpacing(Spacing.S)
 
         self.summary = BodyLabel("", self)
         self.summary.setWordWrap(True)
         self.edit_button = PushButton(self._edit_button_text, self)
-        self.edit_button.setFixedWidth(72)
+        self.edit_button.setMinimumWidth(72)
 
         self.hbox.addWidget(self.summary, stretch=1)
         self.hbox.addWidget(self.edit_button)
-        self.setMinimumWidth(280)
         self._editor_dialog = None
 
         if cfg.get_value("keep_after_completion", False) is False:
             self._set_after_completion_config([], POWER_ACTION_NONE, persist=False)
 
         self.edit_button.installEventFilter(ToolTipFilter(self))
-        self.summary.installEventFilter(ToolTipFilter(self.summary, position=ToolTipPosition.BOTTOM))
+        self.summary.installEventFilter(ToolTipFilter(self.summary, position=ToolTipPosition.TOP))
 
         self.edit_button.clicked.connect(self._show_editor)
         # 抑制状态决定摘要口径，必须在首次 refresh_from_config 之前就绪。
@@ -380,12 +400,10 @@ class FarmingInterface(QWidget):
         super().__init__(parent=parent)
         # objectName 由 addSubInterface 设置，这里不需要设置
         self.hbox_layout = QHBoxLayout(self)
+        self.hbox_layout.setContentsMargins(0, 0, 0, 0)
+        self.hbox_layout.setSpacing(Spacing.L)
         self.hbox_layout_left = QVBoxLayout()
-        self.hbox_layout_center = QVBoxLayout()
         self.hbox_layout_right = QVBoxLayout()
-        self.hbox_layout.addLayout(self.hbox_layout_left, stretch=3)
-        self.hbox_layout.addLayout(self.hbox_layout_center, stretch=4)
-        self.hbox_layout.addLayout(self.hbox_layout_right, stretch=3)
 
         """
         self.setWidget(self.scroll_widget)
@@ -398,8 +416,11 @@ class FarmingInterface(QWidget):
         self.interface_right = FarmingInterfaceRight()
         self.listener = None
         self.hbox_layout_left.addWidget(self.interface_left)
-        self.hbox_layout_center.addWidget(self.interface_center)
         self.hbox_layout_right.addWidget(self.interface_right)
+        # 左右两栏各占一个顶部 Tab 宽，中间占两个
+        self.hbox_layout.addLayout(self.hbox_layout_left, stretch=1)
+        self.hbox_layout.addWidget(self.interface_center, stretch=2)
+        self.hbox_layout.addLayout(self.hbox_layout_right, stretch=1)
         # self.setStyleSheet("border: 1px solid black;")
         # 启动快捷键监听
 
@@ -455,21 +476,25 @@ class FarmingInterfaceLeft(QWidget):
 
     def __init_widget(self):
         self.hbox_layout = QVBoxLayout(self)
+        self.hbox_layout.setContentsMargins(0, 0, 0, 0)
         self.setting_layout = QVBoxLayout()
+        self.setting_layout.setContentsMargins(Spacing.XS, Spacing.XS, Spacing.XS, Spacing.XS)
         self.setting_options = QVBoxLayout()
-        self.setting_options.setSpacing(10)
+        self.setting_options.setSpacing(0)
 
         self.setting_box = BaseSettingLayout()
         self.setting_box.setLayout(self.setting_layout)
 
     def __init_card(self):
-        self.set_windows = CheckBoxWithButton(
-            "set_windows",
-            QT_TRANSLATE_NOOP("CheckBoxWithButton", "窗口设置"),
-            None,
-            "set_windows",
-        )
-        self.set_windows.set_box_enabled(False)
+        # 窗口设置是每次运行都做的全局设置，不是可勾选的任务；它的 ChangePageButton 要最先建，
+        # default_page 按 toggle_button_group 的插入顺序取按钮
+        self.window_setting_row = HoverRow()
+        self.window_setting_label = BaseLabel(QT_TRANSLATE_NOOP("BaseLabel", "窗口设置"))
+        self.window_setting_label.hBoxLayout.setContentsMargins(0, 0, 0, 0)
+        self.window_setting_icon = IconWidget(FluentIcon.APPLICATION)
+        self.window_setting_separator = HorizontalSeparator()
+        self.resonate_separator = HorizontalSeparator()
+        self.window_setting_button = ChangePageButton("set_windows")
 
         self.daily_task = CheckBoxWithButton(
             "daily_task",
@@ -500,10 +525,9 @@ class FarmingInterfaceLeft(QWidget):
             "resonate_with_Ahab",
             QT_TRANSLATE_NOOP("CheckBoxWithButton", "亚哈共鸣"),
             None,
-            "resonate_with_Ahab",
+            None,
+            tips=QT_TRANSLATE_NOOP("CheckBoxWithButton", "都是你的错，以实玛利！"),
         )
-
-        self.resonate_with_Ahab.button.setEnabled(False)
 
         self.select_all = NormalTextButton(QT_TRANSLATE_NOOP("NormalTextButton", "全选"), "select_all")
         self.select_all.clicked.connect(self.select_all_function)
@@ -512,8 +536,10 @@ class FarmingInterfaceLeft(QWidget):
         self.clear_all.clicked.connect(self.clear_all_function)
 
         self.then = BaseLabel(QT_TRANSLATE_NOOP("BaseLabel", "之后"))
+        self.then.hBoxLayout.setContentsMargins(0, 0, 0, 0)
 
-        self.after_completion_selector = AfterCompletionSelector(self)
+        # 不传 parent：Tab 顺序按 parent 关系建立的先后，传了会排在任务列表前面
+        self.after_completion_selector = AfterCompletionSelector()
         self.link_start_button = NormalTextButton("Link Start!", "link_start", 0)
         self.link_start_button.clicked.connect(self.start_and_stop_tasks)
         self.link_start_button.button.setMinimumSize(130, 70)
@@ -530,13 +556,37 @@ class FarmingInterfaceLeft(QWidget):
         self.pause_resume_button.button.setFont(font)
 
     def __init_layout(self):
-        self.setting_options.addWidget(self.set_windows)
+        self.window_setting_row.setFixedHeight(TASK_ROW_HEIGHT)
+        fit_task_row_button(self.window_setting_button.button)
+        row = QHBoxLayout(self.window_setting_row)
+        row.setContentsMargins(*TASK_ROW_MARGINS)
+        row.setSpacing(0)
+        # 图标放在勾选框的位置、和方框一样大，文字和下面各任务的文字对齐
+        check_box = self.daily_task.box.check_box
+        option = QStyleOptionButton()
+        check_box.initStyleOption(option)
+        indicator = check_box.style().subElementRect(QStyle.SE_CheckBoxIndicator, option, check_box)
+        text = check_box.style().subElementRect(QStyle.SE_CheckBoxContents, option, check_box)
+        self.window_setting_icon.setFixedSize(indicator.size())
+        row.addSpacing(indicator.left())
+        row.addWidget(self.window_setting_icon)
+        row.addSpacing(text.left() - indicator.right() - 1)
+        row.addWidget(self.window_setting_label, 1)
+        row.addWidget(self.window_setting_button)
+        # 两条分割线外的窗口设置和亚哈共鸣每次运行都生效，不算任务、不参与排序，也不归全选/清空管
+        self.setting_options.addWidget(self.window_setting_row)
+        self.setting_options.addSpacing(Spacing.XS)
+        self.setting_options.addWidget(self.window_setting_separator)
+        self.setting_options.addSpacing(Spacing.XS)
         self.setting_options.addWidget(self.daily_task)
         self.setting_options.addWidget(self.get_reward)
         self.setting_options.addWidget(self.buy_enkephalin)
         self.setting_options.addWidget(self.mirror)
-        self.setting_options.addWidget(self.resonate_with_Ahab)
         self.setting_layout.addLayout(self.setting_options)
+        self.setting_layout.addStretch(1)
+        self.setting_layout.addWidget(self.resonate_separator)
+        self.setting_layout.addSpacing(Spacing.XS)
+        self.setting_layout.addWidget(self.resonate_with_Ahab)
 
         self.hbox_button = QHBoxLayout()
         self.hbox_button.addWidget(self.select_all)
@@ -545,6 +595,7 @@ class FarmingInterfaceLeft(QWidget):
         self.setting_layout.addLayout(self.hbox_button)
 
         self.hbox_layout.addWidget(self.setting_box)
+        self.hbox_layout.addSpacing(Spacing.S)
         self.hbox_layout.addWidget(self.then)
         self.hbox_layout.addWidget(self.after_completion_selector)
         self.action_button_layout = QHBoxLayout()
@@ -554,12 +605,12 @@ class FarmingInterfaceLeft(QWidget):
 
     @staticmethod
     def select_all_function():
-        for check_box in task_check_box[:5]:
+        for check_box in task_check_box[:4]:
             check_box.setChecked(True)
 
     @staticmethod
     def clear_all_function():
-        for check_box in task_check_box[1:5]:
+        for check_box in task_check_box[:4]:
             check_box.setChecked(False)
 
     def stop_AALC(self):
@@ -744,8 +795,6 @@ class FarmingInterfaceLeft(QWidget):
             # 跳过非 QWidget 类型的子对象（如信号、槽等）
             if not isinstance(child, QWidget):
                 continue
-            if child.objectName() == "set_windows":
-                continue
             # 检查是否为目标控件类型
             if isinstance(
                 child,
@@ -829,7 +878,7 @@ class FarmingInterfaceLeft(QWidget):
         mediator.script_finished.connect(self._on_script_finished)
 
     def retranslateUi(self):
-        self.set_windows.retranslateUi()
+        self.window_setting_label.retranslateUi()
         self.daily_task.retranslateUi()
         self.get_reward.retranslateUi()
         self.buy_enkephalin.retranslateUi()
@@ -841,6 +890,11 @@ class FarmingInterfaceLeft(QWidget):
         self.select_all.retranslateUi()
         self.clear_all.retranslateUi()
         self.sync_pause_resume_button()
+
+
+# 中间栏宽两个顶部 Tab，按 1/8 个 Tab 分成三列，中间一列 1.25 个 Tab 宽。常规/高级切换和设置页放在中间一列，
+# 镜牢页一行放的控件多，横跨三列
+_COLUMN_EIGHTHS = (3, 10, 3)
 
 
 class FarmingInterfaceCenter(QWidget):
@@ -859,9 +913,17 @@ class FarmingInterfaceCenter(QWidget):
 
     def __init_widget(self):
         # self.setting_box = CardWidget()
-        self.vbox = QVBoxLayout(self)
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(0)
+        # 和镜牢页列表下面几个控件之间的间距一致
+        self.grid.setVerticalSpacing(Spacing.M)
+        for column, eighths in enumerate(_COLUMN_EIGHTHS):
+            self.grid.setColumnStretch(column, eighths)
+        self.grid.setRowStretch(0, 1)
 
         self.setting_page = PopUpAniStackedWidget(self)
+        self.pivot_stack = QStackedWidget(self)
 
     def __init_card(self):
         self.set_windows = PageSetWindows(self)
@@ -876,8 +938,35 @@ class FarmingInterfaceCenter(QWidget):
         self.setting_page.addWidget(self.get_reward)
         self.setting_page.addWidget(self.buy_enkephalin)
         self.setting_page.addWidget(self.mirror)
-        self.vbox.addWidget(self.setting_page)
+        for page in (self.set_windows, self.daily_task, self.get_reward, self.buy_enkephalin, self.mirror):
+            self.pivot_stack.addWidget(page.pivot)
+        self.setting_page.currentChanged.connect(self.pivot_stack.setCurrentIndex)
+        pivot_row = QVBoxLayout()
+        left, _, right, _ = PageCard.CONTENT_MARGINS
+        pivot_row.setContentsMargins(left, 0, right, 0)
+        pivot_row.addWidget(self.pivot_stack)
+        self.grid.addLayout(pivot_row, 1, 1)
+        self.setting_page.currentChanged.connect(self._fit_page_columns)
+        self._fit_page_columns()
         # self.setting_box.setLayout(self.vbox)
+
+    def _fit_page_columns(self):
+        current = self.setting_page.currentWidget()
+        pages = [self.setting_page.widget(i) for i in range(self.setting_page.count())]
+        # QStackedWidget 的最小宽取所有页里最大的；镜牢页不显示时不算它，否则会把中间一列撑宽
+        policy = self.mirror.sizePolicy()
+        policy.setHorizontalPolicy(
+            QSizePolicy.Policy.Preferred if current is self.mirror else QSizePolicy.Policy.Ignored
+        )
+        self.mirror.setSizePolicy(policy)
+        # 窗口窄到放不下时，中间一列按最宽的非镜牢页放宽；切到镜牢页也保持这个宽度，常规/高级切换才不变宽窄
+        widest = max(page.minimumSizeHint().width() for page in pages if page is not self.mirror)
+        self.grid.setColumnMinimumWidth(1, widest)
+        self.grid.removeWidget(self.setting_page)
+        if current is self.mirror:
+            self.grid.addWidget(self.setting_page, 0, 0, 1, len(_COLUMN_EIGHTHS))
+        else:
+            self.grid.addWidget(self.setting_page, 0, 1)
 
     def __init_setting(self):
         self.setting_page.setCurrentIndex(cfg.get_value("default_page"))
@@ -902,6 +991,7 @@ class FarmingInterfaceCenter(QWidget):
         self.get_reward.retranslateUi()
         self.buy_enkephalin.retranslateUi()
         self.mirror.retranslateUi()
+        self._fit_page_columns()
 
 
 class FarmingInterfaceRight(QWidget):
@@ -916,8 +1006,12 @@ class FarmingInterfaceRight(QWidget):
         self._connect_log_stream()
         self._bootstrap_log_history()
 
+        LanguageManager().register_component(self)
+        self.retranslateUi()
+
     def __init_widget(self):
         self.main_layout = QVBoxLayout(self)
+        self.main_layout.setContentsMargins(0, 0, 0, 0)
 
     def __init_card(self):
         self.scroll_log_edit = PlainTextEdit()
@@ -955,6 +1049,9 @@ class FarmingInterfaceRight(QWidget):
 
     def _handle_log_cleared(self):
         self.scroll_log_edit.clear()
+
+    def retranslateUi(self):
+        self.scroll_log_edit.setPlaceholderText(self.tr("任务开始后，日志显示在这里"))
 
 
 if __name__ == "__main__":
