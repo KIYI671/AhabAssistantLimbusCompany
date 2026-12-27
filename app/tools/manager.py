@@ -10,7 +10,7 @@ from app.tools.schemacraft import SchemacraftTool
 from app.tools.screenshot import ScreenshotGet
 from module.logger import log
 
-ToolName = Literal["battle", "production", "schemacraft", "screenshot"]
+ToolName = Literal["battle", "production", "schemacraft", "screenshot", "curriculum"]
 
 
 class ToolManager:
@@ -45,6 +45,10 @@ class ToolManager:
                     self.w = SchemacraftTool()
                 elif self.tool == "screenshot":
                     self.w = ScreenshotGet()
+                elif self.tool == "curriculum":
+                    from app.tools.curriculum import CurriculumTool
+
+                    self.w = CurriculumTool()
                 if self.w is None:
                     log.error(f"工具 {self.tool} 未能成功启动")
                     self.initialized = None  # 失败返回
