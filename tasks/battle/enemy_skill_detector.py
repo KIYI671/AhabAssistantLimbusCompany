@@ -32,19 +32,19 @@ def _templates(scale, shrink):
     # 在缩小图上先大致找位置，尺寸不用准备得太多，可以省些计算时间。
     coarse_widths = sorted({max(4, round(w * scale / shrink)) for w in (30, 34, 38, 42, 46)})
     bank = []
+    def resized(raw_img, width):
+        """把当前素材改成指定宽度，高度跟着调整，保持图案不变形。"""
+        height = max(4, round(raw_img.shape[0] * width / raw_img.shape[1]))
+        return cv2.resize(raw_img, (width, height), interpolation=cv2.INTER_AREA)
+
     # 2. 依次读取素材，并和截图一样转成灰度图。
     folder = Path("assets/images/default/share/battle/creature_parts")
     for path in sorted(folder.glob("*.png")):
         with Image.open(path) as image:
             raw = np.array(image.convert("L"))
 
-        def resized(width):
-            """把当前素材改成指定宽度，高度跟着调整，保持图案不变形。"""
-            height = max(4, round(raw.shape[0] * width / raw.shape[1]))
-            return cv2.resize(raw, (width, height), interpolation=cv2.INTER_AREA)
-
         # 3. 将素材名称和两套尺寸放在一起，后续查找时直接取用。
-        bank.append((path.stem, [resized(w) for w in widths], [resized(w) for w in coarse_widths]))
+        bank.append((path.stem, [resized(raw, w) for w in widths], [resized(raw, w) for w in coarse_widths]))
     # 素材缺失就明确报错，方便与“画面里没找到目标”区分。
     if not bank:
         raise FileNotFoundError(f"缺少技能部位模板：{folder}")

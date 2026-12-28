@@ -1,9 +1,6 @@
-import os
-
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, QTimer
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QApplication,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -28,7 +25,27 @@ from qfluentwidgets import (
 )
 from qfluentwidgets import FluentIcon as FIF
 
-from app import *
+from app import (
+    after_fuse_level_IV,
+    all_checkbox_config_name,
+    all_combobox_config_name,
+    all_sinners_name,
+    all_systems,
+    all_systems_name,
+    all_teams,
+    fixed_team_use,
+    mediator,
+    mirror_floor_options,
+    refresh_count_options,
+    reward_cards,
+    second_system_mode,
+    second_systems,
+    shop_strategy,
+    shopping_strategy,
+    skill_replacement_mode,
+    skill_replacement_sinner,
+    start_gift,
+)
 from app.base_combination import (
     CheckBoxWithComboBox,
     LabelWithComboBox,
@@ -1059,6 +1076,7 @@ class CustomizeSettingsModule(QFrame):
 
     def _apply_total_cost_style(self):
         from qfluentwidgets import setCustomStyleSheet
+
         from app.starlight_bonus import _register_custom_style_widget
 
         _register_custom_style_widget(self.starlight_total_cost_label)

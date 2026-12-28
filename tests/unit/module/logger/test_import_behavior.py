@@ -30,3 +30,23 @@ def test_importing_logger_package_does_not_import_qt_logger_module() -> None:
     assert logger_package.log is logging.getLogger("AALC")
     assert "module.logger.my_log" not in sys.modules
     assert py_side_modules() == py_side_before
+
+
+def test_my_log_formatter_tolerates_cross_drive_paths() -> None:
+    my_log = importlib.import_module("module.logger.my_log")
+
+    formatter = my_log.TranslationFormatter("%(pathname)s:%(message)s", no_color=True)
+    formatter.project_root = Path("Z:/other_drive/workdir")
+    record = logging.LogRecord(
+        name="AALC",
+        level=logging.INFO,
+        pathname="C:/repo/module/config/config.py",
+        lineno=10,
+        msg="cross-drive",
+        args=(),
+        exc_info=None,
+    )
+
+    formatted = formatter.format(record)
+    assert "cross-drive" in formatted
+    assert "config.py" in formatted

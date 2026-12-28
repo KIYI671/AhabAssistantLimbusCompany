@@ -3,13 +3,21 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QWidget
 from qfluentwidgets import SegmentedWidget, setCustomStyleSheet, themeColor
 
-from app.common.theme import theme_palette
-from app.common.ui_config import SEGMENTED_WIDGET_QSS
+from app.common.theme import Radius, theme_palette
 
 if TYPE_CHECKING:
     from PySide6.QtGui import QPaintEvent
+
+# qfluentwidgets SegmentedWidget 自带底色和边框，关掉后只保留 paintEvent 自绘的外框
+_QSS = """
+    SegmentedWidget {
+        background: transparent;
+        border: none;
+    }
+"""
 
 
 class CustomSegmentedWidget(SegmentedWidget):
@@ -21,12 +29,12 @@ class CustomSegmentedWidget(SegmentedWidget):
 
     def _apply_style(self):
         """应用自定义 QSS 样式。"""
-        setCustomStyleSheet(self, SEGMENTED_WIDGET_QSS, SEGMENTED_WIDGET_QSS)
+        setCustomStyleSheet(self, _QSS, _QSS)
 
     def paintEvent(self, e: "QPaintEvent"):
         """自定义绘制：外框 + 分割线 + 选中高亮滑块。"""
-        # 先调用父类的 paintEvent（保留动画等行为）
-        super().paintEvent(e)
+        # 跳过 SegmentedWidget 默认背景与底部短条，避免被自绘外框和滑块重复覆盖
+        QWidget.paintEvent(self, e)
 
         # 验证是否有项目
         if not hasattr(self, "items") or not self.items:
@@ -41,7 +49,7 @@ class CustomSegmentedWidget(SegmentedWidget):
         painter.setPen(QPen(p.border, 1))
         painter.setBrush(p.fill_subtle)
         rect_all = self.rect().adjusted(1, 1, -1, -1)
-        painter.drawRoundedRect(rect_all, 6.0, 6.0)
+        painter.drawRoundedRect(rect_all, Radius.CONTROL, Radius.CONTROL)
 
         # 2. 绘制分割线
         items = list(self.items.values())
@@ -67,7 +75,7 @@ class CustomSegmentedWidget(SegmentedWidget):
         is_right_edge = slidex + item.width() >= self.rect().right() - 2
 
         path = QPainterPath()
-        radius = 6.0
+        radius = float(Radius.CONTROL)
 
         if is_left_edge and is_right_edge:
             path.addRoundedRect(rect_active, radius, radius)

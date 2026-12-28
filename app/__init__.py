@@ -2,8 +2,8 @@ from enum import Enum
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP
 
+# 不要在此导入 module.config：main.py 会先导入 app.common.log_dispatcher 再挂日志 handler。
 from app.mediator import Mediator
-from module.config import cfg
 
 mediator = Mediator()
 

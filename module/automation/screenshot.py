@@ -1,16 +1,22 @@
+import os
 import time
-from ctypes import windll
 
 import pyautogui
-import pywintypes
-import win32gui
-import win32ui
 from PIL import Image
 
 from module.config import cfg
 from module.game_and_screen import screen
 from module.logger import log
 from module.my_error.my_error import userStopError, withOutGameWinError
+from utils.os_flags import IS_WINDOWS
+
+if IS_WINDOWS:
+    from ctypes import windll
+
+    import pywintypes
+    import win32gui
+    import win32process
+    import win32ui
 
 
 class ScreenShot:
@@ -101,8 +107,6 @@ class ScreenShot:
         )
 
         # 转换成PIL图像（需要 pywin32）
-        import win32ui
-
         bmp = win32ui.CreateBitmapFromHandle(hbitmap)
         bmpinfo = bmp.GetInfo()
         bmpstr = bmp.GetBitmapBits(True)
@@ -236,10 +240,6 @@ class ScreenShot:
 
         except (pywintypes.error, withOutGameWinError) as e:
             log.error(f"后台截图报错: {e}，尝试重启游戏")
-            import os
-
-            import win32process
-
             try:
                 _, pid = win32process.GetWindowThreadProcessId(screen.handle.hwnd)
                 os.system(f"taskkill /F /PID {pid}")

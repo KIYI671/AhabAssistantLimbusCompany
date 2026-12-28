@@ -1,10 +1,12 @@
 from typing import List, Optional
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class TeamSetting(BaseModel):
     """单个队伍设置"""
+
+    model_config = ConfigDict(validate_assignment=True)
 
     team_system: int = 0
     """队伍使用的体系"""
@@ -192,20 +194,23 @@ class TeamSetting(BaseModel):
     team_code: str = ""
     """编队码字符串"""
 
-    total_mirror_time_hard: List[float] = [0.0, 0.0, 0.0]
+    total_mirror_time_hard: list[float] = [0.0, 0.0, 0.0]
     """困难镜牢总用时"""
 
     mirror_hard_count: int = 0
     """困难镜牢次数"""
 
-    total_mirror_time_normal: List[float] = [0.0, 0.0, 0.0]
+    total_mirror_time_normal: list[float] = [0.0, 0.0, 0.0]
     """普通镜牢总用时"""
 
     mirror_normal_count: int = 0
     """普通镜牢次数"""
 
+
 class ConfigModel(BaseModel):
     """配置模型"""
+
+    model_config = ConfigDict(validate_assignment=True)
 
     config_version: int
     """配置文件版本号（时间戳）"""

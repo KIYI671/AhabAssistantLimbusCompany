@@ -2,22 +2,22 @@
 
 from __future__ import annotations
 
+import hashlib
+import shutil
 from dataclasses import dataclass, field
 from enum import Enum
-import hashlib
 from pathlib import Path
-import shutil
 from typing import Callable
 from urllib.parse import quote, urljoin
 
 import requests
 
 from module.logger import log
-from utils.file_utils import sha256_file
 from module.resource_sync.manifest import ResourceFileEntry, ResourceManifest, ResourcePackageEntry
 from module.resource_sync.source import ResourceSource, get_default_sources
 from module.resource_sync.state import LOCAL_STATE_PATH, ResourceSyncState
 from utils.archive_7z import extract_7z_archive
+from utils.file_utils import sha256_file
 
 # 默认的本地图片资源目录。
 DEFAULT_LOCAL_IMAGES_DIR = Path("assets/images")
@@ -90,6 +90,16 @@ class ResourceApplyResult:
     deleted_count: int
     # 最终落盘的本地状态。
     state: ResourceSyncState
+
+
+@dataclass(slots=True)
+class ResourceCheckPayload:
+    """承载检查与规划阶段返回的完整结果。"""
+
+    # 远端检查结果，包含资源源、清单版本与状态说明。
+    check_result: ResourceCheckResult
+    # 同步计划，仅在远端存在清单时生成。
+    sync_plan: ResourceSyncPlan | None = None
 
 
 @dataclass(slots=True)
@@ -580,6 +590,40 @@ class ResourceSyncService:
         except Exception as exc:
             # 刷新缓存失败不应阻塞同步主流程，因此仅记录调试日志。
             log.debug(f"刷新运行时图片缓存时出现非阻塞错误: {exc}")
+
+    @staticmethod
+    def map_apply_progress(current_step: int, total_steps: int) -> int:
+        """将应用阶段的步骤进度映射到 30 到 100 区间。"""
+        if total_steps <= 0:
+            return 100
+        ratio = current_step / total_steps
+        return 30 + round(ratio * 70)
+
+    def check_and_plan(
+        self,
+        preferred_source: str,
+        *,
+        emit_mid_progress: bool = False,
+        progress_callback: Callable[[int], None] | None = None,
+    ) -> ResourceCheckPayload:
+        """执行远端检查与本地漂移比对，必要时将状态提升为可更新。"""
+        local_state = self.load_state()
+        if progress_callback is not None:
+            progress_callback(5)
+        check_result = self.check_for_updates(preferred_source, state=local_state)
+        if emit_mid_progress and progress_callback is not None:
+            progress_callback(15)
+
+        sync_plan: ResourceSyncPlan | None = None
+        if check_result.remote_manifest is not None:
+            sync_plan = self.build_sync_plan(check_result.remote_manifest)
+            if check_result.status is ResourceCheckStatus.UP_TO_DATE and sync_plan.has_changes:
+                check_result.status = ResourceCheckStatus.UPDATE_AVAILABLE
+                check_result.message = "本地图片资源与远端清单不一致"
+
+        if progress_callback is not None:
+            progress_callback(30)
+        return ResourceCheckPayload(check_result=check_result, sync_plan=sync_plan)
 
     def apply_sync_plan(
         self,

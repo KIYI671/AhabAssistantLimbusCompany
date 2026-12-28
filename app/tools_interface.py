@@ -12,7 +12,7 @@ from qfluentwidgets import FluentIcon as FIF
 from app.base_combination import BasePushSettingCard, BaseSettingCardGroup
 from app.card.messagebox_custom import BaseInfoBar
 from app.language_manager import LanguageManager
-from tasks import tools
+from app.tools import manager as tool_manager
 
 
 class ToolsInterface(ScrollArea):
@@ -23,9 +23,9 @@ class ToolsInterface(ScrollArea):
         self.__init_widget()
         self.__init_card()
         self.__initLayout()
-        self.set_style_sheet()  # 设置滚动区域和内容容器的透明背景，使显示主窗口背景色
         self.__connect_signal()
         self.setWidget(self.scroll_widget)
+        self.enableTransparentBackground()  # 设置滚动区域和内容容器的透明背景，使显示主窗口背景色
 
         LanguageManager().register_component(self)
 
@@ -77,17 +77,6 @@ class ToolsInterface(ScrollArea):
 
         self.expand_layout.addWidget(self.tools_group)
 
-    def set_style_sheet(self):
-        self.setStyleSheet("""
-                SettingInterface, #scrollWidget {
-                    background-color: transparent;
-                }
-                QScrollArea {
-                    background-color: transparent;
-                    border: none;
-                }
-            """)
-
     def __connect_signal(self):
         self.auto_battle_card.clicked.connect(
             lambda: self._tool_start(
@@ -108,7 +97,7 @@ class ToolsInterface(ScrollArea):
             return
         if self.schemacraft_running():
             return
-        tool = tools.start(tool_name)
+        tool = tool_manager.start(tool_name)
         self.tools[tool_name] = tool
         while tool.initialized is False:
             QApplication.processEvents()

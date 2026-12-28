@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "uv.lock"
+      - "scripts/export-requirements-from-uv-lock.py"
 
 jobs:
   export-dependencies:
