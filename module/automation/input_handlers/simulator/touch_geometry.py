@@ -119,7 +119,6 @@ class TouchGeometry:
         return min(max(x, 0), width - 1), min(max(y, 0), height - 1)
 
     def to_touch(self, x: float, y: float) -> tuple[int, int]:
-        x, y = self.clamp(x, y)
         scale_x = (self.touch_max_x + 1) / self.natural_width
         scale_y = (self.touch_max_y + 1) / self.natural_height
         raw_x, raw_y = {
