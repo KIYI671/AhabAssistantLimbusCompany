@@ -5,6 +5,7 @@ from module.automation import auto
 from module.config import cfg
 from module.decorator.decorator import begin_and_finish_time_log
 from module.logger import log
+from module.my_error.my_error import unableToFindTeamError
 
 WINDOWS_ORDERED_TEAM_PAGE_SWIPE_DISTANCE = 400
 NAMED_TEAM_PAGE_SWIPE_DISTANCE = 385
@@ -14,6 +15,7 @@ ORDERED_TEAM_COUNT = 40
 ORDERED_TEAM_VISIBLE_ROWS = 6
 ORDERED_TEAM_ROW_HEIGHT = 72.5
 SIMULATOR_ORDERED_TEAM_PAGE_SWIPE_DISTANCE = 375
+MUMU_TEAM_SCROLL_LEFT_OFFSET = 102  # 1440p 下从选队点击点到列表左侧空白的距离
 ORDERED_TEAM_LAST_PAGE_INDEX = (ORDERED_TEAM_COUNT - 1) // ORDERED_TEAM_PAGE_SIZE
 ORDERED_TEAM_LAST_PAGE_START = ORDERED_TEAM_COUNT - ORDERED_TEAM_VISIBLE_ROWS + 1
 ORDERED_TEAM_BOTTOM_PAGE_OFFSET = ORDERED_TEAM_ROW_HEIGHT / 2
@@ -101,6 +103,18 @@ def _team_list_reset_swipe_count(reset_distance, scale):
     return ceil(scroll_extent / max(reset_distance, 1))
 
 
+def _mumu_team_list_at_top(position, scale):
+    """列表未回顶时，首行上方会显示浅色的向上三角。"""
+    screenshot = auto.take_screenshot()
+    if screenshot is None:
+        return False
+    x = round(position[0] + 12 * scale)
+    y = round(position[1] + 33 * scale)
+    radius = max(1, round(2 * scale))
+    arrow = screenshot.crop((x - radius, y - radius, x + radius, y + radius))
+    return sum(arrow.tobytes()) / (arrow.width * arrow.height) < 160
+
+
 def _ordered_team_location(num):
     page_count = (num - 1) // ORDERED_TEAM_PAGE_SIZE
     logical_page_start = page_count * ORDERED_TEAM_PAGE_SIZE + 1
@@ -133,24 +147,34 @@ def select_battle_team(num):
         auto.mouse_click(1, 1)
         my_position[0] += position[0]
         my_position[1] += position[1]
-        auto.mouse_click(my_position[0], my_position[1])
+        # MuMu 的预点击和滑动都落在列表左侧空白处，避免误选或长按拖走编队。
+        scroll_x = my_position[0]
+        is_mumu = cfg.simulator and getattr(cfg, "simulator_type", 10) == 0
+        if is_mumu:
+            scroll_x -= MUMU_TEAM_SCROLL_LEFT_OFFSET * scale
+        auto.mouse_click(scroll_x, my_position[1])
         sleep(0.5)
         reset_distance = _team_list_reset_swipe_distance(
             my_position[1], cfg.set_win_size, scale
         )
         reset_swipe_count = _team_list_reset_swipe_count(reset_distance, scale)
-        for _ in range(reset_swipe_count):
-            auto.mouse_swipe_for_team_scroll(
-                my_position[0], my_position[1], dy=reset_distance, duration=0.3
-            )
-        sleep(0.75)
+        for attempt in range(2):
+            if attempt:
+                log.warning("MuMu 编队列表未确认回顶，重试回顶")
+            for _ in range(reset_swipe_count):
+                auto.mouse_swipe_for_team_scroll(scroll_x, my_position[1], dy=reset_distance, duration=0.3)
+            sleep(0.75)
+            if not is_mumu or _mumu_team_list_at_top(position, scale):
+                break
+        else:
+            raise unableToFindTeamError("MuMu 编队列表未能确认回顶，已停止选队以免误选")
         first_position = [position[0], position[1] + 70 * scale]
         if cfg.select_team_by_order:
             team_range, team_order = _ordered_team_location(num)
             for page_index in range(1, team_range + 1):
                 ordered_page_distance = _ordered_team_page_swipe_distance(page_index)
                 auto.mouse_swipe_for_team_scroll(
-                    first_position[0],
+                    scroll_x,
                     first_position[1] + 375 * scale,
                     dy=-ordered_page_distance * scale,
                     duration=0.3,
@@ -176,7 +200,7 @@ def select_battle_team(num):
                     find = True
                     break
                 auto.mouse_swipe_for_team_scroll(
-                    first_position[0],
+                    scroll_x,
                     first_position[1] + 375 * scale,
                     dy=-NAMED_TEAM_PAGE_SWIPE_DISTANCE * scale,
                     duration=0.3,
