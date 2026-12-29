@@ -1,5 +1,6 @@
 from time import sleep
 
+import numpy as np
 from PIL import Image
 
 from module.automation import auto
@@ -11,6 +12,57 @@ from tasks.base.back_init_menu import back_init_menu
 from tasks.base.retry import retry
 from tasks.mirror import fusion_result, must_be_abandoned, must_purchase
 from utils.image_utils import ImageUtils
+
+# 1440p 基准下的商店商品货架 ROI（排除右侧非商品 UI 边缘，兼容普通/超级商店）
+SHOP_SHELF_ROI_1440 = (0, 300, 2350, 1300)
+# 1440p 基准下的右侧纯商品卡片区 ROI（剔除左侧静态菜单背景，用于检测普通刷新画面变化）
+SHOP_REFRESH_DIFF_ROI_1440 = (1180, 360, 2320, 1080)
+# 1440p 基准下的持有饰品网格 ROI（x1=0, y1=0 保证单目标 find_image_element 无坐标偏移）
+OWNED_GIFT_LIST_ROI_1440 = (0, 0, 2300, 1250)
+
+
+def _scale_roi(roi_1440: tuple[int, int, int, int], win_size: int | None = None) -> tuple[int, int, int, int]:
+    """将 1440p 基准的裁剪区域按当前窗口高度缩放。"""
+    target_size = cfg.set_win_size if win_size is None else win_size
+    scale = target_size / 1440
+    return tuple(int(round(v * scale)) for v in roi_1440)
+
+
+def _capture_roi_array(roi: tuple[int, int, int, int]) -> np.ndarray | None:
+    """从当前截图中提取指定 ROI 的数组，用于检测界面是否发生变化。"""
+    if auto.screenshot is None:
+        return None
+    try:
+        frame = np.array(auto.screenshot)
+        if frame.size == 0:
+            return None
+        return ImageUtils.crop(frame, roi)
+    except Exception:
+        return None
+
+
+def _compute_frame_diff(before: np.ndarray | None, after: np.ndarray | None) -> tuple[float, float] | None:
+    """计算两帧 ROI 的 (平均绝对像素差, 显著变化像素占比[diff>=15])。"""
+    if before is None or after is None or before.shape != after.shape or before.size == 0:
+        return None
+    diff = np.abs(after.astype(np.int16) - before.astype(np.int16))
+    mean_diff = float(np.mean(diff))
+    changed_ratio = float(np.mean(diff >= 15))
+    return mean_diff, changed_ratio
+
+
+def _has_frame_changed(
+    before: np.ndarray | None,
+    after: np.ndarray | None,
+    mean_threshold: float = 1.5,
+    changed_ratio_threshold: float = 0.015,
+) -> bool:
+    """判断刷新前后货架商品区是否产生实质变化。无法比对时保守视为已变化。"""
+    metrics = _compute_frame_diff(before, after)
+    if metrics is None:
+        return True
+    mean_diff, changed_ratio = metrics
+    return mean_diff >= mean_threshold or changed_ratio >= changed_ratio_threshold
 
 
 class Shop:
@@ -144,7 +196,105 @@ class Shop:
         log.debug("开始执行饰品购买模块")
         keyword_refresh_count = 0
         normal_refresh_count = 0
-        complete_count = 0
+        bought_system_counts: dict[str, int] = {}
+        shelf_roi = _scale_roi(SHOP_SHELF_ROI_1440)
+        refresh_diff_roi = _scale_roi(SHOP_REFRESH_DIFF_ROI_1440)
+
+        def _try_keyword_refresh(max_open_attempts: int = 3) -> bool:
+            """打开关键词刷新弹窗并确认生效；弹窗多次未打开返回 False。"""
+            keyword_img = f"mirror/shop/keyword/keyword_{self.system}.png"
+            opened = False
+            for attempt in range(max_open_attempts):
+                auto.mouse_click_blank(times=3)
+                sleep(0.35)
+                if not auto.click_element("mirror/shop/refresh_keyword_assets.png", take_screenshot=True):
+                    return False
+                sleep(0.8)
+                if auto.click_element(keyword_img, take_screenshot=True):
+                    opened = True
+                    break
+                if auto.find_element("mirror/shop/refresh_keyword_confirm_assets.png"):
+                    opened = True
+                    break
+                if attempt < max_open_attempts - 1:
+                    log.debug("关键词刷新弹窗未打开，重试中")
+            if not opened:
+                log.warning("关键词刷新弹窗多次未能打开，跳过本次关键词刷新")
+                return False
+
+            sleep(0.5)
+            auto.click_element("mirror/shop/refresh_keyword_confirm_assets.png", take_screenshot=True)
+            sleep(0.8)
+            confirmed = False
+            for _ in range(3):
+                if auto.find_element(
+                    "mirror/shop/refresh_keyword_confirm_assets.png",
+                    take_screenshot=True,
+                ):
+                    log.debug("关键词刷新确认未生效，重试中")
+                    sleep(0.5)
+                    auto.click_element(keyword_img, take_screenshot=True)
+                    sleep(0.5)
+                    auto.click_element(
+                        "mirror/shop/refresh_keyword_confirm_assets.png",
+                        take_screenshot=True,
+                    )
+                    sleep(0.8)
+                else:
+                    confirmed = True
+                    break
+            if not confirmed and auto.find_element(
+                "mirror/shop/refresh_keyword_confirm_assets.png",
+                take_screenshot=True,
+            ):
+                log.warning("关键词刷新确认多次未生效，关闭弹窗并放弃本次关键词刷新")
+                auto.mouse_click_blank(times=3)
+                sleep(0.5)
+                return False
+            auto.mouse_click_blank()
+            sleep(2.5)
+            return True
+
+        def _try_normal_refresh(before_money: int, max_attempts: int = 3) -> bool:
+            """点击普通刷新并校验货架商品区变化或经费减少；多次无变化返回 False。"""
+            auto.mouse_click_blank(times=3)
+            sleep(0.35)
+            while auto.take_screenshot() is None:
+                continue
+            before_shelf = _capture_roi_array(refresh_diff_roi)
+            for attempt in range(max_attempts):
+                if not auto.click_element(
+                    "mirror/shop/refresh_assets.png",
+                    take_screenshot=(attempt > 0),
+                ):
+                    return False
+                sleep(2.5)
+                if retry() is False:
+                    raise self.RestartGame()
+                while auto.take_screenshot() is None:
+                    continue
+                after_shelf = _capture_roi_array(refresh_diff_roi)
+                metrics = _compute_frame_diff(before_shelf, after_shelf)
+                frame_changed = _has_frame_changed(before_shelf, after_shelf)
+                if metrics is not None:
+                    log.debug(
+                        f"普通刷新变化检测: mean_diff={metrics[0]:.2f}, changed_ratio={metrics[1]:.3f}"
+                    )
+                if frame_changed:
+                    sleep(0.5)
+                    return True
+                after_money = self._get_cost()
+                if before_money >= 0 and 0 <= after_money < before_money:
+                    log.debug(f"普通刷新检测到经费减少({before_money}->{after_money})，判定刷新成功")
+                    sleep(0.5)
+                    return True
+                if attempt < max_attempts - 1:
+                    log.debug("普通刷新未生效，重试中")
+                    auto.mouse_click_blank(times=1)
+                    sleep(0.35)
+            log.warning("普通刷新多次未生效，放弃本层普通刷新")
+            return False
+
         while True:
             # 自动截图
             if auto.take_screenshot() is None:
@@ -163,7 +313,6 @@ class Shop:
                             if retry() is False:
                                 raise self.RestartGame()
                             if auto.click_element("mirror/road_in_mir/ego_gift_get_confirm_assets.png"):
-                                complete_count += 1
                                 break
                             buy_chance -= 1
                             if buy_chance <= 5:
@@ -195,7 +344,6 @@ class Shop:
                             if retry() is False:
                                 raise self.RestartGame()
                             auto.click_element("mirror/road_in_mir/ego_gift_get_confirm_assets.png")
-                            complete_count += 1
                             continue
                         else:
                             auto.mouse_click_blank()
@@ -210,7 +358,6 @@ class Shop:
                                 "mirror/road_in_mir/ego_gift_get_confirm_assets.png",
                                 take_screenshot=True,
                             )
-                            complete_count += 1
                             continue
                         else:
                             auto.mouse_click_blank()
@@ -219,14 +366,15 @@ class Shop:
                 self.shopping_strategy and self.shopping_strategy_select in (2, 4, 5)
             ):
                 log.debug("开始购买本体系饰品")
-                # 购买体系饰品
+                # 购买体系饰品（限定货架 ROI，排除右侧非商品 UI 边缘误匹配）
                 system_gift = auto.find_element(
                     f"mirror/shop/enhance_gifts/shop_{self.system}.png",
                     find_type="image_with_multiple_targets",
                     threshold=0.85,
                     take_screenshot=True,
+                    my_crop=shelf_roi,
                 )
-                system_gift = sort_points(system_gift, complete_count)
+                system_gift = sort_points(system_gift, bought_system_counts.get(self.system, 0))
                 while system_gift:
                     gift = system_gift.pop(0)
                     auto.mouse_action_with_pos((gift[0], gift[1]), offset=True)
@@ -243,12 +391,15 @@ class Shop:
                             "mirror/road_in_mir/ego_gift_get_confirm_assets.png",
                             take_screenshot=True,
                         )
-                        complete_count += 1
+                        bought_system_counts[self.system] = bought_system_counts.get(self.system, 0) + 1
                         system_gift = re_sort_points(system_gift)
                         auto.mouse_click_blank(times=3)
                         continue
                     else:
-                        if auto.click_element("mirror/road_in_mir/ego_gift_get_confirm_assets.png",take_screenshot=True):
+                        if auto.click_element(
+                            "mirror/road_in_mir/ego_gift_get_confirm_assets.png",
+                            take_screenshot=True,
+                        ):
                             sleep(0.5)
                         auto.mouse_click_blank(times=3)
                         sleep(1)
@@ -259,15 +410,20 @@ class Shop:
                         f"mirror/shop/enhance_gifts/shop_{self.second_system_select}.png",
                         find_type="image_with_multiple_targets",
                         threshold=0.85,
+                        take_screenshot=True,
+                        my_crop=shelf_roi,
                     )
-                    system_gift = sort_points(system_gift, complete_count)
+                    system_gift = sort_points(
+                        system_gift,
+                        bought_system_counts.get(self.second_system_select, 0),
+                    )
                     while system_gift:
                         gift = system_gift.pop(0)
                         auto.mouse_action_with_pos((gift[0], gift[1]), offset=True)
                         sleep(1)
                         while auto.take_screenshot() is None:
                             continue
-                        if self.system == "bleed" and not cfg.not_skip_whitegossypium:
+                        if self.second_system_select == "bleed" and not cfg.not_skip_whitegossypium:
                             if auto.find_language_text("白棉花", ["white", "gossypium"], all_text=True):
                                 auto.mouse_click_blank(times=2)
                             sleep(1)
@@ -277,12 +433,17 @@ class Shop:
                                 "mirror/road_in_mir/ego_gift_get_confirm_assets.png",
                                 take_screenshot=True,
                             )
-                            complete_count += 1
+                            bought_system_counts[self.second_system_select] = (
+                                bought_system_counts.get(self.second_system_select, 0) + 1
+                            )
                             system_gift = re_sort_points(system_gift)
                             auto.mouse_click_blank(times=3)
                             continue
                         else:
-                            if auto.click_element("mirror/road_in_mir/ego_gift_get_confirm_assets.png",take_screenshot=True):
+                            if auto.click_element(
+                                "mirror/road_in_mir/ego_gift_get_confirm_assets.png",
+                                take_screenshot=True,
+                            ):
                                 sleep(0.5)
                             auto.mouse_click_blank(times=3)
                             sleep(1)
@@ -295,52 +456,26 @@ class Shop:
             if my_remaining_money < 0:
                 log.warning("无法读取剩余金钱，跳过本次刷新")
             elif keyword_refresh_count < self.max_keyword_refresh and my_remaining_money >= 300:
-                auto.mouse_click_blank(times=3)
-                if auto.click_element("mirror/shop/refresh_keyword_assets.png"):
-                    sleep(1)
-                    auto.click_element(
-                        f"mirror/shop/keyword/keyword_{self.system}.png",
-                        take_screenshot=True,
-                    )
-                    sleep(0.5)
-                    auto.click_element("mirror/shop/refresh_keyword_confirm_assets.png")
-                    for _ in range(3):
-                        if auto.find_element(
-                            "mirror/shop/refresh_keyword_confirm_assets.png",
-                            take_screenshot=True,
-                        ):
-                            log.debug("关键词刷新确认未生效，重试中")
-                            sleep(0.5)
-                            auto.click_element(
-                                f"mirror/shop/keyword/keyword_{self.system}.png",
-                                take_screenshot=True,
-                            )
-                            sleep(0.5)
-                            auto.click_element(
-                                "mirror/shop/refresh_keyword_confirm_assets.png",
-                                take_screenshot=True,
-                            )
-                        else:
-                            break
+                if _try_keyword_refresh():
                     keyword_refresh_count += 1
-                    auto.mouse_click_blank()
-                    sleep(3)
+                    bought_system_counts.clear()
                     if retry() is False:
                         raise self.RestartGame()
                     if self.skill_replacement and self.replacement < 3:
                         self.replacement_skill()
                     continue
+                keyword_refresh_count = self.max_keyword_refresh
 
             if normal_refresh_count < self.max_normal_refresh and my_remaining_money >= 200:
-                auto.mouse_click_blank(times=3)
-                if auto.click_element("mirror/shop/refresh_assets.png"):
+                if _try_normal_refresh(my_remaining_money):
                     normal_refresh_count += 1
-                    sleep(3)
+                    bought_system_counts.clear()
                     if retry() is False:
                         raise self.RestartGame()
                     if self.skill_replacement and self.replacement < 3:
                         self.replacement_skill()
                     continue
+                normal_refresh_count = self.max_normal_refresh
 
             break
 
@@ -797,6 +932,8 @@ class Shop:
         system_sell = True
         sell_chance = 20
         second = None
+        sell_roi = _scale_roi(OWNED_GIFT_LIST_ROI_1440)
+        skipped_sell_positions: list[tuple[int, int]] = []
         log.debug("开始执行饰品出售模块")
         while True:
             # 自动截图
@@ -810,7 +947,8 @@ class Shop:
 
             if self.second_system and self.second_system_action[0] and second is None:
                 if protect_gift := auto.find_element(
-                    f"mirror/shop/level_IV_gifts/{self.second_system_select}_level_IV.png"
+                    f"mirror/shop/level_IV_gifts/{self.second_system_select}_level_IV.png",
+                    my_crop=sell_roi,
                 ):
                     second = protect_gift
 
@@ -824,16 +962,22 @@ class Shop:
             if system_sell:
                 for sell_system in self.shop_sell_list:
                     my_sell_system = f"mirror/shop/enhance_gifts/{sell_system}.png"
-                    if sell_gift := auto.find_element(my_sell_system):
+                    if sell_gift := auto.find_element(my_sell_system, my_crop=sell_roi):
                         if second is not None and protect_coordinates(sell_gift, second):
                             continue
-                        else:
-                            auto.mouse_click(sell_gift[0], sell_gift[1])
-                            sleep(cfg.mouse_action_interval)
-                        auto.click_element(
+                        if any(protect_coordinates(sell_gift, pos, threshold=20) for pos in skipped_sell_positions):
+                            continue
+                        auto.mouse_click(sell_gift[0], sell_gift[1])
+                        sleep(cfg.mouse_action_interval)
+                        confirmed = auto.click_element(
                             "mirror/shop/enhance_and_fuse_and_sell_confirm_assets.png",
                             model="normal",
+                            take_screenshot=True,
                         )
+                        if not confirmed:
+                            log.debug(f"出售目标 {sell_gift} 未触发出售确认按钮，跳过该位置")
+                            skipped_sell_positions.append(sell_gift)
+                            continue
                         sleep(1)
                         if retry() is False:
                             raise self.RestartGame()
@@ -851,6 +995,7 @@ class Shop:
                 auto.mouse_drag(block_position[0], block_position[1], drag_time=1, dy=500)
                 list_block = True
                 second = None
+                skipped_sell_positions.clear()
                 continue
 
             system_sell = False
