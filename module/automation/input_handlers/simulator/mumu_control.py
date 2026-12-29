@@ -1112,11 +1112,21 @@ class MumuControl(AbstractInput):
         except Exception as e:
             log.error(f"粘贴操作发生异常: {e}")
 
+    _MIN_CLICK_HOLD_SECONDS = 0.05
+    _MAX_CLICK_HOLD_SECONDS = 0.5
+
+    def _get_click_hold_duration(self) -> float:
+        try:
+            configured = float(getattr(cfg, "mouse_down_duration", self._MIN_CLICK_HOLD_SECONDS))
+        except (TypeError, ValueError):
+            configured = self._MIN_CLICK_HOLD_SECONDS
+        return max(self._MIN_CLICK_HOLD_SECONDS, min(configured, self._MAX_CLICK_HOLD_SECONDS))
+
     def click(self, x, y):
         msg = f"点击位置:({x},{y})"
         log.debug(msg, stacklevel=2)
         self.down(x, y)
-        time.sleep(0.015)
+        time.sleep(self._get_click_hold_duration())
         self.up()
         time.sleep(0.035)
 
