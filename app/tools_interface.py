@@ -1,6 +1,6 @@
 from time import sleep
 
-from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, QThread
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt
 from PySide6.QtWidgets import QApplication, QWidget
 from qfluentwidgets import (
     ExpandLayout,
@@ -14,6 +14,8 @@ from app.card.messagebox_custom import BaseInfoBar
 from app.common.theme import Spacing
 from app.language_manager import LanguageManager
 from app.tools import manager as tool_manager
+from app.tools.screenshot import ScreenshotGet
+from app.workers.game_lock_runner import GameLockRunner
 
 
 class ToolsInterface(ScrollArea):
@@ -21,6 +23,7 @@ class ToolsInterface(ScrollArea):
         super().__init__(parent=parent)
         self.setObjectName("ToolsInterface")
         self.tools = {}
+        self._screenshot_run = GameLockRunner(self)
         self.__init_widget()
         self.__init_card()
         self.__initLayout()
@@ -95,7 +98,32 @@ class ToolsInterface(ScrollArea):
         self.schemacraft_card.clicked.connect(lambda: self._tool_start("schemacraft", self.schemacraft_card))
         self.get_screenshot_card.clicked.connect(lambda: self._tool_start("screenshot", self.get_screenshot_card))
 
+    def _start_screenshot(self, card: BasePushSettingCard):
+        # 截图无独立窗口，直接在 UI 线程先占锁再起线程，不经过 ToolManager 托管。
+        if self.screenshot_running() or self.schemacraft_running():
+            return
+        with self._screenshot_run.acquire(title=self.tr("无法截图")) as ticket:
+            if ticket is None:
+                return
+            card.update_button(is_running=True)
+            try:
+                worker = ScreenshotGet()
+                worker.on_saved_timestr.connect(self._onScreenshotToolButtonPressed)
+                ticket.start(worker, on_finished=lambda: card.update_button(is_running=False))
+            except Exception:
+                card.update_button(is_running=False)
+                raise
+
+    def screenshot_running(self) -> bool:
+        return self._screenshot_run.is_running()
+
+    def stop_screenshot(self) -> bool:
+        return self._screenshot_run.stop()
+
     def _tool_start(self, tool_name: str, card: BasePushSettingCard):
+        if tool_name == "screenshot":
+            self._start_screenshot(card)
+            return
         if tool_name in self.tools:
             tool = self.tools[tool_name]
             if isinstance(tool.w, QWidget):
@@ -113,16 +141,14 @@ class ToolsInterface(ScrollArea):
             self.tools.pop(tool_name, None)
             return
         if tool_name == "schemacraft":
-            tool.w.can_start = lambda: not self.window()._has_running_script() and not (
-                self.tools.keys() - {"schemacraft"}
+            tool.w.can_start = lambda: (
+                not self.window()._has_running_script()
+                and not (self.tools.keys() - {"schemacraft"})
+                and not self.screenshot_running()
             )
         card.update_button(is_running=True)
         tool.w.destroyed.connect(lambda _: self.tools.pop(tool_name, None))
         tool.w.destroyed.connect(lambda _: card.update_button(is_running=False))
-        if tool_name == "screenshot":
-            tool.w.on_saved_timestr.connect(self._onScreenshotToolButtonPressed)
-        if isinstance(tool.w, QThread):
-            tool.w.start()
 
     def schemacraft_running(self) -> bool:
         tool = self.tools.get("schemacraft")

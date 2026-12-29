@@ -31,9 +31,12 @@ def legacy_exit_to_after_completion(exit_type: int) -> tuple[tuple[str, ...], st
 
 
 def parse_exit_value(value: str | None) -> tuple[int, bool]:
+    if value is None:
+        log.info("命令行参数 --exit 后缺少退出类型，默认为5, 即退出AALC")
+        return DEFAULT_EXIT_TYPE, False
     try:
         exit_type = int(value)
-    except (TypeError, ValueError):
+    except ValueError:
         log.info("命令行参数 --exit 后缺少退出类型，默认为5, 即退出AALC")
         return DEFAULT_EXIT_TYPE, False
     if not 0 <= exit_type <= 8:

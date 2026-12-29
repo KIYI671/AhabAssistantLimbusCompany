@@ -67,6 +67,7 @@ from app.page_card import (
 )
 from app.team_setting_card import TeamSettingCard
 from app.widget.custom_segmented_widget import CustomSegmentedWidget
+from app.workers.game_lock_runner import GameLockRunner, _LockTicket
 from app.workers.script_task import create_ui_task_hooks, my_script_task
 from module.after_completion_types import (
     ACTION_EXIT_AALC,
@@ -84,7 +85,9 @@ from module.config import TeamSetting, cfg
 from module.game_and_screen import screen
 from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
+from module.start_command import StartRequest
 from module.system_actions import (
+    autodaily_exit_to_after_completion_config,
     get_after_completion_config,
     set_after_completion_config,
 )
@@ -491,7 +494,7 @@ class FarmingInterfaceLeft(_FarmingPanel):
 
         self.setObjectName("FarmingInterfaceLeft")
 
-        self.my_script = None
+        self._game_run = GameLockRunner(self)
 
         self.__init_widget()
         self.__init_card()
@@ -743,13 +746,16 @@ class FarmingInterfaceLeft(_FarmingPanel):
             if tools_interface is not None and tools_interface.schemacraft_running():
                 log.warning("图式构筑正在运行，请先停止后再启动主任务")
                 return
-            # 启动前检查设置，防呆
-            if self.check_setting() is False:
-                return
-            self.link_start_button.set_text("S t o p !")
-            self.sync_pause_resume_button()
-            self._disable_setting(self.parent())
-            self.create_and_start_script()
+            # 启动前先拿锁，避免锁冲突时 check_setting() 改写并落盘共享配置
+            with self._game_run.acquire(title=self.tr("无法启动任务")) as ticket:
+                if ticket is None:
+                    return
+                if self.check_setting() is False:
+                    return
+                self.link_start_button.set_text("S t o p !")
+                self.sync_pause_resume_button()
+                self._disable_setting(self.parent())
+                self._start_script_with_ticket(ticket)
         else:
             if cfg.set_reduce_miscontact and cfg.simulator is False:
                 # 手动停止时仍需恢复游戏窗口，但这里不再要求抢前台。
@@ -788,7 +794,24 @@ class FarmingInterfaceLeft(_FarmingPanel):
                 auto.clear_img_cache()
             mediator.mirror_bar_kill_signal.emit()
 
-    def start_tasks_from_command(self):
+    def _apply_schedule_tasks(self, schedule_id: str) -> tuple[tuple[str, ...], str]:
+        exit_task = cfg.get_value(schedule_id + "_task_exit")
+        actions, power_action = autodaily_exit_to_after_completion_config(exit_task)
+        autodaily_task = cfg.get_value(schedule_id + "_task")
+        boxes = (
+            self.daily_task.box,
+            self.get_reward.box,
+            self.buy_enkephalin.box,
+            self.mirror.box,
+        )
+        for enabled, box in zip(autodaily_task, boxes):
+            if enabled:
+                box.set_check_true()
+            else:
+                box.set_check_false()
+        return tuple(actions), power_action
+
+    def start_tasks_from_command(self, request: StartRequest | None = None):
         """Start a command/scheduled task without toggling a running task to stop."""
         if self.my_script is not None and self.my_script.isRunning():
             log.warning("收到命令行或定时启动请求，但已有脚本正在运行，本次启动请求已安全跳过")
@@ -796,14 +819,46 @@ class FarmingInterfaceLeft(_FarmingPanel):
         if self.link_start_button.get_text() != "Link Start!":
             log.warning("启动按钮状态与脚本线程不一致，已恢复为空闲状态后继续定时启动")
             self._on_script_finished()
-        self.start_and_stop_tasks()
+        if request is None:
+            self.start_and_stop_tasks()
+            return
+
+        tools_interface = getattr(self.window(), "tools_interface", None)
+        if tools_interface is not None and tools_interface.schemacraft_running():
+            log.warning("图式构筑正在运行，请先停止后再启动主任务")
+            return
+
+        with self._game_run.acquire(title=self.tr("无法启动任务")) as ticket:
+            if ticket is None:
+                return
+            try:
+                after_completion = request.after_completion
+                if request.schedule_id is not None:
+                    after_completion = self._apply_schedule_tasks(request.schedule_id)
+                if self.check_setting() is False:
+                    return
+                if after_completion is not None:
+                    actions, power_action = after_completion
+                    self.after_completion_selector.set_from_external(list(actions), power_action)
+            except Exception as exc:
+                log.error(f"准备命令行任务失败: {exc}")
+                return
+
+            self.link_start_button.set_text("S t o p !")
+            self.sync_pause_resume_button()
+            self._disable_setting(self.parent())
+            self._start_script_with_ticket(ticket)
+
+    def _restore_start_button_ui(self):
+        self.link_start_button.set_text("Link Start!")
+        if self.parent() is not None:
+            self._enable_setting(self.parent())
+        self.reset_pause_resume_button()
 
     def _on_script_finished(self):
         # 自然结束只做 UI 收尾；不要复用“手动停止”入口，否则会重复触发窗口清理。
         log.debug("脚本自然结束，执行 UI 收尾，不再重复重置游戏窗口")
-        self.link_start_button.set_text("Link Start!")
-        self._enable_setting(self.parent())
-        self.reset_pause_resume_button()
+        self._restore_start_button_ui()
         mediator.refresh_teams_order.emit()
         mediator.mirror_bar_kill_signal.emit()
 
@@ -861,27 +916,30 @@ class FarmingInterfaceLeft(_FarmingPanel):
                 # 递归处理子部件的子部件（如布局中的嵌套控件）
                 self._enable_setting(child)
 
-    def create_and_start_script(self):
+    @property
+    def my_script(self):
+        return self._game_run.worker
+
+    def _start_script_with_ticket(self, ticket: _LockTicket) -> None:
         try:
-            msg = "开始进行所有任务"
-            log.info(msg)
+            log.info("开始进行所有任务")
             ui_log_dispatcher.clear()
-            # 启动脚本线程
-            self.my_script = my_script_task()
-            # 设置脚本线程为守护(当程序被关闭，一起停止)
-            self.my_script.daemon = True
-            self.my_script.finished.connect(mediator.script_finished.emit)
-            self.my_script.start()
-        except Exception as e:
-            log.error(f"启动脚本失败: {e}")
-            self.link_start_button.set_text("Link Start!")
-            self._enable_setting(self.parent())
-            self.reset_pause_resume_button()
+            script = my_script_task()
+            script.daemon = True
+            ticket.start(script, on_finished=mediator.script_finished.emit)
+        except Exception as exc:
+            log.error(f"启动脚本失败: {exc}")
+            self._restore_start_button_ui()
+
+    def create_and_start_script(self):
+        with self._game_run.acquire(title=self.tr("无法启动任务")) as ticket:
+            if ticket is None:
+                self._restore_start_button_ui()
+                return
+            self._start_script_with_ticket(ticket)
 
     def stop_script(self):
-        if self.my_script and self.my_script.isRunning():
-            log.debug("正在终止脚本线程...")
-            self.my_script.terminate()  # 终止线程
+        self._game_run.stop()
 
     def my_stop_shortcut(self):
         current_text = self.link_start_button.get_text()

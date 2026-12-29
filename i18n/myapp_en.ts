@@ -1775,6 +1775,13 @@ The code will overwrite your current team settings.</translation>
         <translation>Continue</translation>
     </message>
     <message>
+        <location filename="../app/farming_interface.py" line="657"/>
+        <location filename="../app/farming_interface.py" line="744"/>
+        <location filename="../app/farming_interface.py" line="848"/>
+        <source>无法启动任务</source>
+        <translation>Unable to Start Task</translation>
+    </message>
+    <message>
         <source>当前选择后会永久保存</source>
         <translation type="vanished">The current selection will be saved permanently.</translation>
     </message>
@@ -1795,6 +1802,20 @@ The code will overwrite your current team settings.</translation>
         <location filename="../app/farming_interface.py" line="1028"/>
         <source>任务开始后，日志显示在这里</source>
         <translation>Logs appear here once a task starts</translation>
+    </message>
+</context>
+<context>
+    <name>GameLockRunner</name>
+    <message>
+        <location filename="../app/workers/game_lock_runner.py" line="165"/>
+        <location filename="../app/workers/game_lock_runner.py" line="177"/>
+        <source>已有任务正在操作游戏，请等待其结束后再试</source>
+        <translation>Another task is already controlling the game. Wait for it to finish and try again.</translation>
+    </message>
+    <message>
+        <location filename="../app/workers/game_lock_runner.py" line="173"/>
+        <source>无法访问运行锁文件，请检查本地应用数据目录权限</source>
+        <translation>Unable to access the run lock file. Check permissions for the local application data directory.</translation>
     </message>
 </context>
 <context>
@@ -1869,6 +1890,11 @@ The code will overwrite your current team settings.</translation>
         <location filename="../tasks/tools/infinite_battle.py" line="143"/>
         <source>不处理事件</source>
         <translation>Skip Events</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/infinite_battle.py" line="155"/>
+        <source>无法启动</source>
+        <translation>Unable to Start</translation>
     </message>
 </context>
 <context>
@@ -2623,6 +2649,11 @@ Use the default values and continue?</translation>
         <location filename="../tasks/tools/production_module.py" line="270"/>
         <source>中止工作</source>
         <translation>Stop Task</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/enkephalin_assembly.py" line="125"/>
+        <source>无法启动</source>
+        <translation>Unable to Start</translation>
     </message>
 </context>
 <context>
@@ -3855,6 +3886,22 @@ Release notes:</translation>
         <location filename="../tasks/base/script_task_scheme.py" line="410"/>
         <source>所有任务已完成</source>
         <translation>All tasks are complete.</translation>
+    </message>
+</context>
+<context>
+    <name>SchemacraftTool</name>
+    <message>
+        <location filename="../app/tools/schemacraft.py" line="57"/>
+        <source>无法启动</source>
+        <translation>Unable to Start</translation>
+    </message>
+</context>
+<context>
+    <name>ToolsInterface</name>
+    <message>
+        <location filename="../app/tools_interface.py" line="107"/>
+        <source>无法截图</source>
+        <translation>Unable to Capture Screenshot</translation>
     </message>
 </context>
 </TS>

@@ -5,12 +5,18 @@ from qfluentwidgets import CheckBox, PrimaryPushButton, TextEdit, qconfig
 
 from app.common.theme import Spacing
 from app.tools.ui_style import add_tool_header, apply_tool_window_theme
+from app.workers.game_lock_runner import GameLockRunner
 from module.automation import auto
 from module.config import cfg
 from module.game_and_screen import screen
 from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
 from tasks.tools.infinite_battle import InfiniteBattleRunner
+
+
+def _cleanup_battle_session() -> None:
+    screen.reset_win()
+    auto.clear_img_cache()
 
 
 class BattleWorker(QThread):
@@ -49,11 +55,14 @@ class BattleWorker(QThread):
 
 
 class InfiniteBattles(QWidget):
+    _stop_shortcut_requested = Signal()
+
     def __init__(self):
         """初始化 InfiniteBattles 类的实例。"""
         super().__init__()
 
-        self.worker = None
+        self._game_run = GameLockRunner(self)
+        self._stop_shortcut_requested.connect(self._handle_stop_shortcut)
 
         # 关闭时删除自身，不影响其他窗口/应用
         self.setAttribute(Qt.WA_DeleteOnClose, True)
@@ -121,19 +130,30 @@ class InfiniteBattles(QWidget):
     def _apply_theme_style(self):
         apply_tool_window_theme(self, "InfiniteBattles")
 
+    @property
+    def worker(self):
+        return self._game_run.worker
+
+    def _on_lock_denied(self, reason: str) -> None:
+        self.status_label.setText(reason)
+        self.log_text.append(reason)
+
     def start_battle(self):
         """启动战斗工作线程"""
-        if self.worker is None or not self.worker.isRunning():
-            self.worker = BattleWorker(
+        if self._game_run.is_running():
+            return
+        with self._game_run.acquire(title=self.tr("无法启动"), on_denied=self._on_lock_denied) as ticket:
+            if ticket is None:
+                return
+            worker = BattleWorker(
                 defense=self.defense_box.isChecked(),
                 defense_on_turn1=self.defense_on_turn1_box.isChecked(),
                 choice_event_handling=not self.not_choose_event_box.isChecked(),
             )
-            self.worker.finished.connect(self.on_battle_finished)
-            self.worker.battle_executed.connect(self.on_battle_executed)
-            self.worker.error_occurred.connect(self.on_error_occurred)
-            self.worker.initialization_complete.connect(self.on_initialization_complete)
-            self.worker.start()
+            worker.battle_executed.connect(self.on_battle_executed)
+            worker.error_occurred.connect(self.on_error_occurred)
+            worker.initialization_complete.connect(self.on_initialization_complete)
+            ticket.start(worker, on_finished=self.on_battle_finished)
             self.start_stop_button.setText(self.tr("停止战斗"))
             self.log_text.append("正在初始化游戏...")
             self.status_label.setText("状态：初始化中...")
@@ -150,24 +170,29 @@ class InfiniteBattles(QWidget):
         self.log_text.append("战斗线程已停止")
         self.start_stop_button.setText("开始战斗")
         self.status_label.setText("状态：已停止")
+        self.defense_box.setDisabled(False)
+        self.defense_on_turn1_box.setDisabled(False)
+        self.not_choose_event_box.setDisabled(False)
 
     def stop_battle(self):
         """停止战斗工作线程"""
-        if self.worker.isRunning():
+        worker = self.worker
+        was_running = worker is not None and worker.isRunning()
+        if was_running:
             self.log_text.append("中止：等待战斗线程停止...")
-            if self.worker.background_click is False:
+            if worker.background_click is False:
                 cfg.set_value("background_click", False)
-            self.worker.stop()
-            self.worker.wait(1000)  # 等待1秒
-            if self.worker.isRunning():
-                self.worker.terminate()
-                self.worker.wait(1000)
-                auto.reset_safety_locks()
+        self._game_run.stop(
+            request_stop=worker.stop if was_running else None,
+            grace_ms=1000,
+            terminate_ms=1000,
+            on_terminated=auto.reset_safety_locks if was_running else None,
+            cleanup=_cleanup_battle_session if was_running else None,
+        )
+        if was_running:
             self.defense_box.setDisabled(False)
             self.defense_on_turn1_box.setDisabled(False)
             self.not_choose_event_box.setDisabled(False)
-            screen.reset_win()
-            auto.clear_img_cache()
 
     def toggle_battle(self):
         """切换战斗状态"""
@@ -195,26 +220,29 @@ class InfiniteBattles(QWidget):
 
     def closeEvent(self, event):
         """窗口关闭时停止所有定时器和工作线程"""
-        # 停止工作线程
-        if hasattr(self, "worker") and self.worker:
-            self.worker.stop()
-            self.worker.wait(3000)  # 等待最多3秒
-            if self.worker.isRunning():
-                self.worker.terminate()
-                auto.reset_safety_locks()
-
-        # 资源清理
-        try:
-            if self.worker is not None and self.worker.isRunning():
-                screen.reset_win()
-                auto.clear_img_cache()
+        if self.listener is not None:
+            try:
                 self.listener.stop()
-        except Exception:
-            # 忽略清理异常，避免影响关闭
-            pass
+            except Exception:
+                pass
+        worker = self.worker
+        was_running = worker is not None and worker.isRunning()
+        self._game_run.stop(
+            request_stop=worker.stop if was_running else None,
+            grace_ms=3000,
+            terminate_ms=1000,
+            on_terminated=auto.reset_safety_locks if was_running else None,
+            cleanup=_cleanup_battle_session if was_running else None,
+        )
         event.accept()
 
     def _on_stop_shortcut(self):
-        """快捷键停止战斗"""
+        """全局热键监听线程回调，经 Qt 信号切回 UI 线程停止战斗"""
+        try:
+            self._stop_shortcut_requested.emit()
+        except RuntimeError:
+            pass
+
+    def _handle_stop_shortcut(self):
         if self.worker and self.worker.isRunning():
             self.stop_battle()

@@ -7,11 +7,18 @@ from qfluentwidgets import CheckBox, PrimaryPushButton, TextEdit, qconfig
 
 from app.common.theme import Spacing
 from app.tools.ui_style import add_tool_header, apply_tool_window_theme
+from app.workers.game_lock_runner import GameLockRunner
 from module.automation import auto
 from module.config import cfg
 from module.game_and_screen import screen
 from module.logger import log
 from tasks.tools.enkephalin_assembly import ProductionRunner
+
+
+def _cleanup_production_session() -> None:
+    if cfg.set_reduce_miscontact and not cfg.simulator:
+        screen.reset_win()
+    auto.clear_img_cache()
 
 
 class ProductionWork(QThread):
@@ -42,7 +49,7 @@ class ProductionModule(QWidget):
         """初始化 ProductionModule 类的实例。"""
         super().__init__()
 
-        self.worker = None
+        self._game_run = GameLockRunner(self)
 
         # 关闭时删除自身，不影响其他窗口/应用
         self.setAttribute(Qt.WA_DeleteOnClose, True)
@@ -93,16 +100,27 @@ class ProductionModule(QWidget):
     def _apply_theme_style(self):
         apply_tool_window_theme(self, "ProductionModule")
 
+    @property
+    def worker(self):
+        return self._game_run.worker
+
+    def _on_lock_denied(self, reason: str) -> None:
+        self.status_label.setText(reason)
+        self.log_text.append(reason)
+
     def start_production(self):
         """启动生产工作线程"""
-        if self.worker is None or not self.worker.isRunning():
-            self.worker = ProductionWork(self.kill_game_box.isChecked())
-            self.worker.finished.connect(self.on_production_finished)
-            self.worker.production_executed.connect(self.on_production_executed)
-            self.worker.error_occurred.connect(self.on_error_occurred)
-            self.worker.initialization_complete.connect(self.on_initialization_complete)
-            self.worker.on_waiting_occurred.connect(self.on_waiting_occurred)
-            self.worker.start()
+        if self._game_run.is_running():
+            return
+        with self._game_run.acquire(title=self.tr("无法启动"), on_denied=self._on_lock_denied) as ticket:
+            if ticket is None:
+                return
+            worker = ProductionWork(self.kill_game_box.isChecked())
+            worker.production_executed.connect(self.on_production_executed)
+            worker.error_occurred.connect(self.on_error_occurred)
+            worker.initialization_complete.connect(self.on_initialization_complete)
+            worker.on_waiting_occurred.connect(self.on_waiting_occurred)
+            ticket.start(worker, on_finished=self.on_production_finished)
             stop_msg = self.tr("中止工作")
             self.start_stop_button.setText(stop_msg)
             self.log_text.append("正在初始化游戏...")
@@ -118,20 +136,22 @@ class ProductionModule(QWidget):
         self.log_text.append("工作线程已停止")
         self.start_stop_button.setText(self.start_msg)
         self.status_label.setText("状态：已停止")
+        self.kill_game_box.setDisabled(False)
 
     def stop_production(self):
         """停止工作工作线程"""
-        if self.worker.isRunning():
+        worker = self.worker
+        was_running = worker is not None and worker.isRunning()
+        if was_running:
             self.log_text.append("中止：等待工作线程停止...")
-            self.worker.stop()
-            self.worker.wait(1000)  # 等待1秒
-            if self.worker.isRunning():
-                self.worker.terminate()
-                self.worker.wait(1000)
+        self._game_run.stop(
+            request_stop=worker.stop if was_running else None,
+            grace_ms=1000,
+            terminate_ms=1000,
+            cleanup=_cleanup_production_session if was_running else None,
+        )
+        if was_running:
             self.kill_game_box.setDisabled(False)
-            if cfg.set_reduce_miscontact and not cfg.simulator:
-                screen.reset_win()
-            auto.clear_img_cache()
 
     def toggle_production(self):
         """切换生产状态"""
@@ -170,19 +190,12 @@ class ProductionModule(QWidget):
 
     def closeEvent(self, event):
         """窗口关闭时停止所有定时器和工作线程"""
-        # 停止工作线程
-        if hasattr(self, "worker") and self.worker:
-            self.worker.stop()
-            self.worker.wait(3000)  # 等待最多3秒
-            if self.worker.isRunning():
-                self.worker.terminate()
-
-        # 资源清理
-        if self.worker is not None and self.worker.isRunning():
-            try:
-                if cfg.set_reduce_miscontact and not cfg.simulator:
-                    screen.reset_win()
-                auto.clear_img_cache()
-            except Exception as e:
-                log.error(f"关闭自动换饼窗口时清理失败: {e}")
+        worker = self.worker
+        was_running = worker is not None and worker.isRunning()
+        self._game_run.stop(
+            request_stop=worker.stop if was_running else None,
+            grace_ms=3000,
+            terminate_ms=1000,
+            cleanup=_cleanup_production_session if was_running else None,
+        )
         event.accept()

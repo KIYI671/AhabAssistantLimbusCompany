@@ -7,10 +7,9 @@ from PySide6.QtWidgets import QApplication, QWidget
 from app.tools.enkephalin_assembly import ProductionModule
 from app.tools.infinite_battle import InfiniteBattles
 from app.tools.schemacraft import SchemacraftTool
-from app.tools.screenshot import ScreenshotGet
 from module.logger import log
 
-ToolName = Literal["battle", "production", "schemacraft", "screenshot"]
+ToolName = Literal["battle", "production", "schemacraft"]
 
 
 class ToolManager:
@@ -43,8 +42,6 @@ class ToolManager:
                     self.w = ProductionModule()
                 elif self.tool == "schemacraft":
                     self.w = SchemacraftTool()
-                elif self.tool == "screenshot":
-                    self.w = ScreenshotGet()
                 if self.w is None:
                     log.error(f"工具 {self.tool} 未能成功启动")
                     self.initialized = None  # 失败返回

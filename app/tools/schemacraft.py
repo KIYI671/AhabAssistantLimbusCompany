@@ -4,6 +4,7 @@ from qfluentwidgets import BodyLabel, PrimaryPushButton, qconfig
 
 from app.common.theme import Spacing
 from app.tools.ui_style import apply_tool_window_theme
+from app.workers.game_lock_runner import GameLockRunner
 from tasks.tools.schemacraft import SchemacraftRunner
 
 
@@ -24,7 +25,7 @@ class SchemacraftRun(QThread):
 class SchemacraftTool(QWidget):
     def __init__(self):
         super().__init__()
-        self.worker = None
+        self._game_run = GameLockRunner(self)
         self.can_start = None
         self.closing = False
         self.setAttribute(Qt.WA_DeleteOnClose)
@@ -45,8 +46,12 @@ class SchemacraftTool(QWidget):
     def _apply_theme_style(self):
         apply_tool_window_theme(self, "SchemacraftTool")
 
+    @property
+    def worker(self):
+        return self._game_run.worker
+
     def is_running(self):
-        return self.worker is not None and self.worker.isRunning()
+        return self._game_run.is_running()
 
     def toggle_run(self):
         if self.worker is not None:
@@ -56,15 +61,22 @@ class SchemacraftTool(QWidget):
         if self.can_start is not None and not self.can_start():
             self.status.setText("请先停止主任务并关闭其他小工具。")
             return
-        self.worker = SchemacraftRun(self)
-        self.worker.status.connect(self.status.setText)
-        self.worker.finished.connect(self.on_finished)
-        self.button.setText("停止")
-        self.worker.start()
+        with self._game_run.acquire(title=self.tr("无法启动"), on_denied=self.status.setText) as ticket:
+            if ticket is None:
+                return
+            # 不挂窗口 parent 且把 deleteLater 放在 start() 之后，避免关窗瞬间先销毁线程对象导致漏放锁。
+            worker = SchemacraftRun()
+            worker.status.connect(self.status.setText)
+            self.button.setText("停止")
+            try:
+                ticket.start(worker, on_finished=self._on_finished)
+            except Exception:
+                self.button.setText("开始")
+                self.button.setEnabled(True)
+                raise
+            worker.finished.connect(worker.deleteLater)
 
-    def on_finished(self):
-        self.worker.deleteLater()
-        self.worker = None
+    def _on_finished(self):
         if self.closing:
             self.close()
             return
