@@ -126,9 +126,33 @@ class EventHandling:
         above = [p for p in positions if p[1] <= unknown_pos[1]]
         owner = max(above, key=lambda p: p[1]) if above else min(positions, key=lambda p: abs(p[1] - unknown_pos[1]))
         others = [p for p in positions if p is not owner]
-        target = min(others, key=lambda p: abs(p[1] - unknown_pos[1])) if others else owner
+        if not others:
+            return False
+        target = min(others, key=lambda p: abs(p[1] - unknown_pos[1]))
         log.info("小指良单通模式：跳过“？？？”选项，规避诅咒饰品")
         auto.mouse_click(target[0], target[1])
+        return True
+
+    def handle_solo_recording(self) -> bool:
+        """识别到录音事件后接管当前帧，选项不全时禁止兜底点击。"""
+        if not auto.find_element("event/choices_assets.png") and not auto.find_element(
+            "event/select_first_option_assets.png"
+        ):
+            return False
+        # 只读右侧选项，避免命中左侧剧情。裁剪不改变纵坐标。
+        width, height = auto.screenshot.size
+        play = auto.find_text_element(["播放录音", "Play the recording"], (width // 2, 0, width, height))
+        if not play:
+            return False
+        positions = auto.find_element(
+            "event/select_first_option_assets.png", find_type="image_with_multiple_targets", threshold=0.75
+        )
+        if not positions or len(positions) != 2:
+            return True
+        first, leave = sorted(positions, key=lambda p: p[1])
+        if first[1] < leave[1] and play[1] < leave[1]:
+            log.info("小指良单通模式：跳过播放录音，选择离开那里")
+            auto.mouse_click(leave[0], leave[1])
         return True
 
 
