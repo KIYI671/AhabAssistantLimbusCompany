@@ -79,6 +79,10 @@ files = [
     "app/tools/infinite_battle.py",
     "app/tools/enkephalin_assembly.py",
     "app/theme_pack_setting_interface.py",
+    "app/task_queue/queue_panel.py",
+    "app/task_queue/queue_row.py",
+    "app/task_queue/queue_view.py",
+    "app/task_queue/texts.py",
     "i18n/myapp_en.ts",
 ]
 
