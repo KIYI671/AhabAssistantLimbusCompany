@@ -1060,7 +1060,22 @@ class Mirror:
         # 体系之间的间距
         system_distance = second_point[0] - first_point[0]
 
-        gift_box = ImageUtils.get_bbox(ImageUtils.load_image("mirror/road_to_mir/observe_ego_gift/gift_box_bbox.png"))
+        gift_box_img = ImageUtils.load_image("mirror/road_to_mir/observe_ego_gift/gift_box_bbox.png")
+        if gift_box_img is None:
+            return
+        gift_box = ImageUtils.get_bbox(gift_box_img)
+
+        def _find_level_point(level: int):
+            point = auto.find_element(
+                f"mirror/road_to_mir/observe_ego_gift/Level_{'I' * level}.png",
+                threshold=0.85,
+                my_crop=gift_box,
+                take_screenshot=True,
+            )
+            if point is None:
+                return None
+            # find_image_element 传入 my_crop 时返回裁剪区相对坐标，需还原为整图坐标
+            return (point[0] + gift_box[0], point[1] + gift_box[1])
 
         # 选择观测饰品
         for gift_id in self.observe_ego_gift_selected:
@@ -1089,11 +1104,7 @@ class Mirror:
             auto.mouse_click(first_point[0] + system_distance * system_index, first_point[1])
             sleep(0.5)
 
-            if level_point := auto.find_element(
-                f"mirror/road_to_mir/observe_ego_gift/Level_{'I' * gift_level}.png",
-                threshold=0.85,
-                take_screenshot=True,
-            ):
+            if level_point := _find_level_point(gift_level):
                 _select_gift(level_point)
             else:
                 level_point = None
@@ -1104,11 +1115,7 @@ class Mirror:
                         dy=-(gift_box[-1] - gift_box[1]) / 2,
                         drag_time=1.5,
                     )
-                    if p := auto.find_element(
-                        f"mirror/road_to_mir/observe_ego_gift/Level_{'I' * gift_level}.png",
-                        threshold=0.85,
-                        take_screenshot=True,
-                    ):
+                    if p := _find_level_point(gift_level):
                         level_point = p
                         break
                 if level_point is None:
