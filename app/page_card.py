@@ -598,6 +598,7 @@ class PageLunacyToEnkephalin(PageCard):
 class PageMirror(PageCard):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
+        self._bar_hard = False
 
         self.setObjectName("page_mirror")
         self.__init_card()
@@ -754,8 +755,9 @@ class PageMirror(PageCard):
         self.footer.addWidget(self.mirror_count)
         self.card_layout.addLayout(self.footer)
 
-    def _create_mirror_bar(self, current: int, total: int) -> TextProgressBar:
+    def _create_mirror_bar(self, current: int, total: int, hard: bool = False) -> TextProgressBar:
         """创建进度条"""
+        self._bar_hard = hard
         bar = TextProgressBar(self)
         # Fluent 进度条默认只有 4px 高，要放下一行进度文字
         bar.setFixedHeight(bar.fontMetrics().height() + Spacing.XS)
@@ -773,10 +775,11 @@ class PageMirror(PageCard):
         return bar
 
     def _progress_label(self) -> str:
-        return self.tr("镜牢进度（困难）：") if cfg.hard_mirror else self.tr("镜牢进度（普通）：")
+        return self.tr("镜牢进度（困难）：") if self._bar_hard else self.tr("镜牢进度（普通）：")
 
-    def update_mirror_bar(self, current: int, total: int):
+    def update_mirror_bar(self, current: int, total: int, hard: bool = False):
         """更新进度条 若不存在则新建"""
+        self._bar_hard = hard
         if self.bar is not None:
             text = self._progress_label()
             if total > self.bar.maximum() and total > 0:
@@ -796,13 +799,13 @@ class PageMirror(PageCard):
                 self.bar.setUseAni(True)
                 self.bar.setFormat(f"{text}%v / %m")
         elif total > 0:
-            self.bar = self._create_mirror_bar(current, total)
+            self.bar = self._create_mirror_bar(current, total, hard)
 
     def destroy_mirror_bar(self):
         """销毁进度条"""
         if self.bar is not None:
             log.info(
-                f"已完成{'困难镜牢' if cfg.hard_mirror else '普通镜牢'}进度 {self.bar.value() if self.bar.maximum() < 9000 else self.bar.specialValue} / {self.bar.maximum()}"
+                f"已完成{'困难镜牢' if self._bar_hard else '普通镜牢'}进度 {self.bar.value() if self.bar.maximum() < 9000 else self.bar.specialValue} / {self.bar.maximum()}"
             )
             self.bar.deleteLater()
             self.bar = None

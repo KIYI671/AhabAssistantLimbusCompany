@@ -80,7 +80,9 @@ from module.after_completion_types import (
     normalize_after_completion_config,
 )
 from module.automation import auto
-from module.config import TeamSetting, cfg
+from module.config import cfg
+from module.config.task_queue import TASK_CLASSES, MirrorTask
+from module.config.task_queue_legacy import legacy_tasks
 from module.game_and_screen import screen
 from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
@@ -88,8 +90,9 @@ from module.system_actions import (
     get_after_completion_config,
     set_after_completion_config,
 )
+from tasks.base.run_plan import Problem, RunPlan, plan_problem
+from tasks.base.script_task_scheme import refresh_auto_hard_mirror
 from tasks.base.task_hooks import set_task_hooks
-from utils.utils import check_hard_mirror_time
 
 
 class AfterCompletionActionEditor(FlyoutViewBase):
@@ -662,78 +665,46 @@ class FarmingInterfaceLeft(_FarmingPanel):
             pass
         sys.exit(0)
 
-    def check_setting(self):
+    def check_setting(self, plan: RunPlan):
         # 检测是否有未保存的镜牢队伍设置
         if self.parent().parent().findChild(TeamSettingCard):
             list(self.parent().parent().parent().pivot.items.values())[-1].click()
             mediator.save_warning.emit()
             return False
 
-        if cfg.mirror:
-            # 判断是否启用了自动切换困牢
-            if cfg.auto_hard_mirror:
-                from datetime import datetime
-
-                if cfg.last_auto_change == 1715990400:
-                    cfg.set_value("last_auto_change", datetime.now().timestamp())
-                    cfg.flush()
-                if check_hard_mirror_time():
-                    log.info("识别到新的困牢周期，自动切换困难镜牢，设置困牢次数为3")
-                    cfg.set_value("last_auto_change", datetime.now().timestamp())
-                    cfg.set_value("hard_mirror", True)
-                    cfg.set_value("hard_mirror_chance", 3)
-                    cfg.flush()
-                # 自动切换到困难模式时，同步保留困难模式开关状态
-                if cfg.hard_mirror_chance > 0:
-                    cfg.set_value("hard_mirror", True)
-                    log.debug(f"困难镜牢模式启用中，剩余次数：{cfg.hard_mirror_chance}")
-
-            # 检查队伍配置状况
-            teams_be_select = sum(1 for team in cfg.teams_be_select if team)
-            if teams_be_select != cfg.teams_be_select_num:
+        if any(isinstance(task, MirrorTask) for task in plan.tasks):
+            refresh_auto_hard_mirror()
+            if sum(1 for team in cfg.teams_be_select if team) != cfg.teams_be_select_num:
                 cfg.normalize_and_sync_team_state()
-                cfg.flush()
+            cfg.flush()
+            if cfg.auto_hard_mirror and cfg.hard_mirror_chance > 0:
+                log.debug(f"自动困牢启用中，剩余次数：{cfg.hard_mirror_chance}")
 
-            if cfg.teams_be_select_num == 0:
-                message = self.tr("没有启用任何队伍，请选择一个队伍进行镜牢任务")
-                mediator.warning.emit(message)
-                return False
-
-            # 检测是否有未配置角色选择的队伍
-            teams_be_select = cfg.get_value("teams_be_select")
-            for index in (i for i, t in enumerate(teams_be_select) if t is True):
-                team_setting: TeamSetting = cfg.config.teams[f"{index + 1}"]
-                if team_setting.sinners_be_select == 0:
-                    message = self.tr("存在未配置角色选择的队伍：TEAM_{0}")
-                    mediator.warning.emit(message.format(index + 1))
-                    return False
-
-            # 检测配置的队伍能否顺利执行
-            useful = False
-            hard = bool(cfg.hard_mirror)
-            teams_be_select = cfg.get_value("teams_be_select")
-            for index in (i for i, t in enumerate(teams_be_select) if t is True):
-                team_setting: TeamSetting = cfg.config.teams[f"{index + 1}"]
-                if team_setting.fixed_team_use is False:
-                    useful = True
-                    break
-                if team_setting.fixed_team_use_select == 1 and hard is False:
-                    useful = True
-                    break
-                if team_setting.fixed_team_use_select == 0 and hard is True:
-                    useful = True
-                    break
-            if useful is False:
-                if hard:
-                    message = self.tr("启用了困牢，但是无可用于困牢的队伍")
-                else:
-                    message = self.tr("启用了普牢，但是无可用于普牢的队伍")
-                mediator.warning.emit(message)
-                return False
-
-        if cfg.daily_task is False and cfg.get_reward is False and cfg.buy_enkephalin is False and cfg.mirror is False:
+        selected_teams = {
+            index + 1: cfg.config.teams[f"{index + 1}"] for index, on in enumerate(cfg.teams_be_select) if on
+        }
+        problem = plan_problem(
+            plan,
+            selected_teams,
+            auto_hard_mirror=cfg.auto_hard_mirror,
+            hard_mirror_chance=cfg.hard_mirror_chance,
+        )
+        if problem is None:
+            return True
+        if problem.kind == "no_tasks":
             mediator.tasks_warning.emit()
-            return False
+        else:
+            mediator.warning.emit(self._problem_text(problem))
+        return False
+
+    def _problem_text(self, problem: Problem) -> str:
+        if problem.kind == "no_team":
+            return self.tr("没有启用任何队伍，请选择一个队伍进行镜牢任务")
+        if problem.kind == "team_without_sinners":
+            return self.tr("存在未配置角色选择的队伍：TEAM_{0}").format(problem.team)
+        if problem.kind == "no_team_for_hard":
+            return self.tr("启用了困牢，但是无可用于困牢的队伍")
+        return self.tr("启用了普牢，但是无可用于普牢的队伍")
 
     def start_and_stop_tasks(self):
         # 设置按下启动与停止按钮时，其他模块的启用与停用
@@ -743,13 +714,14 @@ class FarmingInterfaceLeft(_FarmingPanel):
             if tools_interface is not None and tools_interface.schemacraft_running():
                 log.warning("图式构筑正在运行，请先停止后再启动主任务")
                 return
-            # 启动前检查设置，防呆
-            if self.check_setting() is False:
+            items = legacy_tasks(cfg.config.model_dump())
+            plan = RunPlan.from_queue(TASK_CLASSES[item["type"]].model_validate(item) for item in items)
+            if self.check_setting(plan) is False:
                 return
             self.link_start_button.set_text("S t o p !")
             self.sync_pause_resume_button()
             self._disable_setting(self.parent())
-            self.create_and_start_script()
+            self.create_and_start_script(plan)
         else:
             if cfg.set_reduce_miscontact and cfg.simulator is False:
                 # 手动停止时仍需恢复游戏窗口，但这里不再要求抢前台。
@@ -861,13 +833,13 @@ class FarmingInterfaceLeft(_FarmingPanel):
                 # 递归处理子部件的子部件（如布局中的嵌套控件）
                 self._enable_setting(child)
 
-    def create_and_start_script(self):
+    def create_and_start_script(self, plan: RunPlan):
         try:
             msg = "开始进行所有任务"
             log.info(msg)
             ui_log_dispatcher.clear()
             # 启动脚本线程
-            self.my_script = my_script_task()
+            self.my_script = my_script_task(plan)
             # 设置脚本线程为守护(当程序被关闭，一起停止)
             self.my_script.daemon = True
             self.my_script.finished.connect(mediator.script_finished.emit)
