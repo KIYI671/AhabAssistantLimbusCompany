@@ -176,11 +176,55 @@ def make_enkephalin_module(
         continue
 
 
+def _is_on_lunacy_tab() -> bool:
+    lunacy_markers = (
+        "enkephalin/lunacy_assets.png",
+        "enkephalin/lunacy_spend_26_assets.png",
+        "enkephalin/lunacy_spend_52_assets.png",
+        "enkephalin/lunacy_spend_78_assets.png",
+    )
+    if any(auto.find_element(marker) for marker in lunacy_markers):
+        return True
+    return bool(
+        auto.find_element("enkephalin/enkephalin_cancel_assets.png", threshold=0.7)
+        and not auto.find_element("enkephalin/all_in_assets.png", threshold=0.8)
+    )
+
+
+def _open_use_lunacy_tab(max_attempts: int = 3) -> bool:
+    for _ in range(max_attempts):
+        if auto.take_screenshot() is None:
+            sleep(0.3)
+            continue
+        if _is_on_lunacy_tab():
+            return True
+        if auto.click_element("enkephalin/use_lunacy_assets.png"):
+            sleep(0.5)
+            if auto.take_screenshot() is not None and _is_on_lunacy_tab():
+                return True
+            continue
+        if auto.find_element("enkephalin/enkephalin_cancel_assets.png", threshold=0.7):
+            pos = auto.get_template_position("enkephalin/use_lunacy_assets.png", "center")
+            if pos is not None:
+                log.debug("使用狂气按钮模板未命中，使用模板锚点坐标点击切换")
+                auto.mouse_click(*pos)
+                sleep(0.5)
+                if auto.take_screenshot() is not None and _is_on_lunacy_tab():
+                    return True
+    log.warning("未能切换到使用狂气页面，跳过本次狂气换体")
+    return False
+
+
 @begin_and_finish_time_log(task_name="狂气换体", calculate_time=False)
 def lunacy_to_enkephalin(times=0):
-    make_enkephalin_module(cancel=False, skip=False, task_name="狂气换体")
-    auto.click_element("enkephalin/use_lunacy_assets.png")
-    sleep(0.5)
+    if times <= 0:
+        make_enkephalin_module(cancel=True, skip=False, task_name="狂气换体")
+        return
+    if make_enkephalin_module(cancel=False, skip=False, task_name="狂气换体") is False:
+        return
+    if not _open_use_lunacy_tab():
+        auto.click_element("enkephalin/enkephalin_cancel_assets.png")
+        return
     Grandet = False
     lunacy_map = {
         1: "26",
