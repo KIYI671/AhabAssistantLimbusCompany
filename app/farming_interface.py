@@ -1,7 +1,7 @@
 import sys
 from typing import Callable
 
-from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, Slot
 from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
@@ -870,7 +870,10 @@ class FarmingInterfaceLeft(_FarmingPanel):
             self.my_script = my_script_task()
             # 设置脚本线程为守护(当程序被关闭，一起停止)
             self.my_script.daemon = True
-            self.my_script.finished.connect(mediator.script_finished.emit)
+            # terminate() 返回时线程可能尚未退出，由面板持有到 finished。
+            self.my_script.setParent(self)
+            self.my_script.finished.connect(self._handle_script_thread_finished, Qt.ConnectionType.QueuedConnection)
+            self.my_script.finished.connect(self.my_script.deleteLater)
             self.my_script.start()
         except Exception as e:
             log.error(f"启动脚本失败: {e}")
@@ -878,10 +881,23 @@ class FarmingInterfaceLeft(_FarmingPanel):
             self._enable_setting(self.parent())
             self.reset_pause_resume_button()
 
+    @Slot()
+    def _handle_script_thread_finished(self):
+        script = self.sender()
+        if script is None or script is not self.my_script:
+            return
+        self.my_script = None
+        mediator.script_finished.emit()
+
     def stop_script(self):
-        if self.my_script and self.my_script.isRunning():
+        script = self.my_script
+        if script is None:
+            return
+        self.my_script = None
+        if script.isRunning():
             log.debug("正在终止脚本线程...")
-            self.my_script.terminate()  # 终止线程
+            script.terminate()
+        mediator.script_stopped.emit()
 
     def my_stop_shortcut(self):
         current_text = self.link_start_button.get_text()

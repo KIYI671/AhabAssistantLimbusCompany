@@ -20,6 +20,7 @@ class Mediator(QObject):
     hdr_warning = Signal(object)
     finished_signal = Signal()
     script_finished = Signal()
+    script_stopped = Signal()
     kill_signal = Signal()
     pause_resume = Signal()
     # 收尾动作抑制开关变化时广播，界面据此切换"结束后操作"摘要的显示口径。
