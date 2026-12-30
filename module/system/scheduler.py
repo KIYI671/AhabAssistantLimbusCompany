@@ -69,6 +69,8 @@ class WindowsTaskScheduler:
 
     def register_daily_task(self, task_name: str, cmd_line: str, h: int, m: int) -> None:
         task_def = self._new_task_definition(task_name, cmd_line, "AALC Daily Task")
+        # 允许定时任务自动唤醒处于睡眠/休眠状态的计算机
+        task_def.Settings.WakeToRun = True
         trigger = task_def.Triggers.Create(_TRIGGER_DAILY)
         trigger.StartBoundary = datetime.datetime.now().replace(hour=h, minute=m, second=0, microsecond=0).isoformat()
         trigger.DaysInterval = 1
