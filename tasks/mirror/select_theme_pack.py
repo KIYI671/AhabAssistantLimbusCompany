@@ -30,13 +30,16 @@ def _drag_select_pack(pack, *, timeout: float = 6.0, interval: float = 0.5) -> b
                     auto.find_element("mirror/road_in_mir/legend_assets.png")
                     or auto.find_element("mirror/road_in_mir/event_effect_button.png", threshold=0.75)
                     or auto.find_element("mirror/road_in_mir/select_encounter_reward_card_assets.png")
+                    or auto.find_element("mirror/road_in_mir/acquire_ego_gift_card.png")
+                    or auto.find_element("mirror/road_in_mir/acquire_ego_gift_box_assets.png")
+                    or auto.find_element("mirror/road_in_mir/ego_gift_get_confirm_assets.png")
                 )
             )
             confirmed_frames = confirmed_frames + 1 if selected else 0
             if confirmed_frames >= 3:
                 return True
         sleep(min(interval, max(0, deadline - monotonic())))
-    log.info("未能确认卡包选择成功，重试")
+    log.info("未能确认卡包选择成功，交由主循环处理")
     return False
 
 
@@ -105,7 +108,7 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
                     all_theme_pack.sort(key=lambda pos: (pos[0], pos[1]))
                     log.debug(f"选择卡包: {all_theme_pack[0]}")
                     if not _drag_select_pack(all_theme_pack[0]):
-                        break
+                        return
                     msg = "此次主题包选择了最左边的（活动）卡包"
                     log.info(msg)
                     return
@@ -149,7 +152,7 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
                     pack = all_theme_pack[max_index]
                     log.debug(f"选择卡包: {pack}")
                     if not _drag_select_pack(pack):
-                        break
+                        return
                     msg = f"此次选择卡包关键词：{pack_name[max_index]}"
                     log.info(msg)
                     return
@@ -174,7 +177,7 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
                 pack = all_theme_pack[max_index]
                 log.debug(f"选择卡包: {pack}")
                 if not _drag_select_pack(pack):
-                    break
+                    return
                 log.debug("无匹配最低阈值的主题包，选择最高权重主题包")
                 msg = f"无匹配最低阈值的主题包，选择最高权重主题包\n此次选择卡包关键词：{pack_name[max_index]}"
                 log.info(msg)
@@ -182,7 +185,7 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
             except Exception as e:
                 log.error(f"选择主题包出错:{e},尝试回到初始界面")
                 back_init_menu()
-                break
+                return
 
         loop_count -= 1
         if loop_count < 20:
@@ -192,6 +195,4 @@ def select_theme_pack(hard_mode=False, floor=None, team_num=None, use_custom_the
         if loop_count < 0:
             log.error("无法选取主题包,尝试回到初始界面")
             back_init_menu()
-            break
-    log.error("无法选取主题包,尝试回到初始界面")
-    back_init_menu()
+            return
