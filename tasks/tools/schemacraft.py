@@ -36,7 +36,6 @@ ROLL_DICE = (2138, 1086)
 SCAN_MAP = (1200, 740)
 SCAN_MAP_UP = (1200, 741)
 CLEAR_MAP_HOVER = (1920, 70)  # 顶栏空白，避开地图节点和右侧功能按钮。
-LOBBY_WEEKLY_EXP_BOX = (1950, 190, 2380, 250)
 WEEKLY_EXP_CAP = 1000
 RESULT_LIMIT_BOXES = ((1250, 120, 1750, 220), (1280, 100, 1720, 190))
 
@@ -166,16 +165,6 @@ class SchemacraftFrame:
         crop = crop.resize((crop.width * 3, crop.height * 3), Image.Resampling.LANCZOS)
         return ocr.run(crop)
 
-    def read_lobby_weekly_exp(self):
-        # 首页的撕裂特效会打乱“/1000”和说明文字，但没有打乱过蓝色的当前值，所以只读蓝色像素。
-        left, top, right, bottom = (coord // 2 for coord in LOBBY_WEEKLY_EXP_BOX)
-        crop = self.color[top:bottom, left:right].astype(np.int16)
-        blue = (crop[:, :, 2] - crop[:, :, 0] > 40) & (crop[:, :, 2] > 120)
-        mask = Image.fromarray(np.where(blue, 0, 255).astype(np.uint8))
-        mask = mask.resize((mask.width * 3, mask.height * 3), Image.Resampling.LANCZOS)
-        numbers = findall(r"\d+", "".join(ocr.run(mask).txts or ()))
-        return int(numbers[0]) if len(numbers) == 1 else None
-
     def read_text(self, box):
         result = self.read_ocr(box)
         if not result.txts:
@@ -285,7 +274,6 @@ class SchemacraftRunner:
         self.round_exp = None
         self.empty_runs = 0
         self.weekly_limit_reached = False
-        self.checked_lobby_limit = False
         self.reset_map_roll()
         self.entering_event = False
         self.event_confirm = None
@@ -527,7 +515,6 @@ class SchemacraftRunner:
         if frame.find("final_battle_results_assets") or self.has_wrapped_results(frame):
             self.log_node()
             self.waiting_for_battle = False
-            self.checked_lobby_limit = False
             if self.round_exp is None:
                 exp = search(r"[+＋]\s*(\d+)", frame.read_text((442, 82, 880, 122)))
                 if exp is None:
@@ -740,12 +727,6 @@ class SchemacraftRunner:
     def handle_pass_screen(self, frame):
         self.waiting_for_battle = False
         self.log_node(interrupted=True)
-        if not self.checked_lobby_limit:
-            exp = frame.read_lobby_weekly_exp()
-            # 读不出时照常开局，真到上限会由 empty_runs 停下。
-            if exp is not None and exp >= WEEKLY_EXP_CAP:
-                self.weekly_limit_reached = True
-            self.checked_lobby_limit = True
         if self.weekly_limit_reached:
             return "本周图式构筑通行证经验已达上限", None
         if self.empty_runs >= 2:
@@ -969,7 +950,7 @@ class SchemacraftRunner:
         if len(pairs) != 1:
             return None
         current, total = int(pairs[0][0]), int(pairs[0][1])
-        if total <= 0 or current > total:
+        if total != WEEKLY_EXP_CAP or current > total:
             return None
         return current, total
 
