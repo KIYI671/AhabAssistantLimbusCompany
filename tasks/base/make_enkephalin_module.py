@@ -7,6 +7,7 @@ from module.config import cfg
 from module.decorator.decorator import begin_and_finish_time_log
 from module.logger import log
 
+from .back_init_menu import back_init_menu, close_home_event_popup
 from .retry import retry
 from .task_hooks import get_task_hooks
 
@@ -124,8 +125,6 @@ def make_enkephalin_module(
             "home/drive_assets.png", model="normal"
         ):
             auto.click_element("base/update_close_assets.png")
-            from tasks.base.back_init_menu import back_init_menu
-
             back_init_menu()
             start_time = time.time()
             continue
@@ -133,8 +132,6 @@ def make_enkephalin_module(
             "home/drive_assets.png", model="normal"
         ):
             auto.click_element("base/renew_confirm_assets.png")
-            from tasks.base.back_init_menu import back_init_menu
-
             back_init_menu()
             start_time = time.time()
             continue
@@ -144,6 +141,9 @@ def make_enkephalin_module(
             or auto.find_element("enkephalin/all_in_assets.png", threshold=all_in_threshold)
         )
         if not panel_visible:
+            # 签到可能晚于返回主页出现，关闭后丢弃当前帧，保留原有超时。
+            if close_home_event_popup():
+                continue
             if now_time - last_open_panel_click_time >= open_panel_click_cooldown and auto.click_element(
                 "home/enkephalin_box_assets.png",
                 threshold=0.75,
