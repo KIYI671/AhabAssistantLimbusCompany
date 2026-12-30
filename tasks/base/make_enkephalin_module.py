@@ -97,6 +97,8 @@ def make_enkephalin_module(
     popup_marker_threshold = 0.7
     open_panel_click_cooldown = 0.5
     last_open_panel_click_time = 0.0
+    consecutive_open_panel_clicks = 0
+    mumu_input_recovered = False
 
     while True:
         now_time = time.time()
@@ -144,14 +146,44 @@ def make_enkephalin_module(
             or auto.find_element("enkephalin/all_in_assets.png", threshold=all_in_threshold)
         )
         if not panel_visible:
-            if now_time - last_open_panel_click_time >= open_panel_click_cooldown and auto.click_element(
-                "home/enkephalin_box_assets.png",
-                threshold=0.75,
-                offset=False,
-            ):
-                last_open_panel_click_time = now_time
-                sleep(0.5)
+            if now_time - last_open_panel_click_time >= open_panel_click_cooldown:
+                pos = auto.find_element("home/enkephalin_box_assets.png", threshold=0.75)
+                if pos:
+                    auto.mouse_click(pos[0], pos[1])
+                    last_open_panel_click_time = now_time
+                    consecutive_open_panel_clicks += 1
+                    if (
+                        cfg.simulator
+                        and cfg.simulator_type == 0
+                        and bool(cfg.get_value("mumu_input_recovery_enabled", True))
+                        and consecutive_open_panel_clicks >= 8
+                    ):
+                        from module.automation.input_handlers.simulator.mumu_recovery import (
+                            fallback_adb_tap,
+                            reconnect_input,
+                            release_stuck_touch,
+                        )
+
+                        if not mumu_input_recovered:
+                            log.warning(
+                                f"{task_name}连续点击体力入口 {consecutive_open_panel_clicks} 次无响应，"
+                                "执行 MuMu 输入通道自愈并尝试 ADB 兜底点击"
+                            )
+                            release_stuck_touch()
+                            reconnect_input(reconnect_adb=True, refresh_display=True)
+                            mumu_input_recovered = True
+                        else:
+                            log.warning(
+                                f"{task_name}连续点击体力入口 {consecutive_open_panel_clicks} 次仍无响应，"
+                                "尝试 ADB 兜底点击"
+                            )
+                        fallback_adb_tap(pos[0], pos[1])
+                        consecutive_open_panel_clicks = 0
+                        sleep(1.0)
+                        continue
+                    sleep(0.5)
             continue
+        consecutive_open_panel_clicks = 0
         if auto.click_element(
             "enkephalin/all_in_assets.png",
             threshold=all_in_threshold,

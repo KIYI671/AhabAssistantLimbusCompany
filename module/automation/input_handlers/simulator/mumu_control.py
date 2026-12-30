@@ -264,6 +264,9 @@ class MumuControl(AbstractInput):
         self._screenshot_state_lock = threading.Lock()
         self._pending_screenshot = None
         self._screenshot_pending_since = 0.0
+        self._frame_thumb_lock = threading.Lock()
+        self._last_frame_thumb = None
+        self._pending_click_before_thumb = None
         self.display_id = display_id
 
         self.connect_id: int = 0
@@ -1025,16 +1028,73 @@ class MumuControl(AbstractInput):
         else:
             with self._screenshot_state_lock:
                 if self._pending_screenshot is not future:
+                    self._on_screenshot_ready(image)
                     return image
                 self._pending_screenshot = None
                 if not size_changed:
+                    self._on_screenshot_ready(image)
                     return image
                 # 重截成功后再更新缓存，失败时下一帧仍能检测到尺寸变化。
                 self.height, self.width = image.shape[:2]
             self._sync_win_size()
+            self._on_screenshot_ready(image)
             return image
 
-    def down(self, x, y):
+    def _on_screenshot_ready(self, image: np.ndarray) -> None:
+        """更新轻量灰度缩略图，并在有待配对点击时向看门狗无锁上报。"""
+        try:
+            from module.monitor.mirror_watchdog import mirror_watchdog, to_thumbnail_gray
+
+            thumb = to_thumbnail_gray(image)
+            if thumb is None:
+                return
+            with self._frame_thumb_lock:
+                before = self._pending_click_before_thumb
+                self._pending_click_before_thumb = None
+                self._last_frame_thumb = thumb
+            if before is not None and mirror_watchdog.is_running:
+                mirror_watchdog.record_click(before, thumb)
+        except Exception as exc:
+            log.debug(f"记录 MuMu 截图缩略图失败: {exc}")
+
+    def _mark_click_before(self) -> None:
+        """在执行点击前快照当前缩略图，供下一次截图完成时与点击后画面配对。
+
+        当服务器重试监控线程正在处理网络错误弹窗（交互门关闭）时，不将弹窗重试计入
+        业务点击无响应计数，避免网络波动期间 10 余秒就误判为点击失效。
+        """
+        try:
+            from module.automation import auto
+
+            if not auto._interaction_gate.is_set():
+                return
+        except Exception:
+            pass
+        with self._frame_thumb_lock:
+            if self._last_frame_thumb is not None:
+                self._pending_click_before_thumb = self._last_frame_thumb
+
+    def _recover_ipc_channel(self, action_name: str, exc: Exception) -> bool:
+        """NemuIpc 操作失败时调用 mumu_recovery 尝试重建输入通道。"""
+        from module.automation.input_handlers.simulator.mumu_recovery import reconnect_input
+
+        log.warning(f"MuMu {action_name} 失败 ({exc})，尝试重建输入通道")
+        return reconnect_input(self, reconnect_adb=True, refresh_display=True)
+
+    def _safe_touch_up(self) -> None:
+        """安全抬手：异常路径下兜底释放触摸，不掩盖原始异常。"""
+        try:
+            self.up()
+        except Exception as exc:
+            log.warning(f"MuMu 安全抬手失败 ({exc})，尝试通过 mumu_recovery 补发抬手")
+            try:
+                from module.automation.input_handlers.simulator.mumu_recovery import release_stuck_touch
+
+                release_stuck_touch(self)
+            except Exception as inner_exc:
+                log.debug(f"mumu_recovery 补发抬手异常: {inner_exc}")
+
+    def down(self, x, y, _retry: bool = True):
         """
         Contact down, continuous contact down will be considered as swipe
         """
@@ -1046,20 +1106,30 @@ class MumuControl(AbstractInput):
         x = int(x)
         y = int(y)
 
-        ret = self.ev_run_sync(self.lib.nemu_input_event_touch_down, self.connect_id, self.display_id, x, y)
-        if ret > 0:
-            raise NemuIpcError("nemu_input_event_touch_down failed")
+        try:
+            ret = self.ev_run_sync(self.lib.nemu_input_event_touch_down, self.connect_id, self.display_id, x, y)
+            if ret != 0:
+                raise NemuIpcError(f"nemu_input_event_touch_down failed (ret={ret})")
+        except Exception as exc:
+            if _retry and self._recover_ipc_channel("touch_down", exc):
+                return self.down(x, y, _retry=False)
+            raise
 
-    def up(self):
+    def up(self, _retry: bool = True):
         """
         Contact up
         """
         if self.connect_id == 0:
             self.connect()
 
-        ret = self.ev_run_sync(self.lib.nemu_input_event_touch_up, self.connect_id, self.display_id)
-        if ret > 0:
-            raise NemuIpcError("nemu_input_event_touch_up failed")
+        try:
+            ret = self.ev_run_sync(self.lib.nemu_input_event_touch_up, self.connect_id, self.display_id)
+            if ret != 0:
+                raise NemuIpcError(f"nemu_input_event_touch_up failed (ret={ret})")
+        except Exception as exc:
+            if _retry and self._recover_ipc_channel("touch_up", exc):
+                return self.up(_retry=False)
+            raise
 
     def key_down(self, key_code):
         if self.connect_id == 0:
@@ -1115,26 +1185,48 @@ class MumuControl(AbstractInput):
     def click(self, x, y):
         msg = f"点击位置:({x},{y})"
         log.debug(msg, stacklevel=2)
-        self.down(x, y)
-        time.sleep(0.015)
-        self.up()
+        self._mark_click_before()
+        touched = False
+        try:
+            self.down(x, y)
+            touched = True
+            time.sleep(0.015)
+        except Exception as exc:
+            log.warning(f"NemuIpc 点击 ({x}, {y}) 失败 ({exc})，降级尝试 ADB 兜底点击")
+            from module.automation.input_handlers.simulator.mumu_recovery import fallback_adb_tap
+
+            if not fallback_adb_tap(x, y, controller=self):
+                raise
+            return
+        finally:
+            if touched:
+                self._safe_touch_up()
         time.sleep(0.035)
 
     def swipe(self, x1, y1, x2, y2, duration, min_distance=10):
         points = insert_swipe(p0=(x1, y1), p3=(x2, y2), min_distance=min_distance)
+        touched = False
+        try:
+            for point in points:
+                self.down(*point)
+                touched = True
+                time.sleep(duration / min_distance)
 
-        for point in points:
-            self.down(*point)
-            time.sleep(duration / min_distance)
-
-        time.sleep(0.2)
-        self.up()
+            time.sleep(0.2)
+        finally:
+            if touched:
+                self._safe_touch_up()
         time.sleep(0.050)
 
     def long_click(self, x, y, duration):
-        self.down(x, y)
-        time.sleep(duration)
-        self.up()
+        touched = False
+        try:
+            self.down(x, y)
+            touched = True
+            time.sleep(duration)
+        finally:
+            if touched:
+                self._safe_touch_up()
         time.sleep(0.050)
 
     def set_pause(self) -> None:
@@ -1202,21 +1294,25 @@ class MumuControl(AbstractInput):
             dy (int): y方向拖动距离
             move_back (bool): 是否在拖动后将鼠标移动回原位置
         """
-        self.down(x, y)
-        x2 = x + dx
-        y2 = y + dy
-        points = insert_swipe(p0=(x, y), p3=(x2, y2))
+        touched = False
+        try:
+            self.down(x, y)
+            touched = True
+            x2 = x + dx
+            y2 = y + dy
+            points = insert_swipe(p0=(x, y), p3=(x2, y2))
 
-        for point in points:
-            self.down(*point)
-            time.sleep(0.020)
+            for point in points:
+                self.down(*point)
+                time.sleep(0.020)
 
-        if drag_time * 0.3 > 0.5:
-            time.sleep(drag_time * 0.3)
-        else:
-            time.sleep(0.5)
-
-        self.up()
+            if drag_time * 0.3 > 0.5:
+                time.sleep(drag_time * 0.3)
+            else:
+                time.sleep(0.5)
+        finally:
+            if touched:
+                self._safe_touch_up()
 
     def mouse_swipe_for_scroll(self, x, y, duration=0.3, dx=0, dy=0, move_back=True) -> None:
         """Swipe a scrollable view through MuMu's native touch injection."""
@@ -1323,19 +1419,24 @@ class MumuControl(AbstractInput):
             position (list): 目标位置列表
             drag_time (float): 拖动时间
         """
-        self.down(position[0][0], position[0][1])
-        p = (position[0][0], position[0][1])
-        for pos in position[1:]:
-            points = insert_swipe(p0=(p[0], p[1]), p3=(pos[0], pos[1]), min_distance=min_distance)
+        touched = False
+        try:
+            self.down(position[0][0], position[0][1])
+            touched = True
+            p = (position[0][0], position[0][1])
+            for pos in position[1:]:
+                points = insert_swipe(p0=(p[0], p[1]), p3=(pos[0], pos[1]), min_distance=min_distance)
 
-            for point in points:
-                self.down(*point)
-                time.sleep(drag_time / min_distance)
+                for point in points:
+                    self.down(*point)
+                    time.sleep(drag_time / min_distance)
 
-            p = pos
+                p = pos
 
-        time.sleep(0.5)
-        self.up()
+            time.sleep(0.5)
+        finally:
+            if touched:
+                self._safe_touch_up()
         time.sleep(0.050)
 
     def check_game_alive(self) -> bool:
