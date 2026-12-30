@@ -991,7 +991,7 @@ class MumuControl(AbstractInput):
         actual_size = (width_ptr.contents.value, height_ptr.contents.value)
         return actual_size, np.ctypeslib.as_array(pixels_pointer.contents)
 
-    def screenshot(self, timeout=0.5):
+    def screenshot(self, timeout=1.5):
         """
         Returns:
             np.ndarray: Image array in RGB color space, already flipped upright
