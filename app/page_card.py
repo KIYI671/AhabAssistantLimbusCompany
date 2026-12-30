@@ -53,6 +53,7 @@ from app.base_combination import (
     TextProgressBar,
 )
 from app.base_tools import BaseCheckBox, BaseComboBox, BaseSettingLayout
+from app.card.messagebox_custom import show_unsupported_format_error
 from app.common.icons import LiveColoredIcon
 from app.common.theme import (
     FLAT_TEXT_BROWSER_QSS,
@@ -66,6 +67,7 @@ from app.common.theme import (
 from app.language_manager import LanguageManager
 from app.widget.custom_segmented_widget import CustomSegmentedWidget
 from module.config import TeamSetting, cfg, theme_list
+from module.config.format_version import UnsupportedFormatError
 from module.config.team_import_export import apply_team_settings, import_team_settings
 from module.help_links import OpenExternal, ScrollTo, ShowDoc, resolve_help_link
 from module.logger import log
@@ -865,7 +867,11 @@ class PageMirror(PageCard):
             return
 
         # 从文件导入队伍设置
-        team_setting, theme_pack_weight, missing_fields = import_team_settings(file_path, 1)
+        try:
+            team_setting, theme_pack_weight, missing_fields = import_team_settings(file_path, 1)
+        except UnsupportedFormatError:
+            show_unsupported_format_error(self)
+            return
 
         if team_setting is None:
             MessageBox(self.tr("导入失败"), self.tr("无法读取配置文件，请检查文件格式是否正确。"), self).exec()

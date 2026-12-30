@@ -1,4 +1,4 @@
-from typing import Callable, Union
+from typing import Any, Callable, Union
 
 from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QIcon, QPainter
@@ -34,7 +34,6 @@ from qfluentwidgets import FluentIcon as FIF
 from qfluentwidgets.components.settings.setting_card import SettingIconWidget
 
 from app import (
-    all_sinners_name,
     mediator,
     team_toggle_button_group,
     toggle_button_group,
@@ -44,6 +43,7 @@ from app.common.icons import AppIcons, LiveColoredIcon
 from app.common.theme import Radius, Spacing, theme_palette
 from app.common.value_store import ValueStore
 from module.config import cfg
+from module.game_data.sinners import SINNER_BY_KEY
 
 
 class BaseLayout(QFrame):
@@ -166,7 +166,7 @@ class BaseCheckBox(BaseLayout):
             teams_be_select = cfg.get_value("teams_be_select")
             if number <= len(teams_be_select) and teams_be_select[number - 1] is True:
                 self.check_box.setChecked(True)
-        elif self.config_name in all_sinners_name:
+        elif self.config_name in SINNER_BY_KEY:
             mediator.sinner_be_selected.emit()
 
     def load(self) -> None:
@@ -492,7 +492,7 @@ class BaseComboBox(BaseLayout):
         with QSignalBlocker(self.combo_box):
             self.combo_box.setCurrentIndex(index)
 
-    def add_items(self, items, item_text: Callable[["BaseComboBox", int], str] | None = None):
+    def add_items(self, items, item_text: Callable[["BaseComboBox", Any], str] | None = None):
         """item_text 用选项的值生成译文，用于带数字、不能逐条翻译的选项。"""
         self.item_text = item_text
         self.items = items
@@ -515,8 +515,11 @@ class BaseComboBox(BaseLayout):
         else:
             self.send_switch_signal({self.config_name: value})
 
-    def set_options(self, index):
-        self.combo_box.setCurrentIndex(index)
+    def set_value(self, value):
+        for index, item_value in enumerate(self.items.values()):
+            if item_value == value:
+                self.combo_box.setCurrentIndex(index)
+                return
 
     def set_box_enabled(self, b: bool):
         self.combo_box.setEnabled(b)

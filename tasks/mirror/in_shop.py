@@ -4,9 +4,10 @@ from PIL import Image
 
 from module.automation import auto
 from module.config import TeamSetting, cfg
+from module.game_data.keywords import KEYWORD_NAMES, TEAM_SYSTEMS
+from module.game_data.sinners import SINNERS
 from module.logger import log
 from module.ocr import ocr
-from tasks import all_sinners_name, all_sinners_name_zh, all_systems, system_cn_zh
 from tasks.base.back_init_menu import back_init_menu
 from tasks.base.retry import retry
 from tasks.mirror import fusion_result, must_be_abandoned, must_purchase
@@ -15,11 +16,11 @@ from utils.image_utils import ImageUtils
 
 class Shop:
     def __init__(self, team_setting: TeamSetting):
-        self.system = all_systems[team_setting.team_system]  # 队伍体系
+        self.system = team_setting.team_system  # 队伍体系
         self.sinner_team = team_setting.sinner_order  # 选择的罪人序列
         # 获取舍弃的饰品体系列表
         self.shop_sell_list = []
-        for system in list(all_systems.values()):
+        for system in TEAM_SYSTEMS:
             if system == self.system:
                 continue
             if getattr(team_setting, f"system_{system}", False):
@@ -43,7 +44,7 @@ class Shop:
         self.shopping_strategy_select = team_setting.shopping_strategy_select
         # 是否启用第二体系
         self.second_system = team_setting.second_system
-        self.second_system_select = all_systems[team_setting.second_system_select]
+        self.second_system_select = team_setting.second_system_select
         self.second_system_setting = team_setting.second_system_setting
         self.second_system_action = team_setting.second_system_action
         # 技能替换
@@ -471,7 +472,7 @@ class Shop:
                     if auto.find_language_text(["残片", "罪孽"], ["fragment", "corrosion", "resources"]):
                         fuse = True
                     else:
-                        if auto.find_language_text(system_cn_zh[self.system], self.system):
+                        if auto.find_language_text(KEYWORD_NAMES[self.system].zh, self.system):
                             self.after_fuse_IV()
                             fuse = False
                     auto.mouse_click(ego_gift_get_confirm[0], ego_gift_get_confirm[1])
@@ -628,7 +629,7 @@ class Shop:
                             if auto.find_language_text(["残片", "罪孽"], ["fragment", "corrosion", "resources"]):
                                 pass
                             else:
-                                if auto.find_language_text(system_cn_zh[self.system], self.system):
+                                if auto.find_language_text(KEYWORD_NAMES[self.system].zh, self.system):
                                     self.fuse_IV = True
                                     self.fuse_aggressive_switch = False
                                     log.info("合成四级，切换到非激进模式")
@@ -1232,16 +1233,14 @@ class Shop:
                 module_position[1] + 100 * my_scale,
             )
             sinner_nums = {0: 1, 1: 3, 2: 7}.get(self.skill_replacement_select, 12)
-            sinner_en = [
-                all_sinners_name[self.sinner_team.index(i + 1)]
-                for i in range(sinner_nums)
-                if (i + 1) in self.sinner_team
+            # sinner_team 是 sinner_order：第 n 格罪人的出场顺序
+            replaced = [
+                SINNERS[self.sinner_team.index(order)]
+                for order in range(1, sinner_nums + 1)
+                if order in self.sinner_team
             ]
-            sinner_zh = [
-                all_sinners_name_zh[self.sinner_team.index(i + 1)]
-                for i in range(sinner_nums)
-                if (i + 1) in self.sinner_team
-            ]
+            sinner_en = [sinner.key for sinner in replaced]
+            sinner_zh = [sinner.ocr_name_zh for sinner in replaced]
             if auto.find_language_text(sinner_zh, sinner_en, my_crop=bbox):
                 auto.mouse_click(module_position[0], module_position[1] - 100 * my_scale)
                 sleep(0.5)

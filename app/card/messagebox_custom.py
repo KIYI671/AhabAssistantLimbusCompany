@@ -1,8 +1,8 @@
 import datetime
 
-from PySide6.QtCore import QCoreApplication, QDate, Qt, QTime, QUrl
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QDate, Qt, QTime, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
-from PySide6.QtWidgets import QHBoxLayout, QSizePolicy
+from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 from qfluentwidgets import (
     BodyLabel,
     CalendarPicker,
@@ -391,3 +391,20 @@ class MessageBoxSpinbox(MessageBox):
     def retranslateUi(self):
         text = self.tr(self.text)
         self.titleLabel.setText(text)
+
+
+UNSUPPORTED_FORMAT_TITLE = QT_TRANSLATE_NOOP("BaseInfoBar", "无法读取新版文件")
+UNSUPPORTED_FORMAT_CONTENT = QT_TRANSLATE_NOOP("BaseInfoBar", "这个文件是新版 AALC 写的，当前版本读不了，请先升级 AALC。")
+
+
+def show_unsupported_format_error(parent: QWidget) -> None:
+    """用户导入或打开了更新版本 AALC 写的文件。"""
+    BaseInfoBar.error(
+        title=UNSUPPORTED_FORMAT_TITLE,
+        content=UNSUPPORTED_FORMAT_CONTENT,
+        orient=Qt.Orientation.Horizontal,
+        isClosable=True,
+        position=InfoBarPosition.TOP,
+        duration=5000,
+        parent=parent,
+    )
