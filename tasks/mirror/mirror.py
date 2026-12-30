@@ -830,6 +830,9 @@ class Mirror:
 
     def enter_mir_with_star(self):
         coins = auto.find_element("mirror/road_to_mir/dreaming_star/coins_assets.png", model="normal")
+        if coins is None:
+            log.warning("未找到星光界面锚点，交由主循环重试")
+            return False
         scale = cfg.set_win_size / 1440
         first_starlight = [coins[0] - 1800 * scale, coins[1] + 300 * scale]
         starlights_X = [first_starlight[0] + (i % 5) * 400 * scale for i in range(10)]
@@ -837,10 +840,24 @@ class Mirror:
 
         loop_count = 30
         auto.model = "clam"
+        bonuses_selected = False
         while True:
             # 自动截图
             if auto.take_screenshot() is None:
                 continue
+
+            loop_count -= 1
+            if loop_count % 5 == 0:
+                log.debug(f"进入镜牢识别次数剩余{loop_count}次")
+            if loop_count < 20:
+                auto.model = "normal"
+                auto.mouse_to_blank(move_back=False)
+                log.debug("识别模式切换到正常模式")
+            if loop_count < 10:
+                auto.model = "aggressive"
+                log.debug("识别模式切换到激进模式")
+            if loop_count < 0:
+                raise cannotOperateGameError("无法进入镜牢，不能进行下一步,请手动操作重试")
 
             if auto.find_element("mirror/road_to_mir/bleed_gift_assets.png"):
                 break
@@ -860,49 +877,45 @@ class Mirror:
             ):
                 break
 
-            bonus_num = len(self.opening_bonus)
-            level_count = self.opening_bonus.count(1)
-            level_plus_count = self.opening_bonus.count(2)
-            level_plusplus_count = self.opening_bonus.count(3)
-            if level_count == bonus_num:
-                auto.click_element("mirror/road_to_mir/select_all_stars_assets.png")
-            elif level_plus_count == bonus_num:
-                auto.click_element("mirror/road_to_mir/select_all_stars_assets.png")
-                auto.click_element("mirror/road_to_mir/dreaming_star/level_one_bonus_assets.png")
-            elif level_plusplus_count == bonus_num:
-                auto.click_element("mirror/road_to_mir/select_all_stars_assets.png")
-                auto.click_element("mirror/road_to_mir/dreaming_star/level_two_bonus_assets.png")
-            else:
-                for i in range(bonus_num):
-                    if self.opening_bonus[i] >= 1:
-                        auto.mouse_action_with_pos((starlights_X[i], starlights_Y[i]))
-                    if self.opening_bonus[i] == 2:
-                        auto.mouse_action_with_pos(
-                            (starlights_X[i] - 80 * scale, starlights_Y[i] + 320 * scale),
-                        )
-                    elif self.opening_bonus[i] == 3:
-                        auto.mouse_action_with_pos(
-                            (starlights_X[i] + 80 * scale, starlights_Y[i] + 320 * scale),
-                        )
+            if not bonuses_selected:
+                bonus_num = len(self.opening_bonus)
+                level_count = self.opening_bonus.count(1)
+                level_plus_count = self.opening_bonus.count(2)
+                level_plusplus_count = self.opening_bonus.count(3)
+                if level_count == bonus_num:
+                    if auto.click_element("mirror/road_to_mir/select_all_stars_assets.png"):
+                        bonuses_selected = True
+                elif level_plus_count == bonus_num:
+                    if auto.click_element("mirror/road_to_mir/select_all_stars_assets.png"):
+                        auto.click_element("mirror/road_to_mir/dreaming_star/level_one_bonus_assets.png")
+                        bonuses_selected = True
+                elif level_plusplus_count == bonus_num:
+                    if auto.click_element("mirror/road_to_mir/select_all_stars_assets.png"):
+                        auto.click_element("mirror/road_to_mir/dreaming_star/level_two_bonus_assets.png")
+                        bonuses_selected = True
+                else:
+                    for i in range(bonus_num):
+                        if self.opening_bonus[i] >= 1:
+                            auto.mouse_action_with_pos((starlights_X[i], starlights_Y[i]))
+                        if self.opening_bonus[i] == 2:
+                            auto.mouse_action_with_pos(
+                                (starlights_X[i] - 80 * scale, starlights_Y[i] + 320 * scale),
+                            )
+                        elif self.opening_bonus[i] == 3:
+                            auto.mouse_action_with_pos(
+                                (starlights_X[i] + 80 * scale, starlights_Y[i] + 320 * scale),
+                            )
+                    bonuses_selected = True
 
-            if auto.click_element("mirror/road_to_mir/dreaming_star/dreaming_star_enter_assets.png"):
+            if auto.click_element(
+                "mirror/road_to_mir/dreaming_star/dreaming_star_enter_assets.png",
+                threshold=0.75,
+            ):
                 sleep(0.5)
                 continue
 
             if retry() is False:
                 return False
-            loop_count -= 1
-            if loop_count % 5 == 0:
-                log.debug(f"进入镜牢识别次数剩余{loop_count}次")
-            if loop_count < 20:
-                auto.model = "normal"
-                auto.mouse_to_blank(move_back=False)
-                log.debug("识别模式切换到正常模式")
-            if loop_count < 10:
-                auto.model = "aggressive"
-                log.debug("识别模式切换到激进模式")
-            if loop_count < 0:
-                raise cannotOperateGameError("无法进入镜牢，不能进行下一步,请手动操作重试")
 
     def _click_init_gift_row(self, gift_id: int) -> bool:
         """锚点兜底：以确认按钮为锚点，按实测偏移点选饰品行（随分辨率缩放）"""
