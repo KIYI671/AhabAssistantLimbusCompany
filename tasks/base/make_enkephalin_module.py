@@ -97,6 +97,7 @@ def make_enkephalin_module(
     popup_marker_threshold = 0.7
     open_panel_click_cooldown = 0.5
     last_open_panel_click_time = 0.0
+    consecutive_open_panel_clicks = 0
 
     while True:
         now_time = time.time()
@@ -138,6 +139,14 @@ def make_enkephalin_module(
             back_init_menu()
             start_time = time.time()
             continue
+        if auto.click_element("home/close_anniversary_event_assets.png") or auto.click_element(
+            "home/close_anniversary_event2_assets.png"
+        ):
+            log.info("检测到活动签到弹窗，已自动点击关闭")
+            start_time = time.time()
+            consecutive_open_panel_clicks = 0
+            sleep(0.5)
+            continue
         panel_visible = bool(
             auto.find_element("enkephalin/use_lunacy_assets.png", threshold=use_lunacy_threshold)
             or auto.find_element("enkephalin/enkephalin_cancel_assets.png", threshold=popup_marker_threshold)
@@ -150,8 +159,14 @@ def make_enkephalin_module(
                 offset=False,
             ):
                 last_open_panel_click_time = now_time
+                consecutive_open_panel_clicks += 1
+                if consecutive_open_panel_clicks >= 6:
+                    log.debug(f"{task_name}连续点击体力入口无响应，尝试按 ESC 关闭可能遮挡的活动弹窗")
+                    auto.key_press("esc")
+                    consecutive_open_panel_clicks = 0
                 sleep(0.5)
             continue
+        consecutive_open_panel_clicks = 0
         if auto.click_element(
             "enkephalin/all_in_assets.png",
             threshold=all_in_threshold,

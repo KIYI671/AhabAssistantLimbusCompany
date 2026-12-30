@@ -39,6 +39,13 @@ def back_init_menu(*, allow_restart: bool = True):
         if retry() is False:
             return False
 
+        # 活动签到弹窗可能未遮挡底部主界面按钮，需在判定回到主界面前优先关闭
+        if auto.click_element("home/close_anniversary_event_assets.png") or auto.click_element(
+            "home/close_anniversary_event2_assets.png"
+        ):
+            sleep(0.5)
+            continue
+
         if auto.click_element("home/window_assets.png") and auto.find_element("home/mail_assets.png", model="normal"):
             return True
 
@@ -103,12 +110,6 @@ def back_init_menu(*, allow_restart: bool = True):
             sleep(1)
             auto.click_element("battle/give_up_assets.png", take_screenshot=True)
             auto.click_element("battle/normal_give_up_assets.png")
-            continue
-
-        # 周年活动弹出的窗口
-        if auto.click_element("home/close_anniversary_event_assets.png") or auto.click_element(
-            "home/close_anniversary_event2_assets.png"
-        ):
             continue
 
         # 在刚进入游戏界面时
