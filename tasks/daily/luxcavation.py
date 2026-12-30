@@ -58,6 +58,7 @@ def EXP_luxcavation(combat_count: int = 1):
                 or auto.find_element("home/back2_assets.png", model="normal")
             )
             and not auto.find_element("luxcavation/exp_enter.png", threshold=0.85)
+            and not auto.find_element("luxcavation/thread_assets.png")
         ):
             auto.key_press("esc")
             continue
@@ -154,6 +155,8 @@ def thread_luxcavation(combat_count: int = 1):
                 auto.find_element("home/back_assets.png", model="normal")
                 or auto.find_element("home/back2_assets.png", model="normal")
             )
+            and not auto.find_element("luxcavation/exp_enter.png", threshold=0.85)
+            and not auto.find_element("luxcavation/thread_assets.png")
             and not auto.find_element("luxcavation/thread_enter_up80_assets.png")
             and not auto.find_element("luxcavation/thread_consume.png")
         ):
