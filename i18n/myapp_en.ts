@@ -1656,6 +1656,61 @@ The code will overwrite your current team settings.</translation>
     </message>
 </context>
 <context>
+    <name>ContinuousCombatPreview</name>
+    <message numerus="yes">
+        <location filename="../app/page_card.py" line="328"/>
+        <source>&lt;b&gt;%n&lt;/b&gt; 次</source>
+        <translation>
+            <numerusform>&lt;b&gt;%n&lt;/b&gt; run</numerusform>
+            <numerusform>&lt;b&gt;%n&lt;/b&gt; runs</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../app/page_card.py" line="329"/>
+        <source>&lt;b&gt;%n&lt;/b&gt; 轮</source>
+        <translation>
+            <numerusform>&lt;b&gt;%n&lt;/b&gt; round</numerusform>
+            <numerusform>&lt;b&gt;%n&lt;/b&gt; rounds</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="345"/>
+        <source>不执行</source>
+        <translation>Skip</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../app/page_card.py" line="346"/>
+        <source>共 %n 次</source>
+        <translation>
+            <numerusform>%n run total</numerusform>
+            <numerusform>%n runs total</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../app/page_card.py" line="354"/>
+        <source>将执行 %n 轮</source>
+        <translation>
+            <numerusform>%n round</numerusform>
+            <numerusform>%n rounds</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="357"/>
+        <source>连续作战预览</source>
+        <translation>Combat Preview</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="358"/>
+        <source>经验本</source>
+        <translation>EXP</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="359"/>
+        <source>纽本</source>
+        <translation>Thread</translation>
+    </message>
+</context>
+<context>
     <name>DailySettingCard</name>
     <message>
         <source>定时执行 AALC</source>
