@@ -1315,6 +1315,14 @@ class Mirror:
                 break
             if auto.find_element("teams/identify_assets.png"):
                 break
+            # 录音事件可能没有匹配到“？？？”标记，须在通用重试点击前处理。
+            if self.defense_for_solo and event_handling.handle_solo_recording():
+                loop_count -= 1
+                if loop_count < 0:
+                    log.error("录音事件无法安全推进，尝试回到初始界面")
+                    back_init_menu()
+                    break
+                continue
             if auto.find_element("mirror/road_in_mir/legend_assets.png"):
                 break
 
