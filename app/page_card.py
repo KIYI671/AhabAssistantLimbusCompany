@@ -14,6 +14,8 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 from qfluentwidgets import (
     Action,
+    BodyLabel,
+    HorizontalSeparator,
     InfoBar,
     InfoBarPosition,
     MessageBox,
@@ -21,8 +23,9 @@ from qfluentwidgets import (
     RoundMenu,
     ScrollArea,
     SmoothMode,
+    StrongBodyLabel,
     TextBrowser,
-    TransparentToolButton,
+    TransparentPushButton,
     isDarkTheme,
     qconfig,
     setCustomStyleSheet,
@@ -47,8 +50,8 @@ from app.base_combination import (
     MirrorTeamCombination,
     TextProgressBar,
 )
-from app.base_tools import BaseCheckBox, BaseComboBox, BaseSettingLayout
-from app.common.theme import FLAT_TEXT_BROWSER_QSS, FontSize, Spacing, render_qss_pair
+from app.base_tools import BaseCheckBox, BaseComboBox
+from app.common.theme import FLAT_TEXT_BROWSER_QSS, FontSize, Spacing, render_qss_pair, theme_palette
 from app.language_manager import LanguageManager
 from app.widget.custom_segmented_widget import CustomSegmentedWidget
 from module.config import TeamSetting, cfg, theme_list
@@ -64,7 +67,7 @@ _QWIDGETSIZE_MAX = (1 << 24) - 1
 
 
 class PageCard(QFrame):
-    # 右边距给悬浮滚动条留位置，左边跟着一样宽，内容才在页里居中；底下的常规/高级切换用同一组左右边距才能和设置行对齐
+    # 右边距给悬浮滚动条留位置，左边跟着一样宽
     CONTENT_MARGINS = (Spacing.L, Spacing.S, Spacing.L, Spacing.S)
 
     def __init__(self, parent=None):
@@ -96,7 +99,7 @@ class PageCard(QFrame):
         self.all_page.addWidget(self.scroll_general, deltaX=-76, deltaY=0)
         self.all_page.addWidget(self.scroll_advanced, deltaX=76, deltaY=0)
 
-        self.card_layout.addWidget(self.all_page)
+        self.card_layout.addWidget(self.all_page, 1)
 
         self.scroll_general.enableTransparentBackground()
         self.scroll_advanced.enableTransparentBackground()
@@ -142,9 +145,32 @@ class PageCard(QFrame):
         self.pivot.currentItemChanged.connect(lambda k: self.all_page.setCurrentWidget(self.findChild(QWidget, k)))
 
     def __init_widget(self):
-        self.card_layout.setAlignment(Qt.AlignTop)
+        self.vbox_general.setSpacing(Spacing.L)
+        self.vbox_advanced.setSpacing(Spacing.L)
         self.vbox_general.setAlignment(Qt.AlignTop)
         self.vbox_advanced.setAlignment(Qt.AlignTop)
+
+    @staticmethod
+    def _heading(layout):
+        label = StrongBodyLabel()
+        label.setTextColor(theme_palette(False).text_secondary, theme_palette(True).text_secondary)
+        layout.addWidget(label)
+        return label
+
+    @staticmethod
+    def _align_fields(layout, indent=0):
+        # 仅在一键长草页将文字和输入框排成两列，保留其他页面的控件布局。
+        for i in range(layout.count()):
+            row = layout.itemAt(i).widget()
+            if isinstance(row, (LabelWithComboBox, LabelWithSpinBox)):
+                row.label.hBoxLayout.setContentsMargins(indent, 0, 0, 0)
+            elif not isinstance(row, CheckBoxWithComboBox):
+                continue
+            fields = row.layout()
+            fields.setAlignment(Qt.AlignmentFlag(0))
+            fields.setSpacing(Spacing.L)
+            fields.setStretch(0, 1)
+            fields.setStretch(1, 1)
 
     def retranslateUi(self):
         self.pivot.setItemText("general", QCoreApplication.translate("PageCard", "常规设置"))
@@ -209,12 +235,19 @@ class PageSetWindows(PageCard):
         self.vbox_general.addWidget(self.win_position)
         self.vbox_general.addWidget(self.recovery_window)
 
+        self.timing = self._heading(self.vbox_advanced)
         self.vbox_advanced.addWidget(self.screenshot_interval)
         self.vbox_advanced.addWidget(self.mouse_action_interval)
         self.vbox_advanced.addWidget(self.mouse_down_duration)
+        self.vbox_advanced.addWidget(HorizontalSeparator())
+        self.input_heading = self._heading(self.vbox_advanced)
         self.vbox_advanced.addWidget(self.use_post_message)
+        self._align_fields(self.vbox_general)
+        self._align_fields(self.vbox_advanced)
 
     def retranslateUi(self):
+        self.timing.setText(self.tr("操作时间（秒）"))
+        self.input_heading.setText(self.tr("键鼠输入"))
         self.win_size.retranslateUi()
         self.win_position.retranslateUi()
         self.recovery_window.retranslateUi()
@@ -258,15 +291,11 @@ class PageDailyTask(PageCard):
             "use_continuous_combat_select",
             tips=QT_TRANSLATE_NOOP("BaseCheckBox", "勾选后将使用连续作战模式，设置的值为最大连续作战场次"),
         )
-        # 设置页只有一个 Tab 宽，勾选框不能写死宽度（会把下拉框挤出去，英文又比中文长）：按文字宽度占位，
-        # 多出的宽度留在勾选框里，下拉框靠右，左右和上面的输入框对齐
-        combat_box = self.coutinuous_combat.box
-        combat_box.setMinimumWidth(0)
-        combat_box.setMaximumWidth(_QWIDGETSIZE_MAX)
-        combat_box.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
-        combat_margins = self.coutinuous_combat.hBoxLayout.contentsMargins()
-        self.coutinuous_combat.hBoxLayout.setContentsMargins(0, combat_margins.top(), 0, combat_margins.bottom())
-        self.coutinuous_combat.combo_box.setFixedWidth(100)
+        # 解除通用控件的固定宽度，让下拉框和上面的输入框对齐。
+        for field in (self.coutinuous_combat.box, self.coutinuous_combat.combo_box):
+            field.setMinimumWidth(0)
+            field.setMaximumWidth(_QWIDGETSIZE_MAX)
+        self.coutinuous_combat.hBoxLayout.setContentsMargins(0, 0, 0, 0)
         self.coutinuous_combat.add_items(coutinuous_times, BaseComboBox.times_text)
 
         self.targeted_teaming_EXP = BaseCheckBox(
@@ -334,17 +363,21 @@ class PageDailyTask(PageCard):
         )
 
     def __init_layout(self):
+        self.run_counts = self._heading(self.vbox_general)
         self.vbox_general.addWidget(self.EXP_count)
         self.vbox_general.addWidget(self.thread_count)
+        self.vbox_general.addWidget(HorizontalSeparator())
+        self.team_setup = self._heading(self.vbox_general)
         self.vbox_general.addWidget(self.team_select)
         self.vbox_general.addWidget(self.coutinuous_combat)
 
+        self.vbox_advanced.setSpacing(Spacing.S)
         self.vbox_advanced.addWidget(self.targeted_teaming_EXP)
         self.vbox_advanced.addWidget(self.EXP_day_1_2)
         self.vbox_advanced.addWidget(self.EXP_day_3_4)
         self.vbox_advanced.addWidget(self.EXP_day_5_6)
         self.vbox_advanced.addWidget(self.EXP_day_7)
-        self.vbox_advanced.addSpacing(Spacing.XXL)
+        self.vbox_advanced.addWidget(HorizontalSeparator())
         self.vbox_advanced.addWidget(self.targeted_teaming_thread)
         self.vbox_advanced.addWidget(self.thread_day_1)
         self.vbox_advanced.addWidget(self.thread_day_2)
@@ -353,8 +386,12 @@ class PageDailyTask(PageCard):
         self.vbox_advanced.addWidget(self.thread_day_5)
         self.vbox_advanced.addWidget(self.thread_day_6)
         self.vbox_advanced.addWidget(self.thread_day_7)
+        self._align_fields(self.vbox_general)
+        self._align_fields(self.vbox_advanced, Spacing.XL)
 
     def retranslateUi(self):
+        self.run_counts.setText(self.tr("挑战次数"))
+        self.team_setup.setText(self.tr("出战配置"))
         self.EXP_count.retranslateUi()
         self.thread_count.retranslateUi()
         self.team_select.retranslateUi()
@@ -395,7 +432,9 @@ class PageGetPrize(PageCard):
 
     def __init_layout(self):
         self.vbox_general.addWidget(self.claim_mission_rewards)
+        self.vbox_general.addWidget(HorizontalSeparator())
         self.vbox_general.addWidget(self.claim_battle_pass_rewards)
+        self.vbox_general.addWidget(HorizontalSeparator())
         self.vbox_general.addWidget(self.claim_mail_rewards)
 
     def retranslateUi(self):
@@ -437,8 +476,10 @@ class PageLunacyToEnkephalin(PageCard):
 
     def __init_layout(self):
         self.vbox_general.addWidget(self.set_lunacy_to_enkephalin)
+        self._align_fields(self.vbox_general)
 
         self.vbox_advanced.addWidget(self.Dr_Grandet_mode)
+        self.vbox_advanced.addWidget(HorizontalSeparator())
         self.vbox_advanced.addWidget(self.skip_enkephalin)
 
     def retranslateUi(self):
@@ -467,9 +508,9 @@ class PageMirror(PageCard):
 
         self.mirror_count = MirrorSpinBox(QT_TRANSLATE_NOOP("MirrorSpinBox", "坐牢次数"), "set_mirror_count")
 
-        self.add_team = QHBoxLayout()
-        self.add_team_button = TransparentToolButton(FIF.ADD, None)
-        self.add_team_button.setMinimumWidth(200)
+        self.add_team_button = TransparentPushButton(FIF.ADD, "")
+        qss = "TransparentPushButton:enabled:!hover { background-color: $fill_subtle; }"
+        setCustomStyleSheet(self.add_team_button, *render_qss_pair(qss))
         self.add_team_button.clicked.connect(self.show_team_creation_menu)
 
         self.hard_mirror = BaseCheckBox(
@@ -571,45 +612,48 @@ class PageMirror(PageCard):
         self.mirror_keyboard_simple_pathfinding.set_box_enabled(checked)
 
     def __init_layout(self):
+        self.vbox_general.setSpacing(Spacing.S)
+        self.columns = [BodyLabel() for _ in range(4)]
+        for label in self.columns:
+            label.setTextColor(theme_palette(False).text_muted, theme_palette(True).text_muted)
+        for label in self.columns[2:]:
+            label.setAlignment(Qt.AlignCenter)
+        header = QHBoxLayout()
+        MirrorTeamCombination.layout_columns(header, *self.columns)
+        self.vbox_general.addLayout(header)
         self.vbox_general.addWidget(self.team)
+        self.vbox_general.addWidget(self.add_team_button)
 
-        self.add_team.addWidget(self.add_team_button)
-        self.vbox_general.addLayout(self.add_team)
-
+        self.vbox_advanced.setSpacing(Spacing.M)
         self.vbox_advanced.addWidget(self.hard_mirror)
         self.vbox_advanced.addWidget(self.no_weekly_bonuses)
         self.vbox_advanced.addWidget(self.floor_3_exit)
         self.vbox_advanced.addWidget(self.infinite_dungeons)
         self.vbox_advanced.addWidget(self.save_rewards)
         self.vbox_advanced.addWidget(self.hard_mirror_single_bonuses)
+        self.vbox_advanced.addWidget(HorizontalSeparator())
         self.vbox_advanced.addWidget(self.select_event_pack)
         self.vbox_advanced.addWidget(self.skip_event_pack)
         self.vbox_advanced.addWidget(self.re_claim_rewards)
         self.vbox_advanced.addWidget(self.not_skip_whitegossypium)
         self.vbox_advanced.addWidget(self.fight_to_last_man)
+        self.vbox_advanced.addWidget(HorizontalSeparator())
         self.vbox_advanced.addWidget(self.mirror_keyboard_navigation)
         self.vbox_advanced.addWidget(self.mirror_keyboard_simple_pathfinding)
 
-        left, _, right, _ = self.CONTENT_MARGINS
-        self.list_frame = BaseSettingLayout(box_type=2, parent=self)
-        self.list_frame.setContentsMargins(0, 0, 0, 0)
-        self.card_layout.replaceWidget(self.all_page, self.list_frame)
-        self.list_frame.add(self.all_page)
-        self.card_layout.setContentsMargins(left, 0, right, 0)
-        # 框里四边留白一样宽：右边本来就要给悬浮滚动条留 L，左边跟着用 L；行自带 XS 上下边距，上下用 M 补齐到 L
-        for page in (self.vbox_general, self.vbox_advanced):
-            page.setContentsMargins(Spacing.L, Spacing.M, Spacing.L, Spacing.M)
-
-        # 列表下面的控件之间的距离只由 card_layout 的间距决定，控件自己不带上下边距
-        self.card_layout.setSpacing(Spacing.M)
-        self.card_layout.addWidget(self.mirror_count)
+        self.card_layout.addWidget(HorizontalSeparator())
+        self.footer = QVBoxLayout()
+        self.footer.setContentsMargins(Spacing.L, Spacing.S, Spacing.L, Spacing.L)
+        self.mirror_count.box.setFixedWidth(180)
+        self.footer.addWidget(self.mirror_count)
+        self.card_layout.addLayout(self.footer)
 
     def _create_mirror_bar(self, current: int, total: int) -> TextProgressBar:
         """创建进度条"""
         bar = TextProgressBar(self)
         # Fluent 进度条默认只有 4px 高，要放下一行进度文字
         bar.setFixedHeight(bar.fontMetrics().height() + Spacing.XS)
-        self.card_layout.insertWidget(self.card_layout.indexOf(self.mirror_count), bar)
+        self.footer.insertWidget(0, bar)
 
         if total >= 9000:
             bar.setFormat(f"{self._progress_label()}%v / ∞")
@@ -831,7 +875,7 @@ class PageMirror(PageCard):
             if idx < len(teams_order) and teams_order[idx] != 0:
                 team.order.setText(str(teams_order[idx]))
             else:
-                team.order.setText("")
+                team.order.setText("—")
 
     def connect_mediator(self):
         # 连接所有可能信号
@@ -855,7 +899,11 @@ class PageMirror(PageCard):
         self.fight_to_last_man.retranslateUi()
         self.mirror_keyboard_navigation.retranslateUi()
         self.mirror_keyboard_simple_pathfinding.retranslateUi()
-        self.add_team_button.setToolTip(self.tr("添加队伍"))
+        self.add_team_button.setText(self.tr("添加队伍"))
+        self.columns[0].setText(self.tr("编队"))
+        self.columns[1].setText(self.tr("备注名"))
+        self.columns[2].setText(self.tr("出战顺序"))
+        self.columns[3].setText(self.tr("操作"))
         for child in self.findChildren(MirrorTeamCombination):
             child.retranslateUi()
 

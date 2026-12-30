@@ -957,8 +957,8 @@ Right-click to save this setting as the default.</translation>
         <translation>Window Settings</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="495"/>
-        <source>之后</source>
+        <location filename="../app/farming_interface.py" line="561"/>
+        <source>任务结束后</source>
         <translation>After the Run</translation>
     </message>
     <message>
@@ -1727,6 +1727,16 @@ The code will overwrite your current team settings.</translation>
 <context>
     <name>FarmingInterfaceRight</name>
     <message>
+        <location filename="../app/farming_interface.py" line="1092"/>
+        <source>运行日志</source>
+        <translation>Run Log</translation>
+    </message>
+    <message>
+        <location filename="../app/farming_interface.py" line="1093"/>
+        <source>暂无日志</source>
+        <translation>No logs yet</translation>
+    </message>
+    <message>
         <location filename="../app/farming_interface.py" line="1028"/>
         <source>任务开始后，日志显示在这里</source>
         <translation>Logs appear here once a task starts</translation>
@@ -2396,7 +2406,53 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
     </message>
 </context>
 <context>
+    <name>PageSetWindows</name>
+    <message>
+        <location filename="../app/page_card.py" line="250"/>
+        <source>操作时间（秒）</source>
+        <translation>Timing (seconds)</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="251"/>
+        <source>键鼠输入</source>
+        <translation>Mouse and Keyboard</translation>
+    </message>
+</context>
+<context>
+    <name>PageDailyTask</name>
+    <message>
+        <location filename="../app/page_card.py" line="394"/>
+        <source>挑战次数</source>
+        <translation>Run Counts</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="395"/>
+        <source>出战配置</source>
+        <translation>Team Setup</translation>
+    </message>
+</context>
+<context>
     <name>PageMirror</name>
+    <message>
+        <location filename="../app/page_card.py" line="904"/>
+        <source>编队</source>
+        <translation>Team</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="905"/>
+        <source>备注名</source>
+        <translation>Nickname</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="906"/>
+        <source>出战顺序</source>
+        <translation>Run order</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="907"/>
+        <source>操作</source>
+        <translation>Actions</translation>
+    </message>
     <message>
         <location filename="../app/page_card.py" line="570"/>
         <location filename="../app/page_card.py" line="588"/>

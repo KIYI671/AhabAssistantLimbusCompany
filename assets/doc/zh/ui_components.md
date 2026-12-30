@@ -29,7 +29,8 @@
   - 图标：`icon_secondary`（次要图标）。
   - 底色：`window`（窗口与页面背景）、`surface`（输入框、卡片等控件底色）、`surface_subtle`（侧边栏、底部按钮区、浮层）。
   - 填充：`fill_subtle`（静止状态的浅底）、`fill_hover`（悬停）、`fill_selected`（选中、按下）。
-  - 线条：`divider`（区域分隔线、卡片描边）、`border`（控件边框）、`border_group`（一键长草的任务列表、镜牢编队列表和日志栏，以及编队设置中的分组边框，由 `BaseSettingLayout` 统一绘制）、`border_strong`（需要明显可见的边框）。
+  - 线条：`divider`（区域分隔线、卡片描边）、`border`（控件边框）、`border_group`（`BaseSettingLayout` 默认分组边框）、`border_strong`（需要明显可见的边框）。
+  - 一键长草用 `farming_border` 绘制三栏外框，`farming_tint` 用于当前设置行和出战顺序的底色，`farming_start` 用于启动按钮。
   - 状态色：`attention`（警告、错误文字）。
 - **QSS 写法约定**：
   - 优先直接使用 `qfluentwidgets` 现成组件或可复用控件，能不写 QSS 就不写。
@@ -71,7 +72,7 @@
 | 设置齿轮 | `AppIcons.SETTING`（空心）配 `use_gear_icon(button)`（`app/base_tools.py`）：平时画 `icon_secondary` 灰色空心，悬停时画 `themeColor()` 色的空心，选中时画 `themeColor()` 色的实心（悬停时不变），图标 22px，齿轮约 18px，和 CheckBox 勾选框一样大；`ToSettingButton`、`ChangePageButton`、`SettingTeamsButton` 默认已用 | `FIF.SETTING`（没有对应的实心版），或 16px 版 svg 放大（线条偏粗） |
 | 带标签的输入框（上标签下输入） | `LabelWithComboBox`、`LabelWithSpinBox`：外边距都是 0，输入框左右边缘和同一列的其他输入框对齐 | 在外层布局里保留 Qt 默认的 ~9px 外边距 |
 | 跟随主题现取颜色的图标 | `LiveColoredIcon(icon, lambda: 颜色)`（`app/common/icons.py`），每次绘制时取颜色 | `ColoredFluentIcon`（颜色在创建时固定，切换主题或强调色后不更新） |
-| 整行悬停高亮的列表行（如一键长草任务列表） | `HoverRow`（`app/base_tools.py`）：鼠标在行内任意子控件上时画 `fill_hover` 圆角底；一键长草的行高 `TASK_ROW_HEIGHT`（32px）、外边距 `TASK_ROW_MARGINS`、右侧按钮 `TASK_ROW_BUTTON_SIZE`；没有设置页的行传 `button_name=None`，右侧换成带 tips 的问号 | 每个子控件各自加 hover QSS |
+| 整行悬停高亮的列表行（如一键长草任务列表） | `HoverRow`（`app/base_tools.py`）：鼠标在行内任意子控件上时画 `fill_hover` 圆角底，当前设置页由 `set_selected()` 高亮。一键长草用 `TASK_ROW_HEIGHT`、`TASK_ROW_MARGINS` 和 `TASK_ROW_BUTTON_SIZE` 统一行高、边距和按钮大小。没有设置页的行传 `button_name=None`，右侧换成带 tips 的问号 | 每个子控件各自加 hover QSS |
 | 分割线 | `HorizontalSeparator` / `VerticalSeparator` | 1px 的 `QFrame` 加 QSS 边框 |
 | 悬停提示 | 只调 `setToolTip()` 就行：`MainWindow` 安装了 `install_fluent_tooltips()`（`app/common/fluent_tooltip.py`），没有自己 `ToolTipFilter` 的控件第一次被鼠标移入时会装上一个，显示在控件上方；要改延迟就自己装 `ToolTipFilter(widget, showDelay=..., position=ToolTipPosition.TOP 或 TOP_LEFT)`，parent 必须是这个控件 | `ToolTipPosition.BOTTOM` / `BOTTOM_LEFT`、跟着鼠标往右下弹的自制弹窗（会被鼠标挡住） |
 | 带圈问号（说明、帮助） | `AppIcons.QUESTION_CIRCLE`（Fluent UI System Icons 的 `question_circle_regular`） | `FIF.HELP`（是对话气泡）、`FIF.QUESTION`（没有圈） |

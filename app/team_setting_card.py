@@ -54,6 +54,7 @@ from app.base_combination import (
 )
 from app.base_tools import BaseCheckBox, BaseComboBox, BaseLabel, BaseLineEdit, BaseSettingLayout
 from app.card.messagebox_custom import BaseInfoBar, MessageBoxConfirm
+from app.common.theme import Spacing
 from app.common.ui_config import (
     STARLIGHT_BONUS_COSTS,
     get_starlight_action_label,
@@ -141,11 +142,9 @@ class TeamSettingCard(QFrame):
         self.scroll_general.enableTransparentBackground()
 
     def __init_card(self):
-        self.select_team = LabelWithComboBox(self.tr("选择队伍名称"), "team_number", all_teams, vbox=False)
-        self.select_system = LabelWithComboBox(self.tr("选择队伍体系"), "team_system", all_systems, vbox=False)
-        self.select_shop_strategy = LabelWithComboBox(
-            self.tr("选择商店策略"), "shop_strategy", shop_strategy, vbox=False
-        )
+        self.select_team = LabelWithComboBox(self.tr("选择队伍名称"), "team_number", all_teams)
+        self.select_system = LabelWithComboBox(self.tr("选择队伍体系"), "team_system", all_systems)
+        self.select_shop_strategy = LabelWithComboBox(self.tr("选择商店策略"), "shop_strategy", shop_strategy)
 
         self.sinner_YiSang = SinnerSelect(
             "YiSang",
@@ -292,9 +291,9 @@ class TeamSettingCard(QFrame):
         self.confirm_button.clicked.connect(self.save_team_setting)
 
     def __init_layout(self):
-        self.combobox_layout.add(self.select_team)
-        self.combobox_layout.add(self.select_system)
-        self.combobox_layout.add(self.select_shop_strategy)
+        for field in (self.select_team, self.select_system, self.select_shop_strategy):
+            field.layout_.insertSpacing(1, Spacing.S)
+            self.combobox_layout.add(field)
 
         self.sinner_layout.setContentsMargins(15, 10, 15, 20)
         self.sinner_layout.addWidget(self.sinner_YiSang, 0, 0)
@@ -736,9 +735,7 @@ class CustomizeSettingsModule(QFrame):
             QT_TRANSLATE_NOOP("LabelWithComboBox", "第几层转困牢"),
             "normal_to_hard_floor",
             mirror_floor_options,
-            vbox=False,
         )
-        self.normal_to_hard_floor.layout_.takeAt(1)
         self.normal_to_hard_floor.label.setFixedWidth(150)
         self.normal_to_hard_floor.combo_box.setFixedWidth(300)
         self.use_starlight = BaseCheckBox("use_starlight", None, QT_TRANSLATE_NOOP("BaseCheckBox", "开局星光换钱"))
@@ -944,11 +941,13 @@ class CustomizeSettingsModule(QFrame):
             QT_TRANSLATE_NOOP("LabelWithComboBox", "定向刷新上限"),
             "max_keyword_refresh",
             refresh_count_options,
+            vbox=True,
         )
         self.max_normal_refresh = LabelWithComboBox(
             QT_TRANSLATE_NOOP("LabelWithComboBox", "普通刷新上限"),
             "max_normal_refresh",
             refresh_count_options,
+            vbox=True,
         )
 
         self.use_custom_theme_pack_weight = BaseCheckBox(

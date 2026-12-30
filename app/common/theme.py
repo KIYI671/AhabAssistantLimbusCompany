@@ -54,6 +54,9 @@ class ThemePalette:
     border_group: QColor
     border_strong: QColor
     attention: QColor
+    farming_border: QColor
+    farming_tint: QColor
+    farming_start: QColor
 
 
 def _light_palette() -> ThemePalette:
@@ -73,6 +76,9 @@ def _light_palette() -> ThemePalette:
         border_group=QColor(0, 0, 0, 64),
         border_strong=QColor("#c0c0c0"),
         attention=QColor("#dc2626"),
+        farming_border=QColor("#dadcdf"),
+        farming_tint=QColor("#fbeeee"),
+        farming_start=QColor("#a20c14"),
     )
 
 
@@ -93,6 +99,9 @@ def _dark_palette() -> ThemePalette:
         border_group=QColor(255, 255, 255, 64),
         border_strong=QColor("#545454"),
         attention=QColor("#f87171"),
+        farming_border=QColor("#47474a"),
+        farming_tint=QColor("#452d30"),
+        farming_start=QColor("#ab1b22"),
     )
 
 
