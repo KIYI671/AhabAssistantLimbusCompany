@@ -229,6 +229,8 @@ class ImageUtils:
     @staticmethod
     def match_template(screenshot, template, bbox, model="clam"):
         try:
+            if screenshot is None or template is None or screenshot.size == 0 or template.size == 0:
+                return None, 0.0
             shape = screenshot.shape
             if len(shape) == 2:
                 height, width = shape
@@ -251,25 +253,34 @@ class ImageUtils:
                         min(bbox[3] + 30, height),  # 确保右下角 y 坐标不大于 图片高
                     )
             if bbox is not None and model != "aggressive":
-                screenshot_crop = screenshot[bbox[1] : bbox[3], bbox[0] : bbox[2]]
-                result = cv2.matchTemplate(screenshot_crop, template, cv2.TM_CCOEFF_NORMED)
-                min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(result)
-                h, w = template.shape[:2]
-                center = (bbox[0] + max_loc[0] + w // 2, bbox[1] + max_loc[1] + h // 2)
-                return center, max_val
+                target_img = screenshot[bbox[1] : bbox[3], bbox[0] : bbox[2]]
+                offset_x, offset_y = bbox[0], bbox[1]
             else:
-                result = cv2.matchTemplate(screenshot, template, cv2.TM_CCOEFF_NORMED)
-                min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(result)
-                h, w = template.shape[:2]
-                center = (int(max_loc[0]) + w // 2, int(max_loc[1]) + h // 2)
-                return center, max_val
+                target_img = screenshot
+                offset_x, offset_y = 0, 0
+            h, w = template.shape[:2]
+            img_h, img_w = target_img.shape[:2]
+            if img_h < h or img_w < w or h == 0 or w == 0:
+                log.debug(f"跳过模板匹配：截图区域尺寸 ({img_w}x{img_h}) 小于模板尺寸 ({w}x{h})")
+                return None, 0.0
+            result = cv2.matchTemplate(target_img, template, cv2.TM_CCOEFF_NORMED)
+            min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(result)
+            center = (int(offset_x + max_loc[0] + w // 2), int(offset_y + max_loc[1] + h // 2))
+            return center, max_val
         except Exception as e:
             log.error(f"图片识别出现错误：{e}")
+            return None, 0.0
 
     @staticmethod
     def match_template_with_multiple_targets(screenshot, template, threshold, min_dist=10):
+        if screenshot is None or template is None or screenshot.size == 0 or template.size == 0:
+            return []
         # 获取模板的宽度和高度
         w, h = ImageUtils.get_image_info(template)
+        img_h, img_w = screenshot.shape[:2]
+        if img_h < h or img_w < w or h == 0 or w == 0:
+            log.debug(f"跳过模板匹配：截图区域尺寸 ({img_w}x{img_h}) 小于模板尺寸 ({w}x{h})")
+            return []
         # 存储所有匹配位置的中心点
         center_points = []
         # 使用matchTemplate对图片进行模板匹配
