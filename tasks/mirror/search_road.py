@@ -317,6 +317,10 @@ def search_road_from_road_map(hard_mode=False):
                 break
 
     bus_pos = auto.find_element("mirror/mybus_default_distance.png") or bus
+    if bus_pos is None:
+        log.warning("未能识别巴士当前位置，无法规划路线")
+        return [], []
+    bus = bus_pos
     all_nodes = identify_nodes(bus[0])
     if not all_nodes:  # identify_nodes() 可能返回 None（如只剩得分低于阈值的 Boss 节点）
         log.warning("未识别到地图节点，无法规划路线")
@@ -372,6 +376,10 @@ def search_road_from_road_map(hard_mode=False):
                 bus_position = auto.find_element("mirror/mybus_default_distance.png", take_screenshot=True)
                 if bus_position is None:
                     break
+        bus = auto.find_element("mirror/mybus_default_distance.png") or bus
+        if bus is None:
+            log.warning("调整地图位置后未能识别巴士位置")
+            return [], []
         all_nodes = identify_nodes(bus[0])
         if not all_nodes:  # identify_nodes() 可能返回 None，无法继续按列分组。
             log.warning("调整地图位置后未识别到节点")

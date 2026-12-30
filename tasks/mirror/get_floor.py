@@ -37,11 +37,26 @@ def clear_badge_mask(roi_rgb):
 def get_floor(previous_floor=0, setting_assets="mirror/road_in_mir/setting_assets.png") -> int:
     """识别当前楼层；失败时记录错误并返回 0，表示楼层未知。"""
     current_floor = 0
-    setting_button = auto.find_element(setting_assets, take_screenshot=True)
-    if setting_button:
-        auto.mouse_action_with_pos(setting_button)
-        sleep(1)  # 等待楼层设置面板展开
-        if auto.find_element("mirror/road_in_mir/to_window_assets.png", threshold=0.75, take_screenshot=True):
+    clicked_setting = False
+    for attempt in range(2):
+        # 第二轮先复检面板是否已在淡入延迟后展开，避免重复点击齿轮把面板关掉。
+        panel_open = attempt > 0 and bool(
+            auto.find_element("mirror/road_in_mir/to_window_assets.png", threshold=0.75, take_screenshot=True)
+        )
+        if not panel_open:
+            setting_button = auto.find_element(setting_assets, take_screenshot=(attempt == 0))
+            if not setting_button:
+                if attempt == 0:
+                    sleep(0.5)
+                    continue
+                break
+            auto.mouse_action_with_pos(setting_button)
+            clicked_setting = True
+            sleep(1)  # 等待楼层设置面板展开
+            panel_open = bool(
+                auto.find_element("mirror/road_in_mir/to_window_assets.png", threshold=0.75, take_screenshot=True)
+            )
+        if panel_open:
             clear_regions = auto.find_regions_by_color(
                 FLOOR_BAND_ROI,
                 min_area=FLOOR_CLEAR_MIN_AREA,
@@ -55,8 +70,15 @@ def get_floor(previous_floor=0, setting_assets="mirror/road_in_mir/setting_asset
                         f"楼层识别异常：上一层为 {previous_floor}，预计当前为 {previous_floor + 1}，"
                         f"实际识别为 {current_floor}，使用识别结果继续"
                     )
-        auto.mouse_click_blank()
-        sleep(1)  # 等待设置窗口关闭
+            auto.mouse_click_blank()
+            sleep(1)  # 等待设置窗口关闭
+            break
+        if attempt == 0:
+            log.debug("楼层设置面板未展开，重试点击设置图标")
+            sleep(0.5)
+        elif clicked_setting:
+            auto.mouse_click_blank()
+            sleep(1)
     if current_floor == 0:
         log.error("楼层识别异常：未能确认当前楼层，标记为 0（未知）")
     else:
