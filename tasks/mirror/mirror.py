@@ -741,57 +741,7 @@ class Mirror:
         end_time = time.time()
         elapsed_time = end_time - run_start_time
 
-        if self.theme_pack_timing_start_count == 5:  # 五层都从卡包页开始计时，才更新完整一轮的耗时历史。
-            team = cfg.config.teams.get(f"{self.team_order}")
-            if team:
-                team_history = {
-                    "total_mirror_time_hard": team.total_mirror_time_hard,
-                    "mirror_hard_count": team.mirror_hard_count,
-                    "total_mirror_time_normal": team.total_mirror_time_normal,
-                    "mirror_normal_count": team.mirror_normal_count,
-                }
-            else:
-                team_history = {}
-
-            def calculate_time(time_list, elapsed_time, count):
-                """计算新的平均时间"""
-                total_avr = time_list[0] if len(time_list) > 0 else 0
-                last_five = time_list[1] if len(time_list) > 1 else 0
-                last_ten = time_list[2] if len(time_list) > 2 else 0
-
-                total_time = total_avr * count + elapsed_time
-                total_five = last_five * min(count, 4) + elapsed_time
-                total_ten = last_ten * min(count, 9) + elapsed_time
-
-                total_avr = total_time / (count + 1)
-                last_five = total_five / min(count + 1, 5)
-                last_ten = total_ten / min(count + 1, 10)
-                return [total_avr, last_five, last_ten]
-
-            if self.hard_reward_eligible:
-                team_total_battle_time_hard = team_history.get("total_mirror_time_hard", [0.0, 0.0, 0.0])
-                team_total_battle_count = team_history.get("mirror_hard_count", 0)
-                team_history["total_mirror_time_hard"] = calculate_time(
-                    team_total_battle_time_hard, elapsed_time, team_total_battle_count
-                )
-                team_total_battle_count += 1
-                team_history["mirror_hard_count"] = team_total_battle_count
-            else:
-                team_total_battle_time_normal = team_history.get("total_mirror_time_normal", [0.0, 0.0, 0.0])
-                team_total_battle_count = team_history.get("mirror_normal_count", 0)
-                team_history["total_mirror_time_normal"] = calculate_time(
-                    team_total_battle_time_normal, elapsed_time, team_total_battle_count
-                )
-                team_total_battle_count += 1
-                team_history["mirror_normal_count"] = team_total_battle_count
-            if team:
-                team.total_mirror_time_hard = team_history.get("total_mirror_time_hard", [0.0, 0.0, 0.0])
-                team.mirror_hard_count = team_history.get("mirror_hard_count", 0)
-                team.total_mirror_time_normal = team_history.get("total_mirror_time_normal", [0.0, 0.0, 0.0])
-                team.mirror_normal_count = team_history.get("mirror_normal_count", 0)
-            else:
-                log.warning(f"无法找到编队{self.team_number}的历史记录，无法更新数据")
-            log.debug(team_history)
+        self._record_mirror_completion(elapsed_time)
 
         # 从领奖页中途启动时，同样输出启动后这一段不完整的耗时。
         if self.current_floor_start_time is None:
@@ -827,6 +777,62 @@ class Mirror:
         to_log_with_time(msg, elapsed_time)
 
         return True
+
+    def _record_mirror_completion(self, elapsed_time: float) -> None:
+        if self.theme_pack_timing_start_count != 5:  # 五层都从卡包页开始计时，才更新完整一轮的耗时历史。
+            return
+
+        team = cfg.config.teams.get(f"{self.team_order}")
+        if team:
+            team_history = {
+                "total_mirror_time_hard": team.total_mirror_time_hard,
+                "mirror_hard_count": team.mirror_hard_count,
+                "total_mirror_time_normal": team.total_mirror_time_normal,
+                "mirror_normal_count": team.mirror_normal_count,
+            }
+        else:
+            team_history = {}
+
+        def calculate_time(time_list, elapsed_time, count):
+            """计算新的平均时间"""
+            total_avr = time_list[0] if len(time_list) > 0 else 0
+            last_five = time_list[1] if len(time_list) > 1 else 0
+            last_ten = time_list[2] if len(time_list) > 2 else 0
+
+            total_time = total_avr * count + elapsed_time
+            total_five = last_five * min(count, 4) + elapsed_time
+            total_ten = last_ten * min(count, 9) + elapsed_time
+
+            total_avr = total_time / (count + 1)
+            last_five = total_five / min(count + 1, 5)
+            last_ten = total_ten / min(count + 1, 10)
+            return [total_avr, last_five, last_ten]
+
+        if self.hard_reward_eligible:
+            team_total_battle_time_hard = team_history.get("total_mirror_time_hard", [0.0, 0.0, 0.0])
+            team_total_battle_count = team_history.get("mirror_hard_count", 0)
+            team_history["total_mirror_time_hard"] = calculate_time(
+                team_total_battle_time_hard, elapsed_time, team_total_battle_count
+            )
+            team_total_battle_count += 1
+            team_history["mirror_hard_count"] = team_total_battle_count
+        else:
+            team_total_battle_time_normal = team_history.get("total_mirror_time_normal", [0.0, 0.0, 0.0])
+            team_total_battle_count = team_history.get("mirror_normal_count", 0)
+            team_history["total_mirror_time_normal"] = calculate_time(
+                team_total_battle_time_normal, elapsed_time, team_total_battle_count
+            )
+            team_total_battle_count += 1
+            team_history["mirror_normal_count"] = team_total_battle_count
+        if team:
+            team.total_mirror_time_hard = team_history.get("total_mirror_time_hard", [0.0, 0.0, 0.0])
+            team.mirror_hard_count = team_history.get("mirror_hard_count", 0)
+            team.total_mirror_time_normal = team_history.get("total_mirror_time_normal", [0.0, 0.0, 0.0])
+            team.mirror_normal_count = team_history.get("mirror_normal_count", 0)
+            cfg.save(instant=True)
+        else:
+            log.warning(f"无法找到编队{self.team_number}的历史记录，无法更新数据")
+        log.debug(team_history)
 
     def enter_mir_with_star(self):
         coins = auto.find_element("mirror/road_to_mir/dreaming_star/coins_assets.png", model="normal")
