@@ -733,7 +733,7 @@ class Battle:
                 if cfg.simulator:
                     sleep(cfg.mouse_action_interval)
                 else:
-                    sleep(cfg.mouse_action_interval // 1.5)
+                    sleep(cfg.mouse_action_interval / 1.5)
 
             skill_list.insert(0, gear_left)
             skill_list.append([gear_right[0] + 5 * skill_nums * scale, gear_right[1] + 150 * scale])
