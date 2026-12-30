@@ -19,6 +19,8 @@ from module.logger import log
 from utils.singletonmeta import SingletonMeta
 
 from .config_typing import ConfigModel, TeamSetting
+from .task_queue import dump_for_disk, start_session
+from .task_queue_legacy import migrate_legacy_config
 
 
 class Config(metaclass=SingletonMeta):
@@ -188,7 +190,14 @@ class Config(metaclass=SingletonMeta):
             loaded_config.setdefault("claim_mission_rewards", prize_mode in (0, 1))
             loaded_config.setdefault("claim_battle_pass_rewards", False)
 
+        if saved_version < 1795580925:
+            migrate_legacy_config(loaded_config)
+            log.info("已将旧版任务设置迁移为任务列表")
+
         log.info("配置升级完成")
+
+    def _reset_session_flags(self) -> None:
+        start_session(self.config)
 
     def _load_version(self, version_path: str) -> str:
         """加载版本信息"""
@@ -261,6 +270,7 @@ class Config(metaclass=SingletonMeta):
                     self._old_version_cfg_upgrade(saved_version, loaded_config)
                 # 使用更新后的配置初始化 Config 对象
                 self.config = ConfigModel(**{**self._defaults, **loaded_config})
+                self._reset_session_flags()
                 queue_in_loaded_config = loaded_config.get("teams_active_queue")
                 if queue_in_loaded_config is None:
                     normalized_queue = self._normalize_team_queue(self.migrate_legacy_team_queue())
@@ -341,7 +351,7 @@ class Config(metaclass=SingletonMeta):
         """保存到配置文件（立即写盘）"""
         # 拷贝快照后在锁外写盘，避免长时间持锁
         with self._lock:
-            snapshot = self.config.model_dump()
+            snapshot = dump_for_disk(self.config)
         example_yaml = self._load_default_config()
         # 从快照更新到yaml对象，保持注释不变
         example_yaml.update(snapshot)
@@ -612,7 +622,7 @@ class Config(metaclass=SingletonMeta):
             if latest_time.tm_mday != now_time.tm_mday:
                 backup_file = self.backup_path / f"config_{strftime('%Y%m%d_%H%M%S', now_time)}.yaml"
                 with open(backup_file, "w", encoding="utf-8") as f:
-                    self.yaml.dump(self.config.model_dump(), f)
+                    self.yaml.dump(dump_for_disk(self.config), f)
             # 删除旧备份文件，保留最近的10个
             files = [f for f in self.backup_path.iterdir() if f.is_file() and f.suffix == ".yaml"]
             files.sort(key=self._get_backup_time)
@@ -626,7 +636,7 @@ class Config(metaclass=SingletonMeta):
         else:
             backup_file = self.backup_path / f"config_{strftime('%Y%m%d_%H%M%S', now_time)}.yaml"
             with open(backup_file, "w", encoding="utf-8") as f:
-                self.yaml.dump(self.config.model_dump(), f)
+                self.yaml.dump(dump_for_disk(self.config), f)
 
     def unsaved_del_key(self, key: str, *, config_obj: Optional[BaseModel | dict] = None) -> None:
         """仅删除配置项 不保存"""
