@@ -236,6 +236,10 @@ class MumuControl(AbstractInput):
 
     # 截图在途超过该时长视为卡死（正常截图远小于此值），届时弃用旧调用链并换新重试
     _SCREENSHOT_STUCK_DEADLINE = 10.0
+    # 触控/输入 IPC 偶发卡顿放宽至 3.0s，并允许 1 次瞬态超时重试
+    _IPC_CALL_TIMEOUT = 3.0
+    _IPC_TIMEOUT_RETRIES = 1
+    _IPC_RETRY_DELAY = 0.2
 
     @staticmethod
     def clean_connect():
@@ -833,7 +837,7 @@ class MumuControl(AbstractInput):
         self.disconnect()
         self.connect()
 
-    async def ev_run_async(self, func, *args, timeout=1, **kwargs):
+    async def ev_run_async(self, func, *args, timeout=None, **kwargs):
         """
         Args:
             func: Sync function to call
@@ -844,16 +848,19 @@ class MumuControl(AbstractInput):
         Raises:
             asyncio.TimeoutError: If function call timeout
         """
+        effective_timeout = self._IPC_CALL_TIMEOUT if timeout is None else timeout
         func_wrapped = partial(func, *args, **kwargs)
         # 原生 IPC 超时后执行器线程不会立即停止；调用方应给它足够时间完成，避免并发堆积。
-        result = await asyncio.wait_for(self._ev.run_in_executor(None, func_wrapped), timeout=timeout)
+        result = await asyncio.wait_for(self._ev.run_in_executor(None, func_wrapped), timeout=effective_timeout)
         return result
 
-    def ev_run_sync(self, func, *args, **kwargs):
+    def ev_run_sync(self, func, *args, timeout=None, retries=None, **kwargs):
         """
         Args:
             func: Sync function to call
             *args:
+            timeout:
+            retries:
             **kwargs:
 
         Raises:
@@ -861,10 +868,27 @@ class MumuControl(AbstractInput):
             NemuIpcIncompatible:
             NemuIpcError
         """
+        effective_timeout = self._IPC_CALL_TIMEOUT if timeout is None else timeout
+        max_retries = self._IPC_TIMEOUT_RETRIES if retries is None else max(0, int(retries))
+
         # 输入等 NemuIpc 调用共用同一个 asyncio 事件循环，必须在最底层串行化，
         # 避免并发 run_until_complete；截图同样经本锁与其他调用互斥。
         with self._ev_lock:
-            result = self._ev.run_until_complete(self.ev_run_async(func, *args, **kwargs))
+            result = None
+            for attempt in range(max_retries + 1):
+                try:
+                    result = self._ev.run_until_complete(
+                        self.ev_run_async(func, *args, timeout=effective_timeout, **kwargs)
+                    )
+                    break
+                except (asyncio.TimeoutError, TimeoutError):
+                    if attempt >= max_retries:
+                        raise
+                    log.warning(
+                        f"调用 {func.__name__} 超时 ({effective_timeout:.1f}s)，"
+                        f"正在进行第 {attempt + 1}/{max_retries} 次重试"
+                    )
+                    time.sleep(self._IPC_RETRY_DELAY)
 
             err = False
             if func.__name__ == "nemu_connect":
@@ -877,7 +901,9 @@ class MumuControl(AbstractInput):
             if err:
                 log.warning(f"调用 {func.__name__} 失败，结果={result}")
                 with CaptureNemuIpc(log):
-                    result = self._ev.run_until_complete(self.ev_run_async(func, *args, **kwargs))
+                    result = self._ev.run_until_complete(
+                        self.ev_run_async(func, *args, timeout=effective_timeout, **kwargs)
+                    )
 
             return result
 
