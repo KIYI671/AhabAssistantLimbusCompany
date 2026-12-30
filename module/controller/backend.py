@@ -115,6 +115,7 @@ class GameBackend(ABC):
         """
         按用户设置调整游戏窗口（大小、位置、防误触）；没有窗口的后端什么都不做。
         """
+        return None
 
     def reset_window(self, activate: bool = False) -> None:
         """
@@ -122,11 +123,13 @@ class GameBackend(ABC):
 
         `activate` 为 False 时只恢复窗口样式，不把游戏切回前台。
         """
+        return None
 
     def unpin_window(self) -> None:
         """
         取消游戏窗口置顶，让用户在长时间等待期间可以正常使用其他窗口。
         """
+        return None
 
     def focus_window(self) -> bool:
         """

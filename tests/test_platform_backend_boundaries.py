@@ -148,7 +148,7 @@ ctypes.windll = WinDllGuard(ctypes.windll)
 
 import utils.os_flags as os_flags
 
-os_flags.IS_WIN = False
+os_flags.IS_WINDOWS = False
 os_flags.IS_LINUX = True
 os_flags.OS_NAME = "linux"
 

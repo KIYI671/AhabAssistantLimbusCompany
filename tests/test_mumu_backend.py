@@ -125,6 +125,12 @@ utils.utils.run_as_user = lambda command, timeout=30: events.append(f"run_as_use
 
 
 class FakeAdbDevice:
+    def shell(self, command, timeout=None):
+        text = command if isinstance(command, str) else " ".join(command)
+        if text == "dumpsys activity activities":
+            return f"mResumedActivity: ActivityRecord{{abc u0 {world.foreground}/.MainActivity t1}}"
+        return ""
+
     def app_current(self):
         return SimpleNamespace(package=world.foreground)
 

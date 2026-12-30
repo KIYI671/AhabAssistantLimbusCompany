@@ -360,7 +360,9 @@ report(
         "stopped": True,
         "closed_emulator": False,
         "events": [
+            "shell dumpsys activity activities",
             f"app_stop {GAME}",
+            "shell dumpsys activity activities",
             "shell dumpsys activity activities",
             f"shell monkey -p {GAME} -c android.intent.category.LAUNCHER 1",
             "shell dumpsys activity activities",

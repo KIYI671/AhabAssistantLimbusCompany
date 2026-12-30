@@ -82,6 +82,7 @@ from module.after_completion_types import (
 from module.automation import auto
 from module.config import TeamSetting, cfg
 from module.controller import peek_active_backend, release_backend
+from module.controller.win32.screen import screen
 from module.hotkey_listener import ExactGlobalHotKeys
 from module.logger import log
 from module.system_actions import (
