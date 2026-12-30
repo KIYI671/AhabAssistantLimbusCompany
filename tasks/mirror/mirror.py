@@ -145,12 +145,22 @@ class Mirror:
 
     def road_to_mir(self):
         loop_count = 30
+        mirror_button_clicks = 0
         auto.model = "clam"
         self.first_battle = True
         while True:
             # 自动截图
             if auto.take_screenshot() is None:
                 continue
+            loop_count -= 1
+            if loop_count < 20:
+                auto.model = "normal"
+            if loop_count < 10:
+                auto.model = "aggressive"
+            if loop_count < 0:
+                log.error("无法进入镜牢,尝试回到初始界面")
+                back_init_menu()
+                break
             auto.mouse_to_blank()
             if retry() is False:
                 return False
@@ -186,9 +196,16 @@ class Mirror:
             if not auto.find_text_element(["off", "ff", "of"], infinity_bbox):
                 auto.click_element("mirror/road_to_mir/infinity_mirror_enter_assets.png", take_screenshot=True)
             if auto.click_element("mirror/road_to_mir/enter_assets.png"):
+                mirror_button_clicks = 0
                 sleep(0.5)
                 continue
             if auto.click_element("home/mirror_dungeons_assets.png"):
+                mirror_button_clicks += 1
+                if mirror_button_clicks >= 5:
+                    log.warning("连续多次点击镜牢入口仍未离开驾驶座，尝试切回主界面刷新 UI")
+                    auto.click_element("home/window_assets.png")
+                    mirror_button_clicks = 0
+                    sleep(1)
                 continue
             if auto.find_element("home/inferno_bus_assets.png") and not auto.find_element(
                 "home/mirror_dungeons_assets.png"
@@ -207,6 +224,7 @@ class Mirror:
             # if auto.click_element("mirror/road_to_mir/quick_start_assets.png"):
             #     continue
             if auto.click_element("home/drive_assets.png", model="normal"):
+                mirror_button_clicks = 0
                 sleep(0.5)
                 continue
             if auto.find_element("mirror/road_to_mir/select_team_stars_assets.png"):
@@ -216,15 +234,6 @@ class Mirror:
                 break
             if auto.find_element("mirror/theme_pack/feature_theme_pack_assets.png"):
                 # 防止卡死在主题包页面
-                break
-            loop_count -= 1
-            if loop_count < 20:
-                auto.model = "normal"
-            if loop_count < 10:
-                auto.model = "aggressive"
-            if loop_count < 0:
-                log.error("无法进入镜牢,尝试回到初始界面")
-                back_init_menu()
                 break
 
     def run(self):
