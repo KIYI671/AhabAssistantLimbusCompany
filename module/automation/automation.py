@@ -600,6 +600,37 @@ class Automation(metaclass=SingletonMeta):
             return None
         return False
 
+    def match_language_text_in_ocr(
+        self,
+        ocr_dict,
+        zh_text,
+        en_text,
+        all_text=False,
+        additional_stack=0,
+    ):
+        """在已有 OCR 结果字典中按当前语言状态匹配目标文本，避免重复执行 OCR。"""
+        if not ocr_dict:
+            return False
+
+        if path_manager.current_language == "zh_cn":
+            return self._find_target_in_ocr_dict(zh_text, ocr_dict, all_text=all_text)
+        if path_manager.current_language == "en":
+            return self._find_target_in_ocr_dict(en_text, ocr_dict, all_text=all_text)
+
+        zh_result = self._find_target_in_ocr_dict(zh_text, ocr_dict, all_text=all_text)
+        if zh_result is not False and zh_result is not None:
+            path_manager.set_language("zh_cn", log_stacklevel=additional_stack + 4)
+            return zh_result
+
+        en_result = self._find_target_in_ocr_dict(en_text, ocr_dict, all_text=all_text)
+        if en_result is not False and en_result is not None:
+            path_manager.set_language("en", log_stacklevel=additional_stack + 4)
+            if path_manager.eliminate_zh_cn_paths():
+                self.clear_img_cache()
+            return en_result
+
+        return False
+
     def find_language_text(
         self,
         zh_text,
@@ -628,27 +659,13 @@ class Automation(metaclass=SingletonMeta):
             文本命中结果，返回格式同 find_text_element；未命中返回 False。
         """
         ocr_dict = self._run_ocr_for_text(my_crop=my_crop, additional_stack=additional_stack)
-        if ocr_dict == {}:
-            return False
-
-        if path_manager.current_language == "zh_cn":
-            return self._find_target_in_ocr_dict(zh_text, ocr_dict, all_text=all_text)
-        if path_manager.current_language == "en":
-            return self._find_target_in_ocr_dict(en_text, ocr_dict, all_text=all_text)
-
-        zh_result = self._find_target_in_ocr_dict(zh_text, ocr_dict, all_text=all_text)
-        if zh_result is not False and zh_result is not None:
-            path_manager.set_language("zh_cn", log_stacklevel=additional_stack + 4)
-            return zh_result
-
-        en_result = self._find_target_in_ocr_dict(en_text, ocr_dict, all_text=all_text)
-        if en_result is not False and en_result is not None:
-            path_manager.set_language("en", log_stacklevel=additional_stack + 4)
-            if path_manager.eliminate_zh_cn_paths():
-                self.clear_img_cache()
-            return en_result
-
-        return False
+        return self.match_language_text_in_ocr(
+            ocr_dict,
+            zh_text,
+            en_text,
+            all_text=all_text,
+            additional_stack=additional_stack + 1,
+        )
 
     def find_text_element(self, target, my_crop=None, all_text=False, only_text=False, additional_stack=0):
         """
