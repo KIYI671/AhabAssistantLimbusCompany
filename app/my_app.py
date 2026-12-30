@@ -129,27 +129,6 @@ class MainWindow(FramelessWindow):
         self.resource_sync_status_label.hide()
         self.titleBar.hBoxLayout.insertWidget(3, self.resource_sync_status_label, 0, Qt.AlignLeft)
 
-        self.resize(1080, min(780, QApplication.primaryScreen().availableGeometry().height()))
-        # 恢复窗口位置
-        saved_x = cfg.get_value("window_position_x", None)
-        saved_y = cfg.get_value("window_position_y", None)
-        if saved_x is not None and saved_y is not None:
-            screen = QApplication.screenAt(QRect(saved_x, saved_y, self.width(), self.height()).center())
-            if screen:
-                self.move(saved_x, saved_y)
-            else:
-                # 重置为默认居中位置
-                screen = QApplication.primaryScreen()
-                geometry = screen.availableGeometry() if screen else self.geometry()
-                w, h = geometry.width(), geometry.height()
-                self.move(w // 2 - self.width() // 2, h // 2 - self.height() // 2)
-        else:
-            # 默认居中
-            screen = QApplication.primaryScreen()
-            geometry = screen.availableGeometry() if screen else self.geometry()
-            w, h = geometry.width(), geometry.height()
-            self.move(w // 2 - self.width() // 2, h // 2 - self.height() // 2)
-
         self.pivot = FullWidthPivot()  # 顶部 Tab 导航栏
         self.stackedWidget = QStackedWidget()  # 页面容器（一次只显示一个页面）
         self.vBoxLayout = QVBoxLayout(self)  # 主布局（垂直）
@@ -209,7 +188,20 @@ class MainWindow(FramelessWindow):
         self.connect_mediator()
         # 更新弹窗可能暂停后续启动流程，显示主窗口前就要准备好托盘入口。
         self.init_system_tray()
+
+        # 页面和托盘初始化完成后，再设置主窗口的尺寸和位置。
+        available = QApplication.primaryScreen().availableGeometry()
+        width, height = 1080, min(780, available.height())
+        x = cfg.get_value("window_position_x")
+        y = cfg.get_value("window_position_y")
+        if x is None or y is None or QApplication.screenAt(QRect(x, y, width, height).center()) is None:
+            x = available.x() + (available.width() - width) // 2
+            y = available.y() + (available.height() - height) // 2
+        self.setGeometry(x, y, width, height)
         self.show()
+        # 无边框窗口的初始尺寸事件可能在首次显示时覆盖设计尺寸。
+        if self.width() < width or self.height() < height:
+            self.resize(width, height)
         self.ensure_window_visible()
 
         # 初始化进度环
