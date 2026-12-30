@@ -1,17 +1,20 @@
 import datetime
 
-from PySide6.QtCore import QCoreApplication, QDate, Qt, QTime, QUrl
+from PySide6.QtCore import QCoreApplication, QDate, Qt, QThread, QTime, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon
-from PySide6.QtWidgets import QHBoxLayout, QSizePolicy
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QSizePolicy
 from qfluentwidgets import (
     BodyLabel,
     CalendarPicker,
     CaptionLabel,
+    CheckBox,
     FluentStyleSheet,
     InfoBar,
     LineEdit,
     MessageBox,
+    PasswordLineEdit,
     PrimaryPushButton,
+    PushButton,
     ScrollArea,
     SpinBox,
     TimePicker,
@@ -391,3 +394,161 @@ class MessageBoxSpinbox(MessageBox):
     def retranslateUi(self):
         text = self.tr(self.text)
         self.titleLabel.setText(text)
+
+
+class _DingTalkTestWorker(QThread):
+    finished_result = Signal(bool, str)
+
+    def __init__(self, webhook: str, secret: str, parent=None):
+        super().__init__(parent)
+        self._webhook = webhook
+        self._secret = secret
+
+    def run(self):
+        from module.notify import send_dingtalk_test_message
+
+        ok, msg = send_dingtalk_test_message(self._webhook, self._secret)
+        self.finished_result.emit(ok, msg)
+
+
+class MessageBoxDingTalkConfig(MessageBox):
+    """钉钉自定义机器人配置对话框（对齐 MAA 外部通知条件逻辑）。"""
+
+    def __init__(self, settings=None, parent=None):
+        super().__init__(self.tr("钉钉机器人通知配置"), "", parent)
+        from module.notify import DingTalkSettings
+
+        cfg_obj = settings if settings is not None else DingTalkSettings()
+
+        self.textLayout.removeWidget(self.contentLabel)
+        self.contentLabel.clear()
+
+        # 1. 触发条件分组（对齐 MAA 外部通知）
+        cond_title = BodyLabel(self.tr("在以下条件下发送外部通知"), self)
+        cond_grid = QGridLayout()
+        cond_grid.setSpacing(Spacing.S)
+
+        self.cb_complete = CheckBox(self.tr("当任务完成后"), self)
+        self.cb_complete.setChecked(cfg_obj.notify_on_complete)
+        self.cb_error = CheckBox(self.tr("当任务出错时"), self)
+        self.cb_error.setChecked(cfg_obj.notify_on_error)
+        self.cb_stall = CheckBox(self.tr("当任务日志输出停滞时"), self)
+        self.cb_stall.setChecked(cfg_obj.notify_on_stall)
+        self.cb_scheduled = CheckBox(self.tr("定时执行前"), self)
+        self.cb_scheduled.setChecked(cfg_obj.notify_before_scheduled)
+
+        cond_grid.addWidget(self.cb_complete, 0, 0)
+        cond_grid.addWidget(self.cb_error, 0, 1)
+        cond_grid.addWidget(self.cb_stall, 1, 0)
+        cond_grid.addWidget(self.cb_scheduled, 1, 1)
+
+        log_count_row = QHBoxLayout()
+        log_count_row.setSpacing(Spacing.S)
+        self.cb_log_count = CheckBox(self.tr("出现新日志条数"), self)
+        self.cb_log_count.setChecked(cfg_obj.notify_on_log_count)
+        self.spin_log_count = SpinBox(self)
+        keep_arrows_out_of_tab_order(self.spin_log_count)
+        self.spin_log_count.setRange(5, 1000)
+        self.spin_log_count.setValue(max(5, int(cfg_obj.log_count_threshold)))
+        self.spin_log_count.setEnabled(cfg_obj.notify_on_log_count)
+        self.cb_log_count.toggled.connect(self.spin_log_count.setEnabled)
+        log_count_row.addWidget(self.cb_log_count)
+        log_count_row.addWidget(self.spin_log_count)
+        log_count_row.addStretch(1)
+
+        keyword_row = QHBoxLayout()
+        keyword_row.setSpacing(Spacing.S)
+        self.cb_keyword = CheckBox(self.tr("日志中出现特定内容时"), self)
+        self.cb_keyword.setChecked(cfg_obj.notify_on_keyword)
+        self.keyword_input = LineEdit(self)
+        self.keyword_input.setPlaceholderText(self.tr("关键词（多个用逗号分隔）"))
+        self.keyword_input.setText(cfg_obj.keyword)
+        self.keyword_input.setEnabled(cfg_obj.notify_on_keyword)
+        self.cb_keyword.toggled.connect(self.keyword_input.setEnabled)
+        keyword_row.addWidget(self.cb_keyword)
+        keyword_row.addWidget(self.keyword_input, 1)
+
+        # 2. 附带先前日志
+        self.cb_recent_logs = CheckBox(self.tr("附带先前日志（发送通知时附加最近 10 条关键日志）"), self)
+        self.cb_recent_logs.setChecked(cfg_obj.include_recent_logs)
+
+        # 3. 通知渠道（DingTalk）
+        channel_title = BodyLabel(self.tr("DingTalk 渠道配置"), self)
+        guide = CaptionLabel(
+            self.tr("在钉钉群「群设置 → 智能群助手 → 自定义机器人」开启加签，填入 Webhook（或 access_token）与加签密钥。"),
+            self,
+        )
+        guide.setWordWrap(True)
+
+        webhook_label = CaptionLabel(self.tr("Access Token / Webhook 地址"), self)
+        self.webhook_input = PasswordLineEdit(self)
+        self.webhook_input.setPlaceholderText("https://oapi.dingtalk.com/robot/send?access_token=... 或仅填 access_token")
+        self.webhook_input.setText(cfg_obj.webhook)
+
+        secret_label = CaptionLabel(self.tr("加签密钥（可选）"), self)
+        self.secret_input = PasswordLineEdit(self)
+        self.secret_input.setPlaceholderText("SEC...（未开启加签可留空）")
+        self.secret_input.setText(cfg_obj.secret)
+
+        self.status_label = CaptionLabel("", self)
+        self.status_label.setWordWrap(True)
+
+        self.textLayout.addWidget(cond_title)
+        self.textLayout.addLayout(cond_grid)
+        self.textLayout.addLayout(log_count_row)
+        self.textLayout.addLayout(keyword_row)
+        self.textLayout.addWidget(self.cb_recent_logs)
+        self.textLayout.addWidget(channel_title)
+        self.textLayout.addWidget(guide)
+        self.textLayout.addWidget(webhook_label)
+        self.textLayout.addWidget(self.webhook_input)
+        self.textLayout.addWidget(secret_label)
+        self.textLayout.addWidget(self.secret_input)
+        self.textLayout.addWidget(self.status_label)
+
+        self.testButton = PushButton(self.tr("发送测试"), self.buttonGroup)
+        self.testButton.clicked.connect(self._on_test_clicked)
+
+        self.yesButton.setText(self.tr("保存"))
+        self.cancelButton.setText(self.tr("取消"))
+
+        self.buttonLayout.insertWidget(0, self.testButton, 1, Qt.AlignVCenter)
+        self.buttonGroup.setMinimumWidth(560)
+
+        self._test_worker: _DingTalkTestWorker | None = None
+
+    def _on_test_clicked(self) -> None:
+        if self._test_worker is not None and self._test_worker.isRunning():
+            return
+        webhook = self.webhook_input.text().strip()
+        secret = self.secret_input.text().strip()
+        if not webhook:
+            self.status_label.setText(self.tr("请先填写 Access Token 或 Webhook 地址"))
+            return
+        self.testButton.setEnabled(False)
+        self.status_label.setText(self.tr("正在发送测试消息..."))
+        self._test_worker = _DingTalkTestWorker(webhook, secret, self)
+        self._test_worker.finished_result.connect(self._on_test_finished)
+        self._test_worker.start()
+
+    def _on_test_finished(self, ok: bool, msg: str) -> None:
+        self.testButton.setEnabled(True)
+        prefix = "✔ " if ok else "✖ "
+        self.status_label.setText(f"{prefix}{msg}")
+
+    def get_settings(self):
+        from module.notify import DingTalkSettings
+
+        return DingTalkSettings(
+            webhook=self.webhook_input.text().strip(),
+            secret=self.secret_input.text().strip(),
+            notify_on_complete=self.cb_complete.isChecked(),
+            notify_on_error=self.cb_error.isChecked(),
+            notify_on_stall=self.cb_stall.isChecked(),
+            notify_before_scheduled=self.cb_scheduled.isChecked(),
+            notify_on_log_count=self.cb_log_count.isChecked(),
+            log_count_threshold=int(self.spin_log_count.value()),
+            notify_on_keyword=self.cb_keyword.isChecked(),
+            keyword=self.keyword_input.text().strip(),
+            include_recent_logs=self.cb_recent_logs.isChecked(),
+        )

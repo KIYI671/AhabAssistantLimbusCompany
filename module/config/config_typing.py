@@ -380,6 +380,15 @@ class ConfigModel(BaseModel):
     adb_reconnect_on_error: bool
     """ADB或minitouch连接失效时自动重连"""
 
+    mumu_input_recovery_enabled: bool = True
+    """MuMu 连续点击无响应时自动自愈并尝试 ADB 兜底点击"""
+
+    autodaily_wake_to_run: bool = True
+    """定时任务自动勾选“唤醒计算机运行此任务”"""
+
+    dingtalk_notify_enabled: bool = True
+    """启用钉钉通知推送"""
+
     check_update: bool
     """检查更新"""
 

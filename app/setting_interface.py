@@ -254,6 +254,16 @@ class SettingInterface(QWidget):
             ),
             parent=self.simulator_setting_group,
         )
+        self.mumu_input_recovery_card = SwitchSettingCard(
+            FIF.SYNC,
+            QT_TRANSLATE_NOOP("SwitchSettingCard", "MuMu 输入通道自愈与 ADB 兜底"),
+            QT_TRANSLATE_NOOP(
+                "SwitchSettingCard",
+                "连续点击无响应时自动释放卡住触点、重连输入通道并尝试 ADB 兜底点击",
+            ),
+            "mumu_input_recovery_enabled",
+            parent=self.simulator_setting_group,
+        )
 
         self.game_path_group = BaseSettingCardGroup(
             QT_TRANSLATE_NOOP("BaseSettingCardGroup", "启动游戏"), self.scroll_widget
@@ -275,6 +285,16 @@ class SettingInterface(QWidget):
         self.autodaily_group = BaseSettingCardGroup(
             QT_TRANSLATE_NOOP("BaseSettingCardGroup", "定时执行 AALC"),
             self.scroll_widget,
+        )
+        self.autodaily_wake_to_run_card = SwitchSettingCard(
+            FIF.POWER_BUTTON,
+            QT_TRANSLATE_NOOP("SwitchSettingCard", "定时任务唤醒计算机"),
+            QT_TRANSLATE_NOOP(
+                "SwitchSettingCard",
+                "注册或更新定时任务时勾选“唤醒计算机运行此任务”（修改后重开对应定时开关生效）",
+            ),
+            "autodaily_wake_to_run",
+            parent=self.autodaily_group,
         )
         self.autodaily_card = DailySettingCard(
             FIF.HISTORY,
@@ -312,6 +332,23 @@ class SettingInterface(QWidget):
                 "开启后，最小化时将隐藏到系统托盘",
             ),
             "minimize_to_tray",
+            parent=self.game_path_group,
+        )
+        self.dingtalk_notify_card = SwitchSettingCard(
+            FIF.MAIL,
+            QT_TRANSLATE_NOOP("SwitchSettingCard", "钉钉通知"),
+            QT_TRANSLATE_NOOP(
+                "SwitchSettingCard",
+                "任务完成或异常时通过本地钉钉配置推送通知",
+            ),
+            "dingtalk_notify_enabled",
+            parent=self.game_path_group,
+        )
+        self.dingtalk_config_card = BasePushSettingCard(
+            QT_TRANSLATE_NOOP("BasePushSettingCard", "配置"),
+            FIF.SETTING,
+            QT_TRANSLATE_NOOP("BasePushSettingCard", "钉钉机器人配置"),
+            self._format_dingtalk_config_summary(),
             parent=self.game_path_group,
         )
 
@@ -537,11 +574,15 @@ class SettingInterface(QWidget):
         self.simulator_setting_group.addSettingCard(self.simulator_port_chance_card)
         self.simulator_setting_group.addSettingCard(self.start_emulator_timeout_chance_card)
         self.simulator_setting_group.addSettingCard(self.task_stall_timeout_chance_card)
+        self.simulator_setting_group.addSettingCard(self.mumu_input_recovery_card)
 
         self.game_path_group.addSettingCard(self.game_path_card)
         self.game_path_group.addSettingCard(self.autostart_card)
         self.game_path_group.addSettingCard(self.minimize_to_tray_card)
+        self.game_path_group.addSettingCard(self.dingtalk_notify_card)
+        self.game_path_group.addSettingCard(self.dingtalk_config_card)
 
+        self.autodaily_group.addSettingCard(self.autodaily_wake_to_run_card)
         self.autodaily_group.addSettingCard(self.autodaily_card)
         self.autodaily_group.addSettingCard(self.autodaily_card_2)
         self.autodaily_group.addSettingCard(self.autodaily_card_3)
@@ -633,6 +674,7 @@ class SettingInterface(QWidget):
         """连接设置页卡片与处理函数之间的信号。"""
         # 先连接按钮点击类交互，包括图片资源手动检查入口。
         self.game_path_card.clicked.connect(self.__onGamePathCardClicked)
+        self.dingtalk_config_card.clicked.connect(self.__onDingTalkConfigCardClicked)
         self.open_logs_card.clicked.connect(self.__onOpenLogsCardClicked)
         self.screenshot_benchmark_card.clicked.connect(self.__onScreenshotBenchmarkCardClicked)
         self.theme_pack_card.clicked.connect(self.__onThemePackCardClicked)
@@ -661,6 +703,48 @@ class SettingInterface(QWidget):
             return
         cfg.set_value("game_path", game_path)
         self.game_path_card.setContent(game_path)
+
+    @staticmethod
+    def _format_dingtalk_config_summary() -> str:
+        from module.notify import load_dingtalk_settings
+
+        settings = load_dingtalk_settings()
+        if not settings.webhook:
+            return "未配置（点击右侧按钮配置触发条件与机器人信息）"
+        enabled_tags = []
+        if settings.notify_on_complete:
+            enabled_tags.append("完成")
+        if settings.notify_on_error:
+            enabled_tags.append("出错")
+        if settings.notify_on_stall:
+            enabled_tags.append("停滞")
+        if settings.notify_before_scheduled:
+            enabled_tags.append("定时前")
+        if settings.notify_on_log_count:
+            enabled_tags.append(f"每{settings.log_count_threshold}条日志")
+        if settings.notify_on_keyword and settings.keyword:
+            enabled_tags.append("关键词")
+        tags_text = "、".join(enabled_tags) if enabled_tags else "未勾选触发条件"
+        return f"已配置 | 触发：{tags_text}"
+
+    def __onDingTalkConfigCardClicked(self) -> None:
+        from app.card.messagebox_custom import MessageBoxDingTalkConfig
+        from module.notify import load_dingtalk_settings, save_dingtalk_settings
+
+        settings = load_dingtalk_settings()
+        dialog = MessageBoxDingTalkConfig(settings=settings, parent=self.window())
+        if dialog.exec():
+            save_dingtalk_settings(dialog.get_settings())
+            self.dingtalk_config_card.setContent(self._format_dingtalk_config_summary())
+            BaseInfoBar.success(
+                title=QT_TRANSLATE_NOOP("BaseInfoBar", "钉钉配置已保存"),
+                content=QT_TRANSLATE_NOOP("BaseInfoBar", "触发条件与机器人配置已保存并立即生效"),
+                orient=Qt.Horizontal,
+                isClosable=True,
+                position=InfoBarPosition.BOTTOM_RIGHT,
+                duration=4000,
+                parent=self,
+            )
 
     def __onCheckImageResourceUpdateClicked(self) -> None:
         """将手动检查图片资源的请求上抛给主窗口处理。"""
@@ -790,9 +874,14 @@ class SettingInterface(QWidget):
         self.simulator_port_chance_card.retranslateUi()
         self.start_emulator_timeout_chance_card.retranslateUi()
         self.task_stall_timeout_chance_card.retranslateUi()
+        self.mumu_input_recovery_card.retranslateUi()
         self.game_path_card.retranslateUi()
+        self.dingtalk_notify_card.retranslateUi()
+        self.dingtalk_config_card.retranslateUi()
+        self.dingtalk_config_card.setContent(self._format_dingtalk_config_summary())
         self.game_path_group.retranslateUi()
         self.autodaily_group.retranslateUi()
+        self.autodaily_wake_to_run_card.retranslateUi()
         self.personal_group.retranslateUi()
         self.language_card.retranslateUi()
         self.theme_card.retranslateUi()
