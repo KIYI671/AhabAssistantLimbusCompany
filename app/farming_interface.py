@@ -22,11 +22,11 @@ from qfluentwidgets import (
     FlyoutViewBase,
     HorizontalSeparator,
     IconWidget,
+    LineEdit,
     PlainTextEdit,
     PopUpAniStackedWidget,
     PrimaryPushButton,
     PushButton,
-    SpinBox,
     StrongBodyLabel,
     Theme,
     ToolTipFilter,
@@ -45,8 +45,10 @@ from app.base_combination import (
     fit_task_row_button,
 )
 from app.base_tools import (
+    BaseCheckBox,
     BaseLabel,
     BaseSettingLayout,
+    BaseSpinBox,
     ChangePageButton,
     HoverRow,
     NormalTextButton,
@@ -822,7 +824,9 @@ class FarmingInterfaceLeft(_FarmingPanel):
                     CheckBox,
                     PushButton,
                     ComboBox,
-                    SpinBox,
+                    BaseCheckBox,
+                    BaseSpinBox,
+                    LineEdit,
                     TransparentToolButton,
                 ),
             ):
@@ -846,7 +850,9 @@ class FarmingInterfaceLeft(_FarmingPanel):
                     CheckBox,
                     PushButton,
                     ComboBox,
-                    SpinBox,
+                    BaseCheckBox,
+                    BaseSpinBox,
+                    LineEdit,
                     TransparentToolButton,
                 ),
             ):
@@ -899,7 +905,10 @@ class FarmingInterfaceLeft(_FarmingPanel):
         except Exception as e:
             log.debug(f"同步暂停状态失败: {e}")
         self.link_start_button.button.setIcon(None)
-        self.pause_resume_button.set_text(self.tr("继续" if paused else "暂停"))
+        if paused:
+            self.pause_resume_button.set_text(self.tr("继续"))
+        else:
+            self.pause_resume_button.retranslateUi()
         self.pause_resume_button.setVisible(True)
 
     def reset_pause_resume_button(self):

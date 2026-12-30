@@ -689,7 +689,7 @@ class PageMirror(PageCard):
                     self.bar.show()
                 self.bar.setUseAni(True)
                 self.bar.setFormat(f"{text}%v / %m")
-        else:
+        elif total > 0:
             self.bar = self._create_mirror_bar(current, total)
 
     def destroy_mirror_bar(self):
