@@ -72,6 +72,9 @@ bluestacks_instance_name: "" # 蓝叠内部实例名，如 Pie64；留空时按�
 start_emulator_timeout: 120 # 启动模拟器超时时间
 task_stall_timeout: 90 # 默认卡死重启等待秒数；低性能PC/模拟器可调大
 adb_reconnect_on_error: True # ADB或minitouch连接失效时自动重连
+mumu_input_recovery_enabled: True # MuMu连续点击无响应时自动自愈并ADB兜底
+autodaily_wake_to_run: True # 定时任务自动勾选“唤醒计算机运行此任务”
+dingtalk_notify_enabled: True # 启用钉钉通知推送
 
 # 自动更新
 check_update: True

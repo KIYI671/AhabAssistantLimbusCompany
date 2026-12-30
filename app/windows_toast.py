@@ -43,7 +43,11 @@ except ImportError:
     from module.config import cfg
     from module.logger import log
 
+import logging as _logging
+import queue as _queue
 import sys
+import threading as _threading
+import time as _time
 from enum import Enum
 from pathlib import Path
 from typing import Callable
@@ -285,6 +289,130 @@ def send_toast(
         log.error(f"发送 Windows 通知失败: {type(e)}: {e}")
 
         return False
+
+
+class _DingTalkNotifier(_logging.Filter):
+    """纯 Python 钉钉异步推送器，支持任务完成、报错/异常、定时启动前、日志条数与关键词触发。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._queue: _queue.Queue[str] = _queue.Queue(maxsize=64)
+        self._worker_started = False
+        self._lock = _threading.Lock()
+        self._log_count = 0
+        self._last_error_ts = 0.0
+        self._last_scheduled_ts = 0.0
+        self._last_keyword_ts = 0.0
+
+    def _ensure_worker(self) -> None:
+        if self._worker_started:
+            return
+        with self._lock:
+            if self._worker_started:
+                return
+            thread = _threading.Thread(target=self._run_worker, name="DingTalkNotifier", daemon=True)
+            thread.start()
+            self._worker_started = True
+
+    def _run_worker(self) -> None:
+        from module.notify import load_dingtalk_settings, send_dingtalk_message
+
+        while True:
+            content = self._queue.get()
+            try:
+                settings = load_dingtalk_settings()
+                if settings.webhook:
+                    send_dingtalk_message(settings.webhook, settings.secret, content)
+            except Exception:
+                pass
+            finally:
+                self._queue.task_done()
+
+    def enqueue(self, msg: str, *, bypass_filter: bool = False) -> bool:
+        if not bool(cfg.get_value("dingtalk_notify_enabled", True)):
+            return False
+        from module.notify import format_message_with_logs, load_dingtalk_settings, should_send_message
+
+        settings = load_dingtalk_settings()
+        if not settings.webhook:
+            return False
+        if not bypass_filter and not should_send_message(msg, settings):
+            return False
+        prepared = format_message_with_logs(msg, settings)
+        if not prepared:
+            return False
+        self._ensure_worker()
+        try:
+            self._queue.put_nowait(prepared)
+            return True
+        except _queue.Full:
+            return False
+
+    def filter(self, record: _logging.LogRecord) -> bool:
+        try:
+            if not bool(cfg.get_value("dingtalk_notify_enabled", True)):
+                return True
+            from module.notify import load_dingtalk_settings, parse_keywords
+
+            settings = load_dingtalk_settings()
+            if not settings.webhook:
+                return True
+
+            msg = record.getMessage()
+            now = _time.monotonic()
+
+            if settings.notify_on_error and record.levelno >= _logging.ERROR and now - self._last_error_ts >= 30.0:
+                self._last_error_ts = now
+                self.enqueue(f"【AALC】运行报错：{msg[:240]}", bypass_filter=True)
+
+            if settings.notify_before_scheduled and (
+                ("接收到命令行参数" in msg and "autodaily" in msg) or "开始通过命令行参数启动程序" in msg
+            ):
+                if now - self._last_scheduled_ts >= 60.0:
+                    self._last_scheduled_ts = now
+                    self.enqueue("【AALC】定时任务即将开始执行", bypass_filter=True)
+
+            if settings.notify_on_log_count and record.levelno >= _logging.INFO:
+                self._log_count += 1
+                threshold = max(1, int(settings.log_count_threshold))
+                if self._log_count >= threshold:
+                    self._log_count = 0
+                    self.enqueue(f"【AALC】已新增 {threshold} 条运行日志（最新：{msg[:120]}）", bypass_filter=True)
+
+            if settings.notify_on_keyword and settings.keyword:
+                keywords = parse_keywords(settings.keyword)
+                if any(kw in msg for kw in keywords) and now - self._last_keyword_ts >= 15.0:
+                    self._last_keyword_ts = now
+                    self.enqueue(f"【AALC】日志命中关键词触发：{msg[:200]}", bypass_filter=True)
+        except Exception:
+            pass
+        return True
+
+
+_dingtalk_notifier = _DingTalkNotifier()
+log.addFilter(_dingtalk_notifier)
+
+_orig_send_toast = send_toast
+
+
+def send_toast(
+    title: str,
+    msg: str | list[str],
+    app_name: str = APPNAME,
+    app_id: str = APPID,
+    icon_path: str = ICONPATH,
+    template: TemplateToast = TemplateToast.NoneTemplate,
+    on_activated: Callable | None = None,
+    **kwargs,
+) -> bool:
+    result = _orig_send_toast(title, msg, app_name, app_id, icon_path, template, on_activated, **kwargs)
+    try:
+        if template is not TemplateToast.TestTemplate:
+            body_text = "\n".join(msg) if isinstance(msg, list) else str(msg)
+            _dingtalk_notifier.enqueue(f"【AALC】{title}\n{body_text}".strip())
+    except Exception:
+        pass
+    return result
 
 
 if __name__ == "__main__":
