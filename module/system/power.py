@@ -1,3 +1,11 @@
+"""
+系统电源能力：任务运行期间阻止息屏，任务结束后执行睡眠、休眠、关机或锁屏。
+
+目前只有 Windows 实现。其他平台上 `supports_power_actions()` 返回 False，
+防息屏为空操作，电源动作只记录跳过日志；接入 macOS 时在本模块按
+`utils.os_flags` 分派到 caffeinate / pmset 即可，调用方不用改。
+"""
+
 import ctypes
 import threading
 
@@ -12,6 +20,7 @@ from module.logger import log
 from module.system.shell import run_command
 from utils.os_flags import IS_WINDOWS
 
+# SetThreadExecutionState 常量
 _ES_CONTINUOUS = 0x80000000
 _ES_SYSTEM_REQUIRED = 0x00000001
 _ES_DISPLAY_REQUIRED = 0x00000002
@@ -21,6 +30,9 @@ _keep_awake_depths: dict[int, int] = {}
 
 
 def supports_power_actions() -> bool:
+    """
+    当前系统是否支持防息屏与结束后的电源动作。
+    """
     return IS_WINDOWS
 
 
@@ -69,6 +81,9 @@ def apply_power_keep_awake(enable: bool) -> None:
 
 
 def run_power_action(power_action: str) -> None:
+    """
+    执行电源动作 `power_action`（after_completion_types 中的 POWER_ACTION_* 之一）。
+    """
     if power_action == POWER_ACTION_NONE:
         return
     if not supports_power_actions():

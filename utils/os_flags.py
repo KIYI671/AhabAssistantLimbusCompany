@@ -1,3 +1,10 @@
+"""
+当前操作系统标志。
+
+只依赖标准库 `sys`，供 `module/controller/`、`module/system/` 按平台挑选实现；
+业务层（`tasks/`）不直接读取这些标志，而是询问后端能力。
+"""
+
 import sys
 from typing import Literal
 

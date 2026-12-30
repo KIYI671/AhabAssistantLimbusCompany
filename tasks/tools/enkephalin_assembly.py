@@ -5,8 +5,7 @@ from time import monotonic
 from typing import Callable
 
 from module.automation import auto
-from module.config import cfg
-from module.game_and_screen import screen
+from module.controller import get_active_backend
 from module.logger import log
 from module.my_error.my_error import userStopError
 from tasks.base.back_init_menu import back_init_menu
@@ -16,12 +15,7 @@ from tasks.base.make_enkephalin_module import (
     make_enkephalin_module,
 )
 from tasks.base.retry import kill_game
-from utils.os_flags import IS_WINDOWS
 from utils.path_manager import path_manager
-
-if IS_WINDOWS:
-    import win32con
-    import win32gui
 
 
 class ProductionRunner:
@@ -49,9 +43,7 @@ class ProductionRunner:
     ) -> None:
         while self.production_running:
             try:
-                from tasks.base.script_task_scheme import init_game
-
-                init_game()
+                auto.init_game()
                 self._init_retry_count = 0
                 self._set_win(on_error)
                 path_manager.initialize_paths(reset_eliminations=False)
@@ -61,7 +53,7 @@ class ProductionRunner:
             except userStopError:
                 return
             except Exception as e:
-                if not cfg.simulator and self._is_set_window_access_denied(e):
+                if get_active_backend().capabilities.supports_window_resize and self._is_set_window_access_denied(e):
                     self._init_retry_count += 1
                     if self._init_retry_count <= 8:
                         wait_seconds = min(2 * self._init_retry_count, 10)
@@ -114,8 +106,9 @@ class ProductionRunner:
                 return
 
     def _back_init_menu_with_tool_policy(self, on_error: Callable[[str], None] | None = None) -> bool:
-        restart_timeout = 180.0 if cfg.simulator else 120.0
-        restart_cooldown = 120.0 if cfg.simulator else 60.0
+        is_emulator = get_active_backend().capabilities.is_emulator
+        restart_timeout = 180.0 if is_emulator else 120.0
+        restart_cooldown = 120.0 if is_emulator else 60.0
         start_time = monotonic()
 
         while self.production_running:
@@ -140,9 +133,7 @@ class ProductionRunner:
             self._last_back_init_restart_time = now
             try:
                 kill_game()
-                from tasks.base.script_task_scheme import init_game
-
-                init_game()
+                auto.init_game()
                 self._set_win(on_error)
             except userStopError:
                 raise
@@ -174,22 +165,8 @@ class ProductionRunner:
         return "SetWindowPos" in msg and ("拒绝访问" in msg or "Access is denied" in msg)
 
     def _set_win(self, on_error: Callable[[str], None] | None = None) -> None:
-        if cfg.simulator:
-            return
         try:
-            hwnd = screen.handle.hwnd
-            if hwnd == 0 or not win32gui.IsWindow(hwnd):
-                log.debug("自动换饼跳过窗口置顶恢复：未获取到有效游戏窗口句柄")
-                return
-            win32gui.SetWindowPos(
-                hwnd,
-                win32con.HWND_NOTOPMOST,
-                0,
-                0,
-                0,
-                0,
-                win32con.SWP_NOMOVE | win32con.SWP_NOSIZE,
-            )
+            get_active_backend().unpin_window()
         except Exception as e:
             if on_error is not None:
                 on_error(f"窗口设置错误: {str(e)}")

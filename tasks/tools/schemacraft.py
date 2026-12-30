@@ -11,17 +11,14 @@ from PIL import Image
 
 from module.automation import auto
 from module.config import cfg
-from module.game_and_screen import screen
+from module.controller import get_active_backend
+from module.controller.win32.screen import screen
 from module.logger import log
 from module.ocr import ocr
 from tasks.base.retry import get_task_stall_timeout, retry
 from tasks.tools.schemacraft_map import FloorMap, read_map
 from utils.image_utils import ImageUtils
-from utils.os_flags import IS_WINDOWS
 from utils.path_manager import path_manager
-
-if IS_WINDOWS:
-    import win32gui
 
 FRAME_SIZE = (1280, 720)
 MAP_SETTINGS = (2442, 98)
@@ -298,11 +295,10 @@ class SchemacraftRunner:
 
     def _play(self):
         hwnd = None
-        if cfg.simulator:
-            from tasks.base.script_task_scheme import init_game
-
+        backend = get_active_backend()
+        if backend.capabilities.is_emulator:
             self._emit_status("正在连接模拟器")
-            init_game()
+            auto.init_game()
             require_foreground = False
             log.info("图式构筑：已连接模拟器，使用截图和触控")
         else:
@@ -313,11 +309,8 @@ class SchemacraftRunner:
             require_foreground = not cfg.background_click or cfg.win_input_type == "foreground"
             if screen.handle.isMinimized:
                 screen.handle.restore()
-            if require_foreground and not screen.handle.isActive:
-                try:
-                    screen.handle.setForeground()
-                except win32gui.error:
-                    self._emit_status("请将游戏切到前台")
+            if require_foreground and not screen.handle.isActive and not backend.focus_window():
+                self._emit_status("请将游戏切到前台")
             log.info(
                 "图式构筑：已连接 Windows 客户端，输入=%s，后台截图=%s",
                 type(auto.input_handler).__name__,
@@ -336,7 +329,7 @@ class SchemacraftRunner:
         battle_turn = 0
         self._emit_status("正在识别游戏画面")
         while not self.stop_requested.is_set():
-            if hwnd is not None and (screen.handle.hwnd != hwnd or not win32gui.IsWindow(hwnd)):
+            if hwnd is not None and backend.get_window_id() != hwnd:
                 raise RuntimeError("游戏窗口已关闭")
             if require_foreground and not screen.handle.isActive:
                 if self.inactive_since is None:
@@ -834,7 +827,7 @@ class SchemacraftRunner:
             self.route.arrive()
             self.entering_event = False
         view = read_map(frame, self.route.current)
-        if view is None and not cfg.simulator and not self.map_hover_cleared:
+        if view is None and not get_active_backend().capabilities.is_emulator and not self.map_hover_cleared:
             self.map_hover_cleared = True
             self.map_scan_at = 0
             return "移开鼠标，重新识别地图", CLEAR_MAP_HOVER

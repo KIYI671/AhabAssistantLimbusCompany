@@ -10,10 +10,6 @@ import psutil
 
 from module.logger import log
 from utils.adb_endpoint import normalize_adb_host
-from utils.os_flags import IS_WINDOWS
-
-if IS_WINDOWS:
-    import winreg
 
 BLUESTACKS_SIMULATOR_TYPE = 1
 _LOCAL_ADB_HOSTS = {"127.0.0.1", "::1", "localhost"}
@@ -117,6 +113,8 @@ class BlueStacksLauncher:
 
     @classmethod
     def discover(cls) -> "BlueStacksLauncher":
+        import winreg
+
         install_dir = ""
         user_data_dir = ""
         registry_access_modes = (winreg.KEY_READ | winreg.KEY_WOW64_64KEY, winreg.KEY_READ)

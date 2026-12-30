@@ -1,4 +1,3 @@
-import os
 import threading
 from collections.abc import Iterable
 
@@ -16,9 +15,9 @@ from module.after_completion_types import (
     normalize_power_action,
 )
 from module.config import cfg
+from module.controller import get_active_backend
 from module.logger import log
 from module.system.power import apply_power_keep_awake, run_power_action
-from module.system.shell import run_command
 
 __all__ = [
     "apply_power_keep_awake",
@@ -88,85 +87,26 @@ def autodaily_exit_to_after_completion_config(exit_setting: list[bool] | tuple[b
 
 
 def _action_exit_game() -> None:
-    from module.game_and_screen import game_process, screen
-
-    if os.name != "nt":
-        log.info("跳过退出游戏：仅支持 Windows")
-        return
-
-    if cfg.get_value("simulator", False):
-        if cfg.get_value("simulator_type", 0) == 0:
-            from module.automation.input_handlers.simulator.mumu_control import (
-                MumuControl,
-            )
-
-            if MumuControl.connection_device is not None:
-                MumuControl.connection_device.close_current_app()
-        else:
-            from module.automation.input_handlers.simulator.simulator_control import (
-                SimulatorControl,
-            )
-
-            if SimulatorControl.connection_device is not None:
-                SimulatorControl.connection_device.close_current_app()
-        log.info("已执行：退出游戏（模拟器）")
-        return
-
-    if not game_process.check_game_alive():
-        log.info("跳过退出游戏：游戏进程未运行")
-        return
-
-    try:
-        hwnd = getattr(screen.handle, "hwnd", 0)
-        if hwnd:
-            try:
-                import win32process
-            except ImportError:
-                win32process = None
-            if win32process is not None:
-                _, pid = win32process.GetWindowThreadProcessId(hwnd)
-                ret = run_command(["taskkill", "/F", "/PID", str(pid)])
-                if ret == 0:
-                    log.info("已执行：退出游戏")
-                    return
-        # 兜底：按进程名结束
-        game_process_name = cfg.get_value("game_process_name", "")
-        ret = run_command(["taskkill", "/F", "/IM", game_process_name])
-        if ret == 0:
-            log.info("已执行：退出游戏（进程名兜底）")
-        else:
-            log.warning("退出游戏失败：未找到可关闭进程或权限不足")
-    except Exception:
-        log.exception("退出游戏失败")
+    backend = get_active_backend()
+    if backend.stop_game():
+        log.info(f"已执行：退出游戏（{backend.capabilities.display_name}）")
+    else:
+        log.info("跳过退出游戏：游戏未运行或未连接")
 
 
 def _action_exit_emulator() -> None:
-    if not cfg.get_value("simulator", False):
+    backend = get_active_backend()
+    name = backend.capabilities.display_name
+    if not backend.capabilities.is_emulator:
         log.info("跳过退出模拟器：当前未启用模拟器模式")
         return
-    simulator_type = cfg.get_value("simulator_type", 0)
-    if simulator_type == 0:
-        from module.automation.input_handlers.simulator.mumu_control import (
-            MumuControl,
-        )
-
-        if MumuControl.connection_device is not None:
-            MumuControl.connection_device.close_simulator()
-            log.info("已执行：退出 MuMu 模拟器")
-        else:
-            log.info("跳过退出 MuMu：未建立连接")
-    elif simulator_type == 1:
-        from module.automation.input_handlers.simulator.simulator_control import (
-            SimulatorControl,
-        )
-
-        if SimulatorControl.connection_device is not None:
-            SimulatorControl.connection_device.close_simulator()
-            log.info("已执行：退出 BlueStacks 5 模拟器")
-        else:
-            log.info("跳过退出 BlueStacks 5：未建立连接")
+    if not backend.capabilities.supports_emulator_lifecycle:
+        log.error(f"退出模拟器失败：暂不支持关闭{name}")
+        return
+    if backend.close_emulator():
+        log.info(f"已执行：退出{name}")
     else:
-        log.error("退出模拟器失败：暂不支持非 MuMu 模拟器的整机关闭")
+        log.info(f"跳过退出{name}：未建立连接")
 
 
 def execute_after_completion(actions: Iterable[str], power_action: str) -> bool:
@@ -174,9 +114,6 @@ def execute_after_completion(actions: Iterable[str], power_action: str) -> bool:
     执行结束后动作。
     返回值表示是否需要退出 AALC（由 exit_aalc 动作决定）。
     """
-    if os.name != "nt":
-        return False
-
     if _completion_actions_suspended.is_set():
         # 队列中仍有等待启动的任务：整体跳过本次收尾，
         # 避免退出 AALC / 关机 / 关模拟器打断后续排队任务。
@@ -188,13 +125,14 @@ def execute_after_completion(actions: Iterable[str], power_action: str) -> bool:
     should_exit_aalc = ACTION_EXIT_AALC in normalized_actions
 
     for action in normalized_actions:
-        if action == ACTION_EXIT_GAME:
-            _action_exit_game()
-        elif action == ACTION_EXIT_EMULATOR:
-            _action_exit_emulator()
-        elif action == ACTION_EXIT_AALC:
-            # 在 finally 中统一退出，避免提前中断后续动作执行
-            continue
+        try:
+            if action == ACTION_EXIT_GAME:
+                _action_exit_game()
+            elif action == ACTION_EXIT_EMULATOR:
+                _action_exit_emulator()
+        except Exception:
+            log.exception(f"执行结束后动作失败: {action}")
+        # exit_aalc 由调用方在最后统一退出，避免提前中断后续动作执行
 
     try:
         run_power_action(normalized_power.value)

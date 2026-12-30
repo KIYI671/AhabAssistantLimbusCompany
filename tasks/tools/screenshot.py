@@ -4,17 +4,15 @@ import time
 
 from module.automation import auto
 from module.config import cfg
-from module.game_and_screen import screen
+from module.controller import get_active_backend
 from module.logger import log
 
 
 def capture_game_screenshot() -> str | None:
     """初始化游戏画面并截取保存一张 PNG，成功时返回时间戳字符串。"""
     try:
-        from tasks.base.script_task_scheme import init_game
-
-        init_game()
-        should_reset_window = cfg.set_windows and cfg.set_reduce_miscontact and not cfg.simulator
+        auto.init_game()
+        should_reset_window = cfg.set_windows
     except Exception as e:
         log.error(f"初始化游戏失败: {str(e)}")
         return None
@@ -33,4 +31,4 @@ def capture_game_screenshot() -> str | None:
         return None
     finally:
         if should_reset_window:
-            screen.reset_win(activate=False)
+            get_active_backend().reset_window(activate=False)

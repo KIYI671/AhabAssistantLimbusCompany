@@ -1,29 +1,77 @@
-import re
+"""
+触控和鼠标拖动的路径：滚动列表用的折线（规避长按判定），以及模拟真人拖动的贝塞尔曲线。
+"""
+
+from math import hypot
 
 import numpy as np
 
-# 优先看活跃页面，避免系统弹窗取得窗口焦点时误判游戏已退出。
-_PACKAGE_PATTERN = r"[^}]*?\s+([^\s/}]+)/[^\s}]+"
-_FOREGROUND_PATTERNS = (
-    re.compile(r"\bm?ResumedActivity:\s*ActivityRecord\{" + _PACKAGE_PATTERN),
-    re.compile(r"\btopResumedActivity\s*=\s*ActivityRecord\{" + _PACKAGE_PATTERN),
-    re.compile(r"\bmCurrentFocus\s*=\s*Window\{" + _PACKAGE_PATTERN),
-    re.compile(r"\bmFocusedApp\s*=\s*AppWindowToken\{[^}]*?\bActivityRecord\{" + _PACKAGE_PATTERN),
-)
+WINDOWS_SCROLL_BRAKE_DISTANCE = 30
+WINDOWS_SCROLL_BRAKE_DURATION = 0.5
+WINDOWS_SCROLL_SETTLE_DURATION = 0.3
 
 
-def parse_foreground_package(activities: str) -> str:
-    """从 dumpsys activity activities 输出中提取前台应用包名。"""
-    for pattern in _FOREGROUND_PATTERNS:
-        if match := pattern.search(activities):
-            return match.group(1)
-    return ""
+def build_scroll_swipe_plan(
+    x,
+    y,
+    dx=0,
+    dy=0,
+    duration=0.3,
+    escape_distance=30,
+    escape_duration=0.01,
+):
+    """生成规避长按判定的滚动路径，元素为（坐标，到达该点前的耗时）。
+
+    按下后先快速移动 ``escape_distance``，使游戏尽快离开长按判定区域，
+    再用剩余时间移动到终点。短距离滑动则直接移动到终点。
+    """
+    duration = max(0, duration)
+    distance = hypot(dx, dy)
+    start = (x, y)
+    end = (x + dx, y + dy)
+    if distance == 0:
+        return [(start, 0)]
+    if distance <= escape_distance:
+        return [(start, 0), (end, duration)]
+
+    ratio = escape_distance / distance
+    initial = (x + dx * ratio, y + dy * ratio)
+    initial_duration = min(escape_duration, duration)
+    return [
+        (start, 0),
+        (initial, initial_duration),
+        (end, duration - initial_duration),
+    ]
 
 
-def get_foreground_package(device) -> str:
-    # 部分 MuMu 版本上 app_current() 会执行耗时约 5 秒的 activity top，仅在解析失败时调用。
-    activities = device.shell(["dumpsys", "activity", "activities"])
-    return parse_foreground_package(activities) or device.app_current().package
+def build_windows_scroll_swipe_plan(
+    x,
+    y,
+    dx=0,
+    dy=0,
+    duration=0.3,
+):
+    """为 Windows 滚动追加低速尾段，并返回松手前等待时间。"""
+    plan = build_scroll_swipe_plan(x, y, dx, dy, duration)
+    if len(plan) <= 1:
+        return plan, 0
+
+    start = plan[0][0]
+    end, move_duration = plan[-1]
+    move_x = end[0] - start[0]
+    move_y = end[1] - start[1]
+    distance = hypot(move_x, move_y)
+    if distance <= WINDOWS_SCROLL_BRAKE_DISTANCE:
+        return plan, 0
+
+    ratio = WINDOWS_SCROLL_BRAKE_DISTANCE / distance
+    brake = end[0] - move_x * ratio, end[1] - move_y * ratio
+    braked_plan = [
+        *plan[:-1],
+        (brake, move_duration),
+        (end, WINDOWS_SCROLL_BRAKE_DURATION),
+    ]
+    return braked_plan, WINDOWS_SCROLL_SETTLE_DURATION
 
 
 def random_normal_distribution(a, b, n=5):

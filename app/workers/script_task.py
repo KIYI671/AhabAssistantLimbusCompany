@@ -14,6 +14,7 @@ from module.my_error.my_error import (
     cannotOperateGameError,
     netWorkUnstableError,
     notWaitError,
+    resolutionSettingError,
     unableToFindTeamError,
     unexpectNumError,
     userStopError,
@@ -88,6 +89,7 @@ class my_script_task(QThread):
             notWaitError,
             withOutPicError,
             withOutAdminError,
+            resolutionSettingError,
         ) as e:
             self.exception = e
         except Exception as e:

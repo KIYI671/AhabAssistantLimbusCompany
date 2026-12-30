@@ -5,7 +5,7 @@ from typing import Callable
 
 from module.automation import auto
 from module.config import cfg
-from module.game_and_screen import screen
+from module.controller.win32.screen import screen
 from module.logger import log
 from tasks.battle.battle import Battle
 from utils.path_manager import path_manager
@@ -41,9 +41,7 @@ class InfiniteBattleRunner:
     ) -> None:
         if not self.initialized:
             try:
-                from tasks.base.script_task_scheme import init_game
-
-                init_game()
+                auto.init_game()
                 self._set_win(on_error)
                 path_manager.initialize_paths(reset_eliminations=False)
                 auto.clear_img_cache()
