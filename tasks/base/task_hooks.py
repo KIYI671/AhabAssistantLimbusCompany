@@ -12,8 +12,9 @@ class TaskHooks:
     """无头任务执行期间的可选外部通知回调集合。"""
 
     on_hdr_warning: Callable[[Event], None] | None = None
-    on_mirror_progress: Callable[[int, int], None] | None = None
+    on_mirror_progress: Callable[[int, int, bool], None] | None = None
     on_mirror_finished: Callable[[], None] | None = None
+    on_task_started: Callable[[str], None] | None = None
     on_task_completed: Callable[[str], None] | None = None
     on_enkephalin_stall: Callable[[str], None] | None = None
 

@@ -34,3 +34,36 @@ def qapp():
     from PySide6.QtWidgets import QApplication
 
     return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def started(monkeypatch):
+    from app.workers.script_task import my_script_task
+
+    plans = []
+    monkeypatch.setattr(my_script_task, "start", lambda self: plans.append(self.plan))
+    return plans
+
+
+@pytest.fixture
+def farming(qapp, started):
+    import shiboken6
+    from PySide6.QtWidgets import QVBoxLayout, QWidget
+
+    from app.farming_interface import FarmingInterface
+    from app.language_manager import LanguageManager
+
+    # 开始前的检查沿父窗口往上找队伍编辑页，主窗口里 FarmingInterface 总有父窗口
+    holder = QWidget()
+    window = FarmingInterface(holder)
+    QVBoxLayout(holder).addWidget(window)
+    holder.resize(1080, 700)
+    holder.show()
+    qapp.processEvents()
+    yield window
+    # LanguageManager 是全局的，不注销的话后面的测试遍历它会碰到已删除的控件
+    manager = LanguageManager()
+    for component, _ in manager.translatable_components.copy():
+        if holder.isAncestorOf(component):
+            manager.unregister_component(component)
+    shiboken6.delete(holder)

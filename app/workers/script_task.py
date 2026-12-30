@@ -23,6 +23,7 @@ from module.my_error.my_error import (
 )
 from module.system_actions import apply_power_keep_awake
 from tasks.base.retry_monitor import retry_monitor
+from tasks.base.run_plan import RunPlan
 from tasks.base.script_task_scheme import script_task
 from tasks.base.task_hooks import TaskHooks
 
@@ -31,12 +32,16 @@ def _on_hdr_warning(acknowledged: Event) -> None:
     mediator.hdr_warning.emit(acknowledged)
 
 
-def _on_mirror_progress(finished: int, remaining: int) -> None:
-    mediator.mirror_signal.emit(finished, remaining)
+def _on_mirror_progress(finished: int, remaining: int, hard: bool) -> None:
+    mediator.mirror_signal.emit(finished, remaining, hard)
 
 
 def _on_mirror_finished() -> None:
     mediator.mirror_bar_kill_signal.emit()
+
+
+def _on_task_started(task_id: str) -> None:
+    mediator.task_item_started.emit(task_id)
 
 
 def _on_task_completed(run_time: str) -> None:
@@ -60,15 +65,17 @@ def create_ui_task_hooks() -> TaskHooks:
         on_hdr_warning=_on_hdr_warning,
         on_mirror_progress=_on_mirror_progress,
         on_mirror_finished=_on_mirror_finished,
+        on_task_started=_on_task_started,
         on_task_completed=_on_task_completed,
         on_enkephalin_stall=_on_enkephalin_stall,
     )
 
 
 class my_script_task(QThread):
-    def __init__(self, hooks: TaskHooks | None = None):
+    def __init__(self, plan: RunPlan, hooks: TaskHooks | None = None):
         super().__init__()
         self.mutex = QMutex()
+        self.plan = plan
         self._hooks = hooks or create_ui_task_hooks()
 
     def run(self):
@@ -108,7 +115,7 @@ class my_script_task(QThread):
         try:
             if keep_awake_enabled:
                 apply_power_keep_awake(True)
-            ret = script_task(hooks=self._hooks)
+            ret = script_task(self.plan, hooks=self._hooks)
             if ret == 0:
                 mediator.kill_signal.emit()
         finally:
