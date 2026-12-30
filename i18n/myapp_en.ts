@@ -1134,6 +1134,16 @@ Right-click to save this setting as the default.</translation>
         <source>运行中</source>
         <translation>Running</translation>
     </message>
+    <message>
+        <location filename="../app/tools_interface.py" line="74"/>
+        <source>切磋啄春特训</source>
+        <translation>Spring Cultivation</translation>
+    </message>
+    <message>
+        <location filename="../app/tools_interface.py" line="77"/>
+        <source>自动特训小工具</source>
+        <translation>Automate course selection and exams</translation>
+    </message>
 </context>
 <context>
     <name>BaseSettingCardGroup</name>
@@ -1446,6 +1456,235 @@ Right-click to save this setting as the default.</translation>
         <location filename="../app/setting_interface.py" line="725"/>
         <source>未知的输入模式，发生了错误</source>
         <translation>Unrecognized control mode.</translation>
+    </message>
+</context>
+<context>
+    <name>CurriculumTool</name>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="64"/>
+        <source>李箱</source>
+        <translation>Yi Sang</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="65"/>
+        <source>堂吉诃德</source>
+        <translation>Don Quixote</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="66"/>
+        <source>格里高尔</source>
+        <translation>Gregor</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="67"/>
+        <source>默尔索</source>
+        <translation>Meursault</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="68"/>
+        <source>良秀</source>
+        <translation>Ryōshū</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="69"/>
+        <source>希斯克利夫</source>
+        <translation>Heathcliff</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="70"/>
+        <source>浮士德</source>
+        <translation>Faust</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="71"/>
+        <source>以实玛利</source>
+        <translation>Ishmael</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="72"/>
+        <source>鸿璐</source>
+        <translation>Hong Lu</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="73"/>
+        <source>奥提斯</source>
+        <translation>Outis</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="74"/>
+        <source>罗佳</source>
+        <translation>Rodion</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="75"/>
+        <source>醉手夜客</source>
+        <translation>Night Drifter</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="77"/>
+        <source>、</source>
+        <translation>, </translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="78"/>
+        <source>第 {day:2d} 天：{courses}</source>
+        <translation>Day {day:2d}: {courses}</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="85"/>
+        <location filename="../app/tools/curriculum.py" line="255"/>
+        <source>战斗课程</source>
+        <translation>Combat Training</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="128"/>
+        <source>—— 结束：处理 {total} 天，成功 {done} ——</source>
+        <translation>—— Finished: {total} days processed, {done} successful ——</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="150"/>
+        <source>切磋啄春特训</source>
+        <translation>Spring Cultivation</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="155"/>
+        <source>支持中文和英文客户端，按内置的 30 天固定全成就课表自动选课和考试。
+建议在【养成】界面第 1 天开始运行；支持中途继续，但需确保此前已选课表与内置课表一致（可点击「查看课表」核对）。</source>
+        <translation>Supports the Chinese and English game clients. Automatically selects courses and takes exams using a fixed 30-day schedule designed to unlock all achievements.
+For best results, start on Day 1 on the Cultivation screen. To resume later, click “View Schedule” and check that your previous courses match the schedule.</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="195"/>
+        <location filename="../app/tools/curriculum.py" line="333"/>
+        <source>开始</source>
+        <translation>Start</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="197"/>
+        <source>停止/取消</source>
+        <translation>Stop / Cancel</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="200"/>
+        <source>查看课表</source>
+        <translation>View Schedule</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="169"/>
+        <source>就绪</source>
+        <translation>Ready</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="297"/>
+        <source>请先停止主任务并关闭其他小工具。</source>
+        <translation>Stop the main task and close all other tools first.</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="316"/>
+        <source>运行中…</source>
+        <translation>Running…</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="327"/>
+        <source>正在停止…（等待当前步骤结束）</source>
+        <translation>Stopping… Waiting for the current step to finish.</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="346"/>
+        <source>加载内置课表失败：{exc}</source>
+        <translation>Failed to load the built-in schedule: {exc}</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="351"/>
+        <source>内置 30 天固定课表</source>
+        <translation>Built-in 30-Day Schedule</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="353"/>
+        <source>以下为本工具内置的 30 天固定全成就课表，中途继续运行前请核对此前天数是否一致：</source>
+        <translation>This 30-day schedule is designed to unlock all achievements. Before resuming, check that your courses for all previous days match the schedule below:</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="358"/>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="375"/>
+        <source>正在运行，请等待结束或点停止后再关闭。</source>
+        <translation>Wait for training to finish or stop it before closing this window.</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="166"/>
+        <location filename="../app/tools/curriculum.py" line="244"/>
+        <source>第 -- / {total} 天</source>
+        <translation>Day -- / {total}</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="167"/>
+        <location filename="../app/tools/curriculum.py" line="245"/>
+        <source>等待识别</source>
+        <translation>Waiting</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="183"/>
+        <source>当前操作：就绪</source>
+        <translation>Current action: Ready</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="211"/>
+        <source>运行日志</source>
+        <translation>Run Log</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="241"/>
+        <source>当前操作：{action}</source>
+        <translation>Current action: {action}</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="251"/>
+        <source>第 {day} / {total} 天</source>
+        <translation>Day {day} / {total}</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="258"/>
+        <source>选课</source>
+        <translation>Courses</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="309"/>
+        <source>正在初始化…</source>
+        <translation>Initializing…</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="310"/>
+        <source>运行中</source>
+        <translation>Running</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="326"/>
+        <source>停止中</source>
+        <translation>Stopping</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="336"/>
+        <source>已停止</source>
+        <translation>Stopped</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="336"/>
+        <source>已结束</source>
+        <translation>Finished</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="256"/>
+        <source>第 {day} 天 · 战斗课程</source>
+        <translation>Day {day} · Combat Training</translation>
+    </message>
+    <message>
+        <location filename="../app/tools/curriculum.py" line="259"/>
+        <source>第 {day} 天 · 开始选课</source>
+        <translation>Day {day} · Selecting Courses</translation>
     </message>
 </context>
 <context>
