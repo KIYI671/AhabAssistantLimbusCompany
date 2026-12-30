@@ -263,7 +263,7 @@
     <message>
         <location filename="../app/page_card.py" line="379"/>
         <source>不自动兑换脑啡肽 (?)</source>
-        <translation>Skip Auto Enkephalin Module Assembly (?)</translation>
+        <translation>Skip Auto Module Assembly (?)</translation>
     </message>
     <message>
         <location filename="../app/page_card.py" line="380"/>
@@ -952,8 +952,13 @@ Right-click to save this setting as the default.</translation>
 <context>
     <name>BaseLabel</name>
     <message>
-        <location filename="../app/farming_interface.py" line="495"/>
-        <source>之后</source>
+        <location filename="../app/farming_interface.py" line="466"/>
+        <source>窗口设置</source>
+        <translation>Window Settings</translation>
+    </message>
+    <message>
+        <location filename="../app/farming_interface.py" line="561"/>
+        <source>任务结束后</source>
         <translation>After the Run</translation>
     </message>
     <message>
@@ -1200,6 +1205,11 @@ Right-click to save this setting as the default.</translation>
 </context>
 <context>
     <name>CheckBoxWithButton</name>
+    <message>
+        <location filename="../app/farming_interface.py" line="497"/>
+        <source>都是你的错，以实玛利！</source>
+        <translation>The fault lies with you, Ishmael!</translation>
+    </message>
     <message>
         <location filename="../app/farming_interface.py" line="449"/>
         <source>窗口设置</source>
@@ -1954,6 +1964,24 @@ The code will overwrite your current team settings.</translation>
     </message>
 </context>
 <context>
+    <name>FarmingInterfaceRight</name>
+    <message>
+        <location filename="../app/farming_interface.py" line="1092"/>
+        <source>运行日志</source>
+        <translation>Run Log</translation>
+    </message>
+    <message>
+        <location filename="../app/farming_interface.py" line="1093"/>
+        <source>暂无日志</source>
+        <translation>No logs yet</translation>
+    </message>
+    <message>
+        <location filename="../app/farming_interface.py" line="1028"/>
+        <source>任务开始后，日志显示在这里</source>
+        <translation>Logs appear here once a task starts</translation>
+    </message>
+</context>
+<context>
     <name>HotketInputCard</name>
     <message>
         <location filename="../app/base_combination.py" line="1418"/>
@@ -2334,6 +2362,11 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
         <source>取消</source>
         <translation>Cancel</translation>
     </message>
+    <message>
+        <location filename="../app/card/messagebox_custom.py" line="344"/>
+        <source>早于 {0} 的日期会按 {0} 保存</source>
+        <translation>Dates before {0} are saved as {0}</translation>
+    </message>
 </context>
 <context>
     <name>MessageBoxEdit</name>
@@ -2408,14 +2441,14 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
         <translation>Nickname</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="416"/>
-        <source>编队1</source>
-        <translation>Team 1</translation>
+        <location filename="../app/base_combination.py" line="270"/>
+        <source>出战顺序</source>
+        <translation>Run order</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="635"/>
-        <source>编队</source>
-        <translation>Team</translation>
+        <location filename="../app/base_combination.py" line="430"/>
+        <source>编队{0}</source>
+        <translation>Team {0}</translation>
     </message>
 </context>
 <context>
@@ -2610,19 +2643,60 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
         <source>高级设置</source>
         <translation>Advanced</translation>
     </message>
+</context>
+<context>
+    <name>PageSetWindows</name>
     <message>
-        <location filename="../app/page_card.py" line="565"/>
-        <source>镜 牢 进 度 </source>
-        <translation>MD Progress</translation>
+        <location filename="../app/page_card.py" line="250"/>
+        <source>操作时间（秒）</source>
+        <translation>Timing (seconds)</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="251"/>
+        <source>键鼠输入</source>
+        <translation>Mouse and Keyboard</translation>
+    </message>
+</context>
+<context>
+    <name>PageDailyTask</name>
+    <message>
+        <location filename="../app/page_card.py" line="394"/>
+        <source>挑战次数</source>
+        <translation>Run Counts</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="395"/>
+        <source>出战配置</source>
+        <translation>Team Setup</translation>
     </message>
 </context>
 <context>
     <name>PageMirror</name>
     <message>
+        <location filename="../app/page_card.py" line="904"/>
+        <source>编队</source>
+        <translation>Team</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="905"/>
+        <source>备注名</source>
+        <translation>Nickname</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="906"/>
+        <source>出战顺序</source>
+        <translation>Run order</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="907"/>
+        <source>操作</source>
+        <translation>Actions</translation>
+    </message>
+    <message>
         <location filename="../app/page_card.py" line="570"/>
         <location filename="../app/page_card.py" line="588"/>
-        <source>镜 牢 进 度 ( 普 通 ) </source>
-        <translation>MD Progress (Normal)</translation>
+        <source>镜牢进度（普通）：</source>
+        <translation>MD Progress (Normal): </translation>
     </message>
     <message>
         <location filename="../app/page_card.py" line="664"/>
@@ -2713,8 +2787,8 @@ Use the default values and continue?</translation>
     <message>
         <location filename="../app/page_card.py" line="567"/>
         <location filename="../app/page_card.py" line="586"/>
-        <source>镜 牢 进 度 ( 困 难 ) </source>
-        <translation>MD Progress (Hard)</translation>
+        <source>镜牢进度（困难）：</source>
+        <translation>MD Progress (Hard): </translation>
     </message>
 </context>
 <context>

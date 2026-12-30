@@ -106,7 +106,9 @@ def back_init_menu(*, allow_restart: bool = True):
             continue
 
         # 周年活动弹出的窗口
-        if auto.click_element("home/close_anniversary_event_assets.png"):
+        if auto.click_element("home/close_anniversary_event_assets.png") or auto.click_element(
+            "home/close_anniversary_event2_assets.png"
+        ):
             continue
 
         # 在刚进入游戏界面时

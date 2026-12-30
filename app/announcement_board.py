@@ -64,6 +64,7 @@ _FOOTER_QSS = """
     }
 """
 
+
 class AnnouncementItem(TypedDict):
     title: str
     content: str
@@ -211,6 +212,7 @@ class AnnouncementBoard(FramelessDialog):
         # 设置标题栏
         self.setTitleBar(FluentTitleBar(self))
         self.titleBar.setFixedHeight(TITLE_BAR_HEIGHT)
+        self.titleBar.hBoxLayout.insertSpacing(0, Spacing.M)
         self.titleBar.raise_()
         # 隐藏标题栏按钮
         self.titleBar.minBtn.hide()
@@ -245,7 +247,7 @@ class AnnouncementBoard(FramelessDialog):
         # 标题列表
         self.title_list = ListWidget()
         setCustomStyleSheet(self.title_list, *render_qss_pair(_TITLE_LIST_QSS))
-        self.title_list.setContentsMargins(0, 10, 0, 0)  # 增加顶部间距代替头部
+        self.title_list.setContentsMargins(0, Spacing.S, 0, 0)  # 增加顶部间距代替头部
         # 先创建再设置滚动条策略，否则创建时会把横向滚动条重新打开，长标题不再显示省略号
         # 侧边栏宽度固定：长标题用省略号截断（悬停显示完整标题），不出现横向滚动
         self.title_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -268,10 +270,9 @@ class AnnouncementBoard(FramelessDialog):
         # ========== 底部按钮区 ==========
         self.footer = QFrame()
         self.footer.setObjectName("announcementFooter")
-        self.footer.setFixedHeight(60)
         self.footer_layout = QHBoxLayout(self.footer)
-        self.footer_layout.setContentsMargins(20, 10, 20, 10)
-        self.footer_layout.setSpacing(15)
+        self.footer_layout.setContentsMargins(Spacing.L, Spacing.M, Spacing.L, Spacing.M)
+        self.footer_layout.setSpacing(Spacing.L)
 
         # 复选框
         self.dontShowCheckbox = CheckBox(self.tr("下次公告更新前不再显示"))
@@ -280,7 +281,7 @@ class AnnouncementBoard(FramelessDialog):
 
         # 确认按钮
         self.yesButton = PrimaryPushButton(self.tr("确认"))
-        self.yesButton.setFixedWidth(100)
+        self.yesButton.setMinimumWidth(100)
         self.yesButton.setAttribute(Qt.WA_LayoutUsesWidgetRect)
         self.yesButton.clicked.connect(self.accept)
         self.yesButton.setEnabled(False)  # 初始禁用，滚动到底部后启用
