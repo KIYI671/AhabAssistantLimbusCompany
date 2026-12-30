@@ -11,11 +11,12 @@ from PySide6.QtGui import (
     QPainter,
     QTextDocument,
 )
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QFrame, QGridLayout, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 from qfluentwidgets import (
     Action,
     BodyLabel,
     HorizontalSeparator,
+    IconWidget,
     InfoBar,
     InfoBarPosition,
     MessageBox,
@@ -29,6 +30,7 @@ from qfluentwidgets import (
     isDarkTheme,
     qconfig,
     setCustomStyleSheet,
+    themeColor,
 )
 from qfluentwidgets import FluentIcon as FIF
 
@@ -50,8 +52,17 @@ from app.base_combination import (
     MirrorTeamCombination,
     TextProgressBar,
 )
-from app.base_tools import BaseCheckBox, BaseComboBox
-from app.common.theme import FLAT_TEXT_BROWSER_QSS, FontSize, Spacing, render_qss_pair, theme_palette
+from app.base_tools import BaseCheckBox, BaseComboBox, BaseSettingLayout
+from app.common.icons import LiveColoredIcon
+from app.common.theme import (
+    FLAT_TEXT_BROWSER_QSS,
+    AccentTone,
+    FontSize,
+    Spacing,
+    accent_tone,
+    render_qss_pair,
+    theme_palette,
+)
 from app.language_manager import LanguageManager
 from app.widget.custom_segmented_widget import CustomSegmentedWidget
 from module.config import TeamSetting, cfg, theme_list
@@ -259,6 +270,96 @@ class PageSetWindows(PageCard):
         super().retranslateUi()
 
 
+class ContinuousCombatPreview(BaseSettingLayout):
+    """按经验本和纽本各自的挑战次数预览连续作战轮数。"""
+
+    def __init__(self, exp: LabelWithSpinBox, thread: LabelWithSpinBox, combat: CheckBoxWithComboBox, parent=None):
+        super().__init__(parent=parent)
+        self.limit_box = combat.combo_box.combo_box
+        self.limits = tuple(combat.items.values())
+
+        layout = QGridLayout(self)
+        layout.setContentsMargins(Spacing.S, Spacing.XS, Spacing.S, Spacing.XS)
+        layout.setHorizontalSpacing(Spacing.S)
+        layout.setVerticalSpacing(Spacing.M)
+        layout.setColumnStretch(0, 1)
+        layout.setColumnStretch(1, 4)
+        layout.setColumnStretch(2, 1)
+        header = QHBoxLayout()
+        header.setSpacing(Spacing.S)
+        icon = IconWidget(LiveColoredIcon(FIF.SYNC, self._accent))
+        icon.setFixedSize(Spacing.L, Spacing.L)
+        self.title = StrongBodyLabel()
+        self.rounds = BodyLabel()
+        self.rounds.setTextColor(theme_palette(False).text_secondary, theme_palette(True).text_secondary)
+        header.addWidget(icon)
+        header.addWidget(self.title, 1)
+        header.addWidget(self.rounds)
+        layout.addLayout(header, 0, 0, 1, 3)
+        layout.addWidget(HorizontalSeparator(), 1, 0, 1, 3)
+
+        self.exp_name, self.thread_name = BodyLabel(), BodyLabel()
+        self.rows = []
+        for row, (field, name) in enumerate(((exp, self.exp_name), (thread, self.thread_name)), start=2):
+            breakdown, total = BodyLabel(), BodyLabel()
+            breakdown.setWordWrap(True)
+            layout.addWidget(name, row, 0)
+            layout.addWidget(breakdown, row, 1)
+            layout.addWidget(total, row, 2, Qt.AlignRight | Qt.AlignVCenter)
+            spin = field.box.spin_box
+            self.rows.append((spin, breakdown, total))
+            spin.valueChanged.connect(self._refresh)
+
+        self.limit_box.currentIndexChanged.connect(self._refresh)
+        combat.box.check_box.toggled.connect(self.setVisible)
+        self.setVisible(combat.box.check_box.isChecked())
+        qconfig.themeChanged.connect(self._refresh)
+        qconfig.themeColorChanged.connect(self._refresh)
+        self.retranslateUi()
+
+    def _border_color(self):
+        return theme_palette().farming_border
+
+    @staticmethod
+    def _accent():
+        return accent_tone(AccentTone.SOFT) if isDarkTheme() else themeColor()
+
+    def _group(self, count: int, rounds: int) -> str:
+        runs = self.tr("<b>%n</b> 次", "", count)
+        batches = self.tr("<b>%n</b> 轮", "", rounds)
+        # 窄窗口只在两组之间换行，避免数字和单位分开。
+        return f"{runs} × {batches}".replace(" ", "&nbsp;")
+
+    def _refresh(self):
+        limit = self.limits[self.limit_box.currentIndex()]
+        rounds = 0
+        for spin, breakdown, total in self.rows:
+            count = spin.value()
+            full, rest = divmod(count, limit)
+            groups = []
+            if full:
+                groups.append(self._group(limit, full))
+            if rest:
+                groups.append(self._group(rest, 1))
+            rounds += full + bool(rest)
+            breakdown.setText("&nbsp; ＋&nbsp;&nbsp;".join(groups) if groups else self.tr("不执行"))
+            total.setText(self.tr("共 %n 次", "", count))
+            color = self._accent() if count else theme_palette().text_muted
+            if total.lightColor != color:
+                total.setTextColor(color, color)
+                if count:
+                    breakdown.setTextColor()
+                else:
+                    breakdown.setTextColor(color, color)
+        self.rounds.setText(self.tr("将执行 %n 轮", "", rounds))
+
+    def retranslateUi(self):
+        self.title.setText(self.tr("连续作战预览"))
+        self.exp_name.setText(self.tr("经验本"))
+        self.thread_name.setText(self.tr("纽本"))
+        self._refresh()
+
+
 class PageDailyTask(PageCard):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
@@ -370,6 +471,10 @@ class PageDailyTask(PageCard):
         self.team_setup = self._heading(self.vbox_general)
         self.vbox_general.addWidget(self.team_select)
         self.vbox_general.addWidget(self.coutinuous_combat)
+        self.combat_preview = ContinuousCombatPreview(
+            self.EXP_count, self.thread_count, self.coutinuous_combat, self.page_general
+        )
+        self.vbox_general.addWidget(self.combat_preview)
 
         self.vbox_advanced.setSpacing(Spacing.S)
         self.vbox_advanced.addWidget(self.targeted_teaming_EXP)
@@ -396,6 +501,7 @@ class PageDailyTask(PageCard):
         self.thread_count.retranslateUi()
         self.team_select.retranslateUi()
         self.coutinuous_combat.retranslateUi()
+        self.combat_preview.retranslateUi()
         self.targeted_teaming_EXP.retranslateUi()
         self.targeted_teaming_thread.retranslateUi()
 
