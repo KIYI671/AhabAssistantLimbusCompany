@@ -62,6 +62,9 @@ if IS_WINDOWS and not pyuac.isUserAdmin():
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QApplication
 
+from app.common.ui_config import ensure_arabic_numeral_locale
+
+ensure_arabic_numeral_locale()
 QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
 QApplication.setAttribute(Qt.AA_DontCreateNativeWidgetSiblings)
 

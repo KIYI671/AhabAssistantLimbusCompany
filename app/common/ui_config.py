@@ -1,5 +1,5 @@
 # 应用 UI 配置
-from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QLocale
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication
 from qfluentwidgets import qconfig
@@ -16,8 +16,17 @@ FONT_FAMILIES = [
 ]
 
 
+def ensure_arabic_numeral_locale() -> bool:
+    """当系统区域使用非阿拉伯数字（如 Windows zh_HK 苏州码子 〇〡〢）时，回退到标准阿拉伯数字区域。"""
+    if QLocale.system().zeroDigit() != "0":
+        QLocale.setDefault(QLocale.c())
+        return True
+    return False
+
+
 def apply_font_config():
     """应用全局字体配置"""
+    ensure_arabic_numeral_locale()
     qconfig.fontFamilies.value = FONT_FAMILIES
     # 普通 Qt 控件用应用默认字体，Windows 上默认只有 Segoe UI，汉字会回退成日文字形，所以也加上中文字体
     app = QApplication.instance()
