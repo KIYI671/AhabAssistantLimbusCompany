@@ -635,6 +635,7 @@ class MainWindow(FramelessWindow):
         # 由任务线程发起请求、由主窗口执行前台切换，避免执行层直接耦合 UI。
         mediator.request_focus.connect(self._force_foreground)
         mediator.script_finished.connect(self._schedule_next_queued_start)
+        mediator.script_stopped.connect(self._schedule_next_queued_start)
 
     def _force_foreground(self) -> None:
         """强制将 AALC 主窗口拉至前台，绕过 Windows 焦点保护。
