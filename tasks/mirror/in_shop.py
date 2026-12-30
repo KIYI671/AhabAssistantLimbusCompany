@@ -159,6 +159,8 @@ class Shop:
             return points[:-complete] if complete > 0 else points
 
         def re_sort_points(points):
+            if not points:
+                return points
             commodity_every_line = 4
             coins_point = auto.find_element("mirror/shop/shop_coins_assets.png", take_screenshot=True)
             scale = cfg.set_win_size / 1440
@@ -384,7 +386,7 @@ class Shop:
                     if self.system == "bleed" and not cfg.not_skip_whitegossypium:
                         if auto.find_language_text("白棉花", ["white", "gossypium"], all_text=True):
                             auto.mouse_click_blank(times=2)
-                        sleep(1)
+                            continue
                     if auto.click_element("mirror/shop/purchase_assets.png", take_screenshot=True):
                         sleep(1)
                         auto.click_element(
@@ -426,7 +428,7 @@ class Shop:
                         if self.second_system_select == "bleed" and not cfg.not_skip_whitegossypium:
                             if auto.find_language_text("白棉花", ["white", "gossypium"], all_text=True):
                                 auto.mouse_click_blank(times=2)
-                            sleep(1)
+                                continue
                         if auto.click_element("mirror/shop/purchase_assets.png", take_screenshot=True):
                             sleep(1)
                             auto.click_element(

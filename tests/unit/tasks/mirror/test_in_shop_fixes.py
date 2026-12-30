@@ -442,3 +442,76 @@ def test_second_system_bleed_checks_white_gossypium(monkeypatch) -> None:
     shop.buy_gifts()
 
     fake_auto.find_language_text.assert_called_once()
+    # 命中白棉花后直接 continue，绝不继续尝试点击购买按钮
+    purchased = [
+        call.args[0]
+        for call in fake_auto.click_element.call_args_list
+        if call.args and call.args[0] == "mirror/shop/purchase_assets.png"
+    ]
+    assert purchased == []
+
+
+def test_bleed_white_gossypium_skips_without_purchasing_and_empty_resort_is_noop(monkeypatch) -> None:
+    """主体系为 bleed 命中白棉花后直接 continue 跳过，且最后一个饰品买完后 re_sort_points 不再空查硬币。"""
+    monkeypatch.setattr(in_shop, "sleep", lambda *_: None)
+    monkeypatch.setattr(in_shop, "retry", lambda: True)
+    monkeypatch.setattr(in_shop, "must_purchase", [])
+
+    fake_auto = MagicMock()
+    img = Image.fromarray(np.zeros((1080, 1920), dtype=np.uint8))
+    fake_auto.screenshot = img
+    fake_auto.take_screenshot.return_value = img
+
+    clicked_gifts: list[tuple[int, int]] = []
+    purchase_targets: list[tuple[int, int]] = []
+    coin_queries = {"n": 0}
+
+    def mouse_action_with_pos(pos, **_kw):
+        clicked_gifts.append(pos)
+        return True
+
+    def find_language_text(*_a, **_kw):
+        # 第 1 个饰品是白棉花，第 2 个饰品是普通流血饰品
+        return len(clicked_gifts) == 1
+
+    def find_element(target, **_kw):
+        if target == "mirror/shop/enhance_gifts/shop_bleed.png":
+            return [(1201, 431), (1431, 431)]
+        if target == "mirror/shop/shop_coins_assets.png":
+            coin_queries["n"] += 1
+            return (826, 205)
+        return None
+
+    def click_element(target, **_kw):
+        if target == "mirror/shop/purchase_assets.png":
+            purchase_targets.append(clicked_gifts[-1])
+            return True
+        if target == "mirror/road_in_mir/ego_gift_get_confirm_assets.png":
+            return True
+        return False
+
+    fake_auto.mouse_action_with_pos.side_effect = mouse_action_with_pos
+    fake_auto.find_language_text.side_effect = find_language_text
+    fake_auto.find_element.side_effect = find_element
+    fake_auto.click_element.side_effect = click_element
+
+    monkeypatch.setattr(in_shop, "auto", fake_auto)
+    monkeypatch.setattr(in_shop.cfg, "set_win_size", 1080)
+    monkeypatch.setattr(in_shop.cfg, "not_skip_whitegossypium", False)
+
+    shop = Shop(
+        _make_team_setting(
+            team_system=1,  # bleed
+            second_system=False,
+            max_keyword_refresh=0,
+            max_normal_refresh=0,
+        )
+    )
+    monkeypatch.setattr(shop, "_get_cost", lambda: 100)
+
+    shop.buy_gifts()
+
+    assert clicked_gifts == [(1201, 431), (1431, 431)]
+    assert purchase_targets == [(1431, 431)]
+    # 第 2 个（最后一个）饰品买完后 system_gift 为空，re_sort_points 直接返回不再查 shop_coins_assets.png
+    assert coin_queries["n"] == 0
