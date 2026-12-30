@@ -52,6 +52,7 @@ from qfluentwidgets import (
     SettingCard,
     SettingCardGroup,
     SimpleCardWidget,
+    StrongBodyLabel,
     SwitchButton,
     TeachingTipTailPosition,
     TimePicker,
@@ -61,6 +62,7 @@ from qfluentwidgets import (
     qconfig,
     setCustomStyleSheet,
     setFont,
+    themeColor,
 )
 from qfluentwidgets import FluentIcon as FIF
 
@@ -83,7 +85,7 @@ from app.card.messagebox_custom import (
 )
 from app.common.font_manager import font_manager
 from app.common.icons import AppIcons, LiveColoredIcon
-from app.common.theme import FontSize, Spacing, attention_markup, theme_palette
+from app.common.theme import FontSize, Radius, Spacing, attention_markup, theme_palette
 from app.common.value_store import ValueStore
 from app.language_manager import LanguageManager
 from app.observe_ego_gift_selection import (
@@ -100,9 +102,9 @@ from module.system.scheduler import ScheduleHelper
 from module.system.secret_store import decrypt_string, encrypt_string
 
 # 一键长草任务列表的行：排得紧凑好放下更多任务；左边多留一点，悬停浅底不贴着勾选框
-TASK_ROW_HEIGHT = 32
+TASK_ROW_HEIGHT = 44
 TASK_ROW_MARGINS = (Spacing.S, 0, Spacing.XS, 0)
-TASK_ROW_BUTTON_SIZE = TASK_ROW_HEIGHT - Spacing.XS
+TASK_ROW_BUTTON_SIZE = 32
 
 
 def fit_task_row_button(button: TransparentToolButton) -> None:
@@ -129,11 +131,9 @@ class CheckBoxWithButton(HoverRow):
         self.hBoxLayout.setContentsMargins(*TASK_ROW_MARGINS)
         self.box_text = check_box_title
         self.tips = tips
-        self.box = BaseCheckBox(check_box_name, check_box_icon, check_box_title, parent=self, center=False)
-        # BaseCheckBox 末尾有 16px 固定空白；这里勾选框已经占满齿轮左边的宽度，留着它窄栏里会先把文字挤掉
-        trailing = self.box.hBoxLayout.itemAt(self.box.hBoxLayout.count() - 1)
-        if trailing.spacerItem() is not None:
-            self.box.hBoxLayout.removeItem(trailing)
+        self.box = BaseCheckBox(
+            check_box_name, check_box_icon, check_box_title, parent=self, center=False, trailing_space=False
+        )
         if button_name is None:
             self.button = TransparentToolButton(
                 LiveColoredIcon(AppIcons.QUESTION_CIRCLE, lambda: theme_palette().icon_secondary), self
@@ -145,6 +145,7 @@ class CheckBoxWithButton(HoverRow):
         else:
             self.button = ChangePageButton(button_name, parent=self)
             tool_button = self.button.button
+            tool_button.toggled.connect(self.set_selected)
         fit_task_row_button(tool_button)
         self.hBoxLayout.addWidget(self.box, stretch=1)
         self.hBoxLayout.addWidget(self.button)
@@ -214,7 +215,7 @@ class LabelWithComboBox(QFrame):
         label_text,
         config_name,
         items,
-        vbox=True,
+        vbox=False,
         parent=None,
         tips: str | None = None,
         store: ValueStore | None = None,
@@ -225,17 +226,12 @@ class LabelWithComboBox(QFrame):
         self.text = label_text
         self.items = items
 
-        if vbox:
-            self.layout_ = QVBoxLayout(self)
-        else:
-            self.layout_ = QHBoxLayout(self)
+        self.layout_ = QVBoxLayout(self) if vbox else QHBoxLayout(self)
         self.layout_.setContentsMargins(0, 0, 0, 0)
         self.label = BaseLabel(label_text)
         self.combo_box = BaseComboBox(config_name, store=store)
         self.combo_box.add_items(items)
         self.layout_.addWidget(self.label)
-        if vbox is not True:
-            self.layout_.addSpacing(Spacing.S)
         self.layout_.addWidget(self.combo_box, Qt.AlignmentFlag.AlignLeft)
         self.layout_.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
@@ -265,15 +261,14 @@ class LabelWithSpinBox(QFrame):
         store: ValueStore | None = None,
     ):
         super().__init__(parent)
-        self.vbox_layout = QVBoxLayout(self)
-        self.vbox_layout.setContentsMargins(0, 0, 0, 0)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
         self.tips = tips
         self.text = label_text
         self.label = BaseLabel(label_text)
         self.box = BaseSpinBox(box_name, double=double, min_value=min_value, min_step=min_step, store=store)
-        self.vbox_layout.addWidget(self.label)
-        self.vbox_layout.addWidget(self.box)
-        self.vbox_layout.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.label)
+        layout.addWidget(self.box)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
 
         if tips:
@@ -304,7 +299,38 @@ class MirrorSpinBox(QFrame):
         self.label.label.setText(self.tr(self.text))
 
 
+class _RunOrder(StrongBodyLabel):
+    """出战顺序由勾选顺序决定，仅作展示。"""
+
+    def paintEvent(self, event):
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.Antialiasing)
+            if self.text() == "—":
+                painter.setPen(theme_palette().text_muted)
+            else:
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(theme_palette().farming_tint)
+                rect = QRect(0, 0, 26, 24)
+                rect.moveCenter(self.rect().center())
+                painter.drawRoundedRect(rect, Radius.CONTROL, Radius.CONTROL)
+                painter.setPen(themeColor())
+            painter.drawText(self.rect(), Qt.AlignCenter, self.text())
+
+
 class MirrorTeamCombination(QFrame):
+    @staticmethod
+    def layout_columns(layout, team, remark, order, actions):
+        # 表头和队伍行共用列宽，备注名占剩余空间。
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(Spacing.S)
+        team.setFixedWidth(88)
+        order.setFixedWidth(72)
+        actions.setFixedWidth(76)
+        layout.addWidget(team)
+        layout.addWidget(remark, 1)
+        layout.addWidget(order)
+        layout.addWidget(actions)
+
     def __init__(
         self,
         team_number: int,
@@ -316,11 +342,10 @@ class MirrorTeamCombination(QFrame):
         super().__init__(parent)
         self.setObjectName(f"team_{team_number}")
 
-        self.hBoxLayout = QHBoxLayout(self)
-        self.hBoxLayout.setContentsMargins(0, Spacing.XS, 0, Spacing.XS)
-        self.hBoxLayout.setSpacing(Spacing.S)
         self.team_number = team_number
-        self.box = BaseCheckBox(check_box_name, check_box_icon, self._title(team_number), parent=self, center=False)
+        self.box = BaseCheckBox(
+            check_box_name, check_box_icon, self._title(team_number), self, center=False, trailing_space=False
+        )
         self.button = ToSettingButton(button_name, parent=self)
 
         self.remark_name = LineEdit()
@@ -328,21 +353,13 @@ class MirrorTeamCombination(QFrame):
         self.remark_name.textChanged.connect(self.remark_name_changed)
 
         # 只显示勾选后的出战顺序，不可编辑，不该抢焦点
-        self.order = LineEdit()
-        self.order.setAlignment(Qt.AlignCenter)
-        self.order.setReadOnly(True)
-        self.order.setFocusPolicy(Qt.NoFocus)
-        self.order.setPlaceholderText("-")
-        self.order.setFixedWidth(48)
+        self.order = _RunOrder("—")
         self.order.setToolTip(self.tr("出战顺序"))
         self.order.installEventFilter(ToolTipFilter(self.order, showDelay=300, position=ToolTipPosition.TOP))
         # 设置按钮默认比输入框高，一行里要一样高
         self.button.button.setFixedHeight(self.remark_name.maximumHeight())
 
-        self.hBoxLayout.addWidget(self.box)
-        self.hBoxLayout.addWidget(self.remark_name, 1)
-        self.hBoxLayout.addWidget(self.order)
-        self.hBoxLayout.addWidget(self.button)
+        self.layout_columns(QHBoxLayout(self), self.box, self.remark_name, self.order, self.button)
 
         self.button.edit_name.triggered.connect(self.edit_button_clicked)
         self.button.del_action.triggered.connect(self.delete_button_clicked)
@@ -458,15 +475,6 @@ class MirrorTeamCombination(QFrame):
         self.order.setToolTip(self.tr("出战顺序"))
         self.button.retranslateUi()
         self.box.check_box.setText(self._title(self.team_number))
-        # 编队号最多两位；一位数的行也按两位数留宽，各行勾选框一样宽，右边的输入框才对得齐。
-        # 最小宽设在外层：勾选框自己的最小宽会在重新套用 QSS 时被 min-width 盖掉。
-        # 量文字用 TextShowMnemonic，和 QCheckBox.sizeHint 一样，否则差 1px 的取整
-        metrics = self.box.check_box.fontMetrics()
-        two_digits, current = (
-            metrics.size(Qt.TextFlag.TextShowMnemonic, text).width()
-            for text in (self._title(10), self.box.check_box.text())
-        )
-        self.box.setMinimumWidth(self.box.sizeHint().width() + max(0, two_digits - current))
 
     def _title(self, team_number: int) -> str:
         return self.tr("编队{0}").format(team_number)

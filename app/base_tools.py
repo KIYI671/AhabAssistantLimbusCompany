@@ -70,11 +70,14 @@ class BaseSettingLayout(SimpleCardWidget):
             self.BoxLayout = QVBoxLayout(self)
             self.BoxLayout.setContentsMargins(0, 0, 0, 0)
 
+    def _border_color(self):
+        return theme_palette().border_group
+
     def paintEvent(self, event):
         with QPainter(self) as painter:
             painter.setRenderHint(QPainter.Antialiasing)
             painter.setBrush(self.backgroundColor)
-            painter.setPen(theme_palette().border_group)
+            painter.setPen(self._border_color())
             rect = self.rect().toRectF().adjusted(0.5, 0.5, -0.5, -0.5)
             painter.drawRoundedRect(rect, self.borderRadius, self.borderRadius)
 
@@ -117,6 +120,7 @@ class BaseCheckBox(BaseLayout):
         tips=None,
         temporary=False,
         store: ValueStore | None = None,
+        trailing_space=True,
     ):
         super().__init__(parent=parent)
         self.config_name = config_name
@@ -137,7 +141,8 @@ class BaseCheckBox(BaseLayout):
         self.check_box.installEventFilter(ToolTipFilter(self.check_box, position=ToolTipPosition.TOP_LEFT))
 
         self.hBoxLayout.addWidget(self.check_box, 0, Qt.AlignLeft)
-        self.hBoxLayout.addSpacing(Spacing.L)
+        if trailing_space:
+            self.hBoxLayout.addSpacing(Spacing.L)
         if not center:
             self.hBoxLayout.setAlignment(Qt.AlignLeft)
 
@@ -328,7 +333,13 @@ def use_gear_icon(button: ToolButton) -> None:
 
 
 class HoverRow(QFrame):
-    """鼠标移到这一行（含子控件）上时整行画一层圆角浅底"""
+    """整行反馈悬停和当前设置页，勾选状态仍由复选框表示。"""
+
+    selected = False
+
+    def set_selected(self, selected):
+        self.selected = selected
+        self.update()
 
     def enterEvent(self, e):
         self.update()
@@ -340,13 +351,17 @@ class HoverRow(QFrame):
 
     def paintEvent(self, e):
         super().paintEvent(e)
-        if not self.underMouse():
+        if not self.selected and not self.underMouse():
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(Qt.NoPen)
-        painter.setBrush(theme_palette().fill_hover)
+        palette = theme_palette()
+        painter.setBrush(palette.farming_tint if self.selected else palette.fill_hover)
         painter.drawRoundedRect(self.rect(), Radius.CONTROL, Radius.CONTROL)
+        if self.selected:
+            painter.setBrush(themeColor())
+            painter.drawRoundedRect(0, (self.height() - 20) // 2, 3, 20, 1.5, 1.5)
 
 
 class ChangePageButton(BaseButton):
