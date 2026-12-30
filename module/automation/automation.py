@@ -863,7 +863,12 @@ class Automation(metaclass=SingletonMeta):
                 template, bbox = self._load_template_for_path(target, loaded_path, cacheable)
                 if template is None:
                     continue
-                center, matchVal = ImageUtils.match_template(screenshot, template, bbox, model)
+                match_result = ImageUtils.match_template(screenshot, template, bbox, model)
+                if match_result is None:
+                    continue
+                center, matchVal = match_result
+                if center is None:
+                    continue
                 matched = self._is_valid_match(matchVal, threshold)
                 if 0.70 < matchVal < 0.90 and int(matchVal * 1000 + 1e-9) % 10 >= 5:
                     match_fmt = ".3f"
