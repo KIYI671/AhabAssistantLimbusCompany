@@ -153,6 +153,21 @@
         <translation>Exit the selected apps first, then perform the power action. Apply the selection for this run or save it as the default.</translation>
     </message>
     <message>
+        <location filename="../app/farming_interface.py" line="242"/>
+        <source>定时任务「{0}」：{1}</source>
+        <translation>Schedule &quot;{0}&quot;: {1}</translation>
+    </message>
+    <message>
+        <location filename="../app/farming_interface.py" line="243"/>
+        <source>命令行指定：{0}</source>
+        <translation>From command line: {0}</translation>
+    </message>
+    <message>
+        <location filename="../app/farming_interface.py" line="244"/>
+        <source>定时执行 {0}</source>
+        <translation>Schedule {0}</translation>
+    </message>
+    <message>
         <location filename="../app/farming_interface.py" line="192"/>
         <source>存在另一定时任务</source>
         <translation>Another Scheduled Task Is Queued</translation>
@@ -276,13 +291,21 @@
         <translation>Use Hard Mode*</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="436"/>
         <source>仅本次运行期间有效，重启AALC后失效
 右键可设置为永久生效
 注: 自动困牢会关闭本功能</source>
-        <translation>Applies until AALC restarts.
+        <translation type="vanished">Applies until AALC restarts.
 Right-click to save this setting as the default.
 Auto Hard Mode disables this option.</translation>
+    </message>
+    <message>
+        <location filename="../app/page_card.py" line="714"/>
+        <source>仅本次运行期间有效，重启AALC后失效
+右键可设置为永久生效
+开启自动困牢时，有剩余困牢次数就会打困牢</source>
+        <translation>Applies until AALC restarts.
+Right-click to save this setting as the default.
+With Auto Hard Mode on, Hard Mode is used while hard runs remain.</translation>
     </message>
     <message>
         <location filename="../app/page_card.py" line="442"/>
@@ -494,11 +517,6 @@ Right-click to save this setting as the default.</translation>
         <location filename="../app/team_setting_card.py" line="748"/>
         <source>每次镜牢任务内，连续指定回合数全员防御</source>
         <translation>Have the whole team defend for the specified number of consecutive turns in each Mirror Dungeon run.</translation>
-    </message>
-    <message>
-        <location filename="../app/page_card.py" line="490"/>
-        <source>再次领取奖励</source>
-        <translation>Claim Rewards Again</translation>
     </message>
     <message>
         <location filename="../app/base_combination.py" line="1000"/>
@@ -952,9 +970,8 @@ Right-click to save this setting as the default.</translation>
 <context>
     <name>BaseLabel</name>
     <message>
-        <location filename="../app/farming_interface.py" line="466"/>
         <source>窗口设置</source>
-        <translation>Window Settings</translation>
+        <translation type="vanished">Window Settings</translation>
     </message>
     <message>
         <location filename="../app/farming_interface.py" line="561"/>
@@ -1201,29 +1218,24 @@ Right-click to save this setting as the default.</translation>
         <translation>The fault lies with you, Ishmael!</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="449"/>
         <source>窗口设置</source>
-        <translation>Window Settings</translation>
+        <translation type="vanished">Window Settings</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="457"/>
         <source>日常任务</source>
-        <translation>Daily Tasks</translation>
+        <translation type="vanished">Daily Tasks</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="464"/>
         <source>领取奖励</source>
-        <translation>Claim Rewards</translation>
+        <translation type="vanished">Claim Rewards</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="470"/>
         <source>狂气换体</source>
-        <translation>Refill Enkephalin</translation>
+        <translation type="vanished">Refill Enkephalin</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="476"/>
         <source>坐牢设置</source>
-        <translation>Mirror Dungeon Config</translation>
+        <translation type="vanished">Mirror Dungeon Config</translation>
     </message>
     <message>
         <location filename="../app/farming_interface.py" line="482"/>
@@ -2323,12 +2335,12 @@ To hide this notice, turn off “HDR Detection Warning” in Settings &gt; Exper
 <context>
     <name>NormalTextButton</name>
     <message>
-        <location filename="../app/farming_interface.py" line="489"/>
+        <location filename="../app/task_queue/queue_panel.py" line="116"/>
         <source>全选</source>
         <translation>Select All</translation>
     </message>
     <message>
-        <location filename="../app/farming_interface.py" line="492"/>
+        <location filename="../app/task_queue/queue_panel.py" line="117"/>
         <source>清空</source>
         <translation>Clear All</translation>
     </message>
@@ -2601,8 +2613,7 @@ Use the default values and continue?</translation>
         <translation>Add Team</translation>
     </message>
     <message>
-        <location filename="../app/page_card.py" line="567"/>
-        <location filename="../app/page_card.py" line="586"/>
+        <location filename="../app/page_card.py" line="873"/>
         <source>镜牢进度（困难）：</source>
         <translation>MD Progress (Hard): </translation>
     </message>
@@ -3302,6 +3313,80 @@ Upon entry, gain 1 Dark Vestige, \yellow{1 Faint Vestige}, and \yellow{1 Twinkli
     </message>
 </context>
 <context>
+    <name>TaskPage</name>
+    <message>
+        <location filename="../app/page_card.py" line="84"/>
+        <source>以下设置对所有任务生效</source>
+        <translation>The settings below apply to all tasks</translation>
+    </message>
+</context>
+<context>
+    <name>TaskQueue</name>
+    <message>
+        <location filename="../app/task_queue/queue_row.py" line="235"/>
+        <source>窗口设置</source>
+        <translation>Window Settings</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_panel.py" line="114"/>
+        <source>添加</source>
+        <translation>Add</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_view.py" line="239"/>
+        <location filename="../app/task_queue/texts.py" line="17"/>
+        <source>重命名</source>
+        <translation>Rename</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_view.py" line="241"/>
+        <location filename="../app/task_queue/texts.py" line="16"/>
+        <source>复制</source>
+        <translation>Copy</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_view.py" line="243"/>
+        <source>上移</source>
+        <translation>Move Up</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_view.py" line="246"/>
+        <source>下移</source>
+        <translation>Move Down</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_view.py" line="249"/>
+        <location filename="../app/task_queue/texts.py" line="18"/>
+        <source>删除</source>
+        <translation>Delete</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/queue_view.py" line="259"/>
+        <source>添加任务</source>
+        <translation>Add Task</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/texts.py" line="9"/>
+        <source>日常任务</source>
+        <translation>Daily Tasks</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/texts.py" line="10"/>
+        <source>领取奖励</source>
+        <translation>Claim Rewards</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/texts.py" line="11"/>
+        <source>狂气换体</source>
+        <translation>Refill Enkephalin</translation>
+    </message>
+    <message>
+        <location filename="../app/task_queue/texts.py" line="12"/>
+        <source>镜牢</source>
+        <translation>Mirror Dungeon</translation>
+    </message>
+</context>
+<context>
     <name>TeamSettingCard</name>
     <message>
         <location filename="../app/team_setting_card.py" line="127"/>
@@ -3847,12 +3932,12 @@ Release notes:</translation>
         <translation>Close AALC</translation>
     </message>
     <message>
-        <location filename="../tasks/base/script_task_scheme.py" line="409"/>
+        <location filename="../app/workers/script_task.py" line="49"/>
         <source>AALC 运行结束</source>
         <translation>AALC Run Complete</translation>
     </message>
     <message>
-        <location filename="../tasks/base/script_task_scheme.py" line="410"/>
+        <location filename="../app/workers/script_task.py" line="50"/>
         <source>所有任务已完成</source>
         <translation>All tasks are complete.</translation>
     </message>
