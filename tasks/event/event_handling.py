@@ -109,9 +109,10 @@ class EventHandling:
         self.fallback_offset = (self.fallback_offset + 1) % self.SINNER_COUNT
         return True
 
-    def click_option_avoiding_unknown(self) -> bool:
+    def click_option_avoiding_unknown(self, unknown_pos=None) -> bool:
         """小指良单通模式：事件选项出现“？？？”时，改为选择其它选项。"""
-        unknown_pos = auto.find_element("event/unknown_event.png")
+        if unknown_pos is None:
+            unknown_pos = auto.find_element("event/unknown_event.png")
         if not unknown_pos:
             return False
         positions = auto.find_element(

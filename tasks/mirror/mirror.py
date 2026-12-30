@@ -1316,6 +1316,11 @@ class Mirror:
             if auto.find_element("mirror/road_in_mir/legend_assets.png"):
                 break
 
+            if self.defense_for_solo and (unknown_pos := auto.find_element("event/unknown_event.png")):
+                if event_handling.click_option_avoiding_unknown(unknown_pos=unknown_pos):
+                    event_chance -= 1
+                    continue
+
             if event_chance == 0:
                 if key_word_position := auto.find_language_text("判定", "check"):
                     auto.mouse_action_with_pos(key_word_position, offset=False)
@@ -1359,12 +1364,8 @@ class Mirror:
                     retry()
 
             # 针对不同事件进行处理，优先选???与直接获取的，再选需要判定的，再选后续事件的，最后第一个事项
-            if unknown_pos := auto.find_element("event/unknown_event.png"):
-                if self.defense_for_solo:
-                    # 小指良单通模式：不选“？？？”选项，规避诅咒饰品
-                    event_handling.click_option_avoiding_unknown()
-                else:
-                    auto.mouse_click(unknown_pos[0], unknown_pos[1])
+            if not self.defense_for_solo and (unknown_pos := auto.find_element("event/unknown_event.png")):
+                auto.mouse_click(unknown_pos[0], unknown_pos[1])
                 event_chance -= 1
                 continue
             if positions_list := auto.find_element(
