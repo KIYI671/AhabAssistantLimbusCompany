@@ -141,6 +141,7 @@ def thread_luxcavation(combat_count: int = 1):
         return False
     loop_count = 30
     continuous_combat_set = False
+    esc_returns = 0
     auto.model = "clam"
     while True:
         # 自动截图
@@ -157,6 +158,18 @@ def thread_luxcavation(combat_count: int = 1):
             and not auto.find_element("luxcavation/thread_enter_up80_assets.png")
             and not auto.find_element("luxcavation/thread_consume.png")
         ):
+            esc_returns += 1
+            if esc_returns > 5:
+                log.error("纽本入口连续识别失败，停止重复进出采掘页")
+                break
+            # 若当前正停留在采光-经验本页面，优先点击切换到纽本页，避免按 ESC 在驾驶座与经验本之间死循环
+            if auto.find_element("luxcavation/exp_enter.png"):
+                if auto.click_element("luxcavation/thread_assets.png"):
+                    log.debug("已从经验本切换至纽本")
+                    sleep(0.5)
+                else:
+                    sleep(0.4)
+                continue
             auto.key_press("esc")
             continue
         if thread_enter := auto.find_element("luxcavation/thread_enter_up80_assets.png"):
