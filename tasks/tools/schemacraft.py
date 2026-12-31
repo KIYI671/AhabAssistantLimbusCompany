@@ -533,6 +533,9 @@ class SchemacraftRunner:
             return "确认按当前进度结算", (1480, 916)
         if frame.find("schemacraft_pass_assets"):
             return self.handle_pass_screen(frame)
+        # 结算后误退到驾驶席时，先重新进入图式构筑，再由首页处理结算状态。
+        if position := frame.find("schemacraft_entry_assets"):
+            return "打开图式构筑", position
         if self.settlement_confirmed:
             return None
         if frame.find("forfeit_schemacraft_assets"):
@@ -695,8 +698,6 @@ class SchemacraftRunner:
             if frame.bottom_right_button_ready():
                 self.schema = 1
                 return "使用随机队伍开局", START_CRAFT
-        if position := frame.find("schemacraft_entry_assets"):
-            return "打开图式构筑", position
         if position := frame.find("home/drive_assets") or frame.find("drive_assets"):
             return "打开 Drive", position
         if frame.is_lobby() or self.looks_like_pass_screen(frame):
