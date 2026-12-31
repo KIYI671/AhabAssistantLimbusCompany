@@ -23,6 +23,18 @@ from utils.utils import find_skill3
 DEFENSE_FOR_SOLO_TURN_LIMIT = 5
 
 
+def _wait_battle_started(timeout: float = 3.0, interval: float = 0.5, threshold: float = 0.8) -> bool:
+    """在 timeout 秒内每轮重新截图轮询 pause_assets，达到 threshold 返回 True。"""
+    deadline = time.time() + timeout
+    while True:
+        if auto.take_screenshot() is not None:
+            if auto.find_element("battle/pause_assets.png", threshold=threshold):
+                return True
+        if time.time() >= deadline:
+            return False
+        sleep(interval)
+
+
 @dataclass
 class DefenseForSoloState:
     """一次镜牢任务内共享的连续防御回合状态。"""
@@ -149,7 +161,7 @@ class Battle:
         prioritize_skill_3: bool = False,
         defense_for_solo_state: DefenseForSoloState | None = None,
         defense_for_solo_used_this_turn: bool = False,
-    ) -> bool:
+    ) -> tuple[bool, bool]:
         auto.mouse_click_blank()
         use_limited_defense = (
             defense_for_solo_state is not None
@@ -158,6 +170,7 @@ class Battle:
         )
         use_first_round_defense = first_turn and defense_first_round and not defense_for_solo_used_this_turn
         limited_defense_succeeded = False
+        battle_started = False
         defense_solution = self._defense_this_round
         if use_limited_defense or use_first_round_defense or self.defense_all_time:
             is_creature_battle = not auto.find_element("battle/gear_left.png", threshold=0.9) and (
@@ -186,7 +199,8 @@ class Battle:
                 if defense_for_solo_state.remaining_turns == 0:
                     log.info("本次镜牢的连续防御已完成，后续回合恢复普通战斗操作")
             sleep(2)
-            if not auto.find_element("battle/pause_assets.png", take_screenshot=True):
+            battle_started = _wait_battle_started()
+            if not battle_started:
                 auto.key_press("p")
                 sleep(0.5)
                 auto.key_press("enter")
@@ -203,7 +217,8 @@ class Battle:
                 sleep(0.5)
                 auto.key_press("enter")
             sleep(2)
-            if not auto.find_element("battle/pause_assets.png", take_screenshot=True):
+            battle_started = _wait_battle_started()
+            if not battle_started:
                 auto.key_press("p")
                 sleep(0.5)
                 auto.key_press("enter")
@@ -220,12 +235,10 @@ class Battle:
                     auto.click_element("battle/gear_right.png")
             else:
                 sleep(1)
-                if not auto.find_element("battle/pause_assets.png", threshold=0.75):
-                    self.mouse_click_rate = True
-                else:
-                    self.mouse_click_rate = False
+                battle_started = _wait_battle_started(threshold=0.75)
+                self.mouse_click_rate = not battle_started
         log.debug(msg)
-        return limited_defense_succeeded
+        return limited_defense_succeeded, battle_started
 
     @begin_and_finish_time_log(task_name="一次战斗")
     def fight(
@@ -258,8 +271,8 @@ class Battle:
         start_time = time.time()
 
         def perform_battle_operation() -> None:
-            nonlocal defense_for_solo_used_this_turn
-            limited_defense_succeeded = self._battle_operation(
+            nonlocal first_turn, defense_for_solo_used_this_turn
+            limited_defense_succeeded, battle_started = self._battle_operation(
                 first_turn=first_turn,
                 defense_first_round=defense_first_round,
                 avoid_skill_3=avoid_skill_3,
@@ -268,6 +281,9 @@ class Battle:
                 defense_for_solo_used_this_turn=defense_for_solo_used_this_turn,
             )
             defense_for_solo_used_this_turn = defense_for_solo_used_this_turn or limited_defense_succeeded
+            if battle_started:  # 与主循环识别到 pause 时同步，避免短播片漏掉状态重置
+                first_turn = False
+                defense_for_solo_used_this_turn = False
 
         self.fail_times = 0
         while self.running:
