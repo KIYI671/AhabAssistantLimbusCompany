@@ -496,9 +496,11 @@ class SchemacraftRunner:
         if position := (
             frame.find("tutorial_back_assets", threshold=0.93)
             or frame.find("tutorial_back_mobile_assets", threshold=0.93)
-            or self.find_overlay_tutorial_back(frame)
+            or frame.find("tutorial_back_overlay_assets", threshold=0.93)
         ):
-            return "关闭图式构筑教程", position
+            # 首页和罪人卡包页也有相似的返回箭头，三种教程模板都需要排除这两页。
+            if not (frame.is_lobby() or frame.find("schemacraft_pass_assets") or frame.find("sinner_packs_assets")):
+                return "关闭图式构筑教程", position
         if frame.find("choose_elite_reward_assets", threshold=0.91):
             if self.node_timing is not None:
                 self.node_timing.kind = "精英战"
@@ -531,6 +533,9 @@ class SchemacraftRunner:
             return "确认按当前进度结算", (1480, 916)
         if frame.find("schemacraft_pass_assets"):
             return self.handle_pass_screen(frame)
+        # 结算后误退到驾驶席时，先重新进入图式构筑，再由首页处理结算状态。
+        if position := frame.find("schemacraft_entry_assets"):
+            return "打开图式构筑", position
         if self.settlement_confirmed:
             return None
         if frame.find("forfeit_schemacraft_assets"):
@@ -693,8 +698,6 @@ class SchemacraftRunner:
             if frame.bottom_right_button_ready():
                 self.schema = 1
                 return "使用随机队伍开局", START_CRAFT
-        if position := frame.find("schemacraft_entry_assets"):
-            return "打开图式构筑", position
         if position := frame.find("home/drive_assets") or frame.find("drive_assets"):
             return "打开 Drive", position
         if frame.is_lobby() or self.looks_like_pass_screen(frame):
@@ -711,14 +714,6 @@ class SchemacraftRunner:
             if search(r"\benter (representation|event)\b|进入\s*(表象|事件)", label, flags=IGNORECASE):
                 return self.enter_node(frame, button[0][1])
         return None
-
-    @staticmethod
-    def find_overlay_tutorial_back(frame: SchemacraftFrame):
-        position = frame.find("tutorial_back_overlay_assets", threshold=0.93)
-        # 首页和罪人卡包页的返回箭头与教程页同形，误点会退出图式构筑或退回奖励选择。
-        if position and (frame.is_lobby() or frame.find("sinner_packs_assets")):
-            return None
-        return position
 
     def looks_like_pass_screen(self, frame):
         text = frame.read_text((1880, 160, 2420, 290))
