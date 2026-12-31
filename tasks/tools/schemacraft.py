@@ -496,9 +496,11 @@ class SchemacraftRunner:
         if position := (
             frame.find("tutorial_back_assets", threshold=0.93)
             or frame.find("tutorial_back_mobile_assets", threshold=0.93)
-            or self.find_overlay_tutorial_back(frame)
+            or frame.find("tutorial_back_overlay_assets", threshold=0.93)
         ):
-            return "关闭图式构筑教程", position
+            # 首页和罪人卡包页也有相似的返回箭头，三种教程模板都需要排除这两页。
+            if not (frame.is_lobby() or frame.find("schemacraft_pass_assets") or frame.find("sinner_packs_assets")):
+                return "关闭图式构筑教程", position
         if frame.find("choose_elite_reward_assets", threshold=0.91):
             if self.node_timing is not None:
                 self.node_timing.kind = "精英战"
@@ -711,14 +713,6 @@ class SchemacraftRunner:
             if search(r"\benter (representation|event)\b|进入\s*(表象|事件)", label, flags=IGNORECASE):
                 return self.enter_node(frame, button[0][1])
         return None
-
-    @staticmethod
-    def find_overlay_tutorial_back(frame: SchemacraftFrame):
-        position = frame.find("tutorial_back_overlay_assets", threshold=0.93)
-        # 首页和罪人卡包页的返回箭头与教程页同形，误点会退出图式构筑或退回奖励选择。
-        if position and (frame.is_lobby() or frame.find("sinner_packs_assets")):
-            return None
-        return position
 
     def looks_like_pass_screen(self, frame):
         text = frame.read_text((1880, 160, 2420, 290))
