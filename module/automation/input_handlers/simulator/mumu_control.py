@@ -76,6 +76,8 @@ usual_key_code = {
 }
 
 MUMU_TEAM_SCROLL_ESCAPE_DISTANCE_AT_1080P = 60
+MUMU_TEAM_SCROLL_START_TIMEOUT = 0.15
+MUMU_TEAM_SCROLL_START_ATTEMPTS = 3
 MUMU_TEAM_SCROLL_ESCAPE_HOLD_DURATION = 0.1
 MUMU_TEAM_SCROLL_SETTLE_DURATION = 0.5
 MUMU_TEAM_SCROLL_SETTLE_STEP_DURATION = 0.05
@@ -1256,17 +1258,23 @@ class MumuControl(AbstractInput):
             escape_duration=0,
         )
         start = plan[0][0]
-        self.down(*start)
-        try:
-            if len(plan) > 1:
-                escape, escape_duration = plan[1]
-                time.sleep(escape_duration)
-                self.down(*escape)
+        escape = plan[1][0]
+        end, remaining_duration = plan[-1]
+        for _attempt in range(MUMU_TEAM_SCROLL_START_ATTEMPTS):
+            try:
+                # 截图和输入共用 IPC 锁。起手两次触摸之间不能插入截图，
+                # 否则游戏可能把停在编队上的手指判为长按排序。
+                with self._ev_lock:
+                    pressed_at = time.monotonic()
+                    self.down(*start)
+                    if time.monotonic() - pressed_at >= MUMU_TEAM_SCROLL_START_TIMEOUT:
+                        # 还没移动，可以原地松手后重试，不能继续拖动或跳过本页。
+                        continue
+                    self.down(*escape)
                 # Give the game one render frame to recognize this as a scroll
                 # before measuring the remaining, row-accurate part of the drag.
                 time.sleep(MUMU_TEAM_SCROLL_ESCAPE_HOLD_DURATION)
 
-                end, remaining_duration = plan[-1]
                 if end != escape:
                     move_x = end[0] - escape[0]
                     move_y = end[1] - escape[1]
@@ -1284,16 +1292,17 @@ class MumuControl(AbstractInput):
                             escape[1] + move_y * ratio,
                         )
 
-            if len(plan) > 1:
-                end = plan[-1][0]
                 settle_steps = round(MUMU_TEAM_SCROLL_SETTLE_DURATION / MUMU_TEAM_SCROLL_SETTLE_STEP_DURATION)
                 # Refresh the stationary contact while holding it. MuMu's
                 # velocity tracker then sees an explicit zero-speed tail.
                 for _ in range(settle_steps):
                     time.sleep(MUMU_TEAM_SCROLL_SETTLE_STEP_DURATION)
                     self.down(*end)
-        finally:
-            self.up()
+                return
+            finally:
+                self.up()
+
+        raise NemuIpcError("MuMu 编队列表滑动起手连续超时，已停止选队以避免误拖编队")
 
     def mouse_scroll(self, direction: int = -3) -> bool:
         """占位"""
