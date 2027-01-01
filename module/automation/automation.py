@@ -5,6 +5,7 @@ import random
 import threading
 import time
 from ast import List
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -61,6 +62,11 @@ class Automation(metaclass=SingletonMeta):
 
     def init_input(self):
         """初始化输入处理器，将输入操作如点击、拖动等绑定至实例变量"""
+        with self._screenshot_lock:
+            self.invalidate_screenshot_cache()
+            self._bind_input()
+
+    def _bind_input(self) -> None:
         if self.input_handler:
             self.input_handler = None
         if cfg.simulator:
@@ -157,20 +163,43 @@ class Automation(metaclass=SingletonMeta):
 
         return wrapper
 
-    def monitor_mouse_click(self, x, y, times=1):
-        """由系统监控线程点击，不等待该监控线程设置的互斥门。"""
+    def monitor_mouse_click(self, x, y, times=1, *, before_click: Callable[[], bool] | None = None):
+        """取得输入锁后检查点击条件。当前操作始终使用同一输入设备。"""
         with self._input_lock:
-            return self.input_handler.mouse_click(x, y, times=times)
+            handler = self.input_handler
+            if before_click is not None and not before_click():
+                return False
+            return handler.mouse_click(x, y, times=times)
 
-    def _remember_screenshot(self, screenshot: Image | None) -> None:
-        if screenshot is None:
-            return
-        self._latest_screenshot = screenshot
-        self._latest_screenshot_monotonic = time.monotonic()
+    def consume_monitor_frame(self, frame: Image | None, max_age: float) -> bool:
+        """取得输入锁后复核原帧。设备执行点击时不持有截图锁。"""
+        with self._screenshot_lock:
+            if self.check_pause():
+                return False
+            if frame is not None and (
+                frame is not self._latest_screenshot
+                or (max_age > 0 and time.monotonic() - self._latest_screenshot_monotonic > max_age)
+            ):
+                return False
+            self.invalidate_screenshot_cache()
+            return True
+
+    def _capture_screenshot(self, gray: bool, *, monitor: bool) -> Image | None:
+        """在截图锁内更新缓存。空帧和异常都使旧图失效，监控取图不改业务截图。"""
+        screenshot = None
+        try:
+            screenshot = ScreenShot.take_screenshot(gray)
+        finally:
+            if not monitor:
+                self.screenshot = screenshot
+            self._latest_screenshot = screenshot
+            self._latest_screenshot_monotonic = time.monotonic() if screenshot is not None else 0.0
+        return screenshot
 
     def invalidate_screenshot_cache(self) -> None:
         """让监控线程在下一轮检查时获取新截图。"""
         with self._screenshot_lock:
+            self._latest_screenshot = None
             self._latest_screenshot_monotonic = 0.0
 
     def take_monitor_screenshot(self, gray: bool = True, max_age: float = 0.0) -> Image | None:
@@ -185,9 +214,7 @@ class Automation(metaclass=SingletonMeta):
                     return self._latest_screenshot.convert("L")
                 return self._latest_screenshot
 
-            screenshot = ScreenShot.take_screenshot(gray)
-            self._remember_screenshot(screenshot)
-            return screenshot
+            return self._capture_screenshot(gray, monitor=True)
 
     def check_pause(self) -> bool:
         """
@@ -361,14 +388,10 @@ class Automation(metaclass=SingletonMeta):
                     time.sleep(wait_time)
 
                 with self._screenshot_lock:
-                    result = ScreenShot.take_screenshot(gray)
-                    self._remember_screenshot(result)
+                    result = self._capture_screenshot(gray, monitor=False)
                 if result:
-                    self.screenshot = result
                     self.last_screenshot_time = time.time()
-                    return result
-                else:
-                    return None
+                return result
             except Exception:
                 log.exception("截图失败")
             time.sleep(1)
