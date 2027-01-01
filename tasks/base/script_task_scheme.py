@@ -13,6 +13,7 @@ from module.decorator.decorator import begin_and_finish_time_log
 from module.game_and_screen import game_process, screen
 from module.game_and_screen.hdr import get_monitor_hdr_info
 from module.logger import log
+from module.my_error.my_error import cannotOperateGameError, userStopError
 from module.system_actions import (
     execute_after_completion,
     get_after_completion_config,
@@ -83,6 +84,7 @@ def onetime_mir_process(team_setting: TeamSetting, team_num: int):
         cfg.set_value("hard_mirror_chance", 3)
 
     # 进行一次镜牢
+    mirror_adventure = None
     try:
         mirror_adventure = Mirror(team_setting, team_num)
         if mirror_adventure.run():
@@ -91,9 +93,15 @@ def onetime_mir_process(team_setting: TeamSetting, team_num: int):
             back_init_menu()
             make_enkephalin_module()
             return True
-        else:
-            return False
+        if mirror_adventure.reward_locked:
+            raise cannotOperateGameError("镜牢领奖后未确认结果，停止自动重试")
+        return False
+    except userStopError:
+        raise
     except Exception as e:
+        # 返回 False 会创建新的 Mirror，丢失当前领奖的防重状态。
+        if mirror_adventure is not None and mirror_adventure.reward_locked:
+            raise
         log.exception(f"镜牢行动出错: {e}")
         return False
 
