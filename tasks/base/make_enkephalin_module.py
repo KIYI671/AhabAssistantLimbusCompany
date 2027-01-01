@@ -6,6 +6,8 @@ from module.automation import auto
 from module.config import cfg
 from module.decorator.decorator import begin_and_finish_time_log
 from module.logger import log
+from module.ocr import ocr
+from utils.utils import get_day_of_week
 
 from .retry import retry
 from .task_hooks import get_task_hooks
@@ -176,62 +178,97 @@ def make_enkephalin_module(
         continue
 
 
+def _lobby_lunacy(expected: int | None = None) -> int | None:
+    """只读大厅余额，连续两帧一致。报价或弹窗消失都不能代替扣款回执。"""
+    previous = None
+    for _ in range(6):
+        shot = auto.take_screenshot()
+        value = None
+        if (
+            shot is not None
+            and not auto.find_element("enkephalin/enkephalin_cancel_assets.png")
+            and auto.find_element("home/enkephalin_box_assets.png", threshold=0.75)
+        ):
+            box = tuple(round(x * shot.height / 1440) for x in (1010, 1250, 1220, 1385))
+            result = ocr.run(shot.crop(box))
+            texts = result.txts or ()
+            scores = result.scores if result.scores is not None else ()
+            numbers = [i for i, text in enumerate(texts) if any(c.isdigit() for c in text)]
+            if len(texts) == len(scores) and len(numbers) == 1:
+                i = numbers[0]
+                digits = texts[i].strip()
+                if 0.9 <= scores[i] <= 1 and re.fullmatch(r"[0-9]{1,7}|[0-9]{1,3}(?:,[0-9]{3}){1,2}", digits):
+                    value = int(digits.replace(",", ""))
+        if value is not None and value == previous and (expected is None or value == expected):
+            return value
+        previous = value
+        sleep(0.3)
+    return None
+
+
+def _refill_quote() -> int | None:
+    if auto.take_screenshot() is None or not auto.find_element("enkephalin/lunacy_assets.png"):
+        return None
+    prices = [p for p in (26, 52, 78) if auto.find_element(f"enkephalin/lunacy_spend_{p}_assets.png")]
+    return prices[0] if len(prices) == 1 else None
+
+
 @begin_and_finish_time_log(task_name="狂气换体", calculate_time=False)
 def lunacy_to_enkephalin(times=0):
-    make_enkephalin_module(cancel=False, skip=False, task_name="狂气换体")
-    auto.click_element("enkephalin/use_lunacy_assets.png")
-    sleep(0.5)
-    Grandet = False
-    lunacy_map = {
-        1: "26",
-        2: "52",
-        3: "78",
-    }
+    if times <= 0:
+        make_enkephalin_module(cancel=True, skip=False, task_name="狂气换体")
+        return
 
-    def current_tier() -> int | None:
-        matches = [
-            tier
-            for tier, price in lunacy_map.items()
-            if auto.find_element(f"enkephalin/lunacy_spend_{price}_assets.png")
-        ]
-        return matches[0] if len(matches) == 1 else None
+    day = get_day_of_week()
+    balance = _lobby_lunacy()
+    if balance is None:
+        log.warning("无法核对大厅狂气余额，跳过购买")
+        make_enkephalin_module(skip=False)
+        return
+    if make_enkephalin_module(cancel=False, skip=False, task_name="狂气换体") is False:
+        return
 
-    def wait_for_tier(previous: int) -> int | None:
-        # 首次按当前报价跳过已买档位。提交后只等紧邻的下一档，旧报价不能触发重买。
-        for _ in range(6):
-            if auto.take_screenshot() is not None:
-                tier = current_tier()
-                if previous == times and tier != previous:
-                    return None
-                if tier is not None and (not previous or tier == previous + 1):
-                    return tier
-            sleep(0.3)
+    previous = 0
+    while True:
+        if previous and not auto.click_element("home/enkephalin_box_assets.png", threshold=0.75, offset=False):
+            break
         if previous:
-            log.warning(f"未能确认第 {previous} 次换体后的报价变化，停止购买，不重复提交")
-        return None
-
-    tier = wait_for_tier(0) if times > 0 else None
-    while tier is not None and tier <= times:
-        if cfg.Dr_Grandet_mode:
+            sleep(0.5)
+        if auto.take_screenshot() is None or not auto.click_element("enkephalin/use_lunacy_assets.png"):
+            log.warning("无法确认换体页面，停止购买")
+            break
+        sleep(0.5)
+        price = _refill_quote()
+        if price is None or price > 26 * times or (previous and price != previous + 26):
+            break
+        if balance < price:
+            log.warning("狂气余额不足，停止换体")
+            break
+        if cfg.Dr_Grandet_mode and not previous:
             while get_the_timing() is False:
-                if Grandet:
+                if get_day_of_week() != day:
                     break
                 sleep(2)
-            Grandet = True
-
-        # 等待体力回复时页面可能变化，确认按钮必须和复核后的报价来自同一帧。
-        if auto.take_screenshot() is None or current_tier() != tier:
-            log.warning("狂气换体确认前报价不一致，停止购买")
+        if _refill_quote() != price or get_day_of_week() != day:
+            log.warning("报价变动或已跨游戏日，停止换体")
             break
         if not auto.click_element("enkephalin/enkephalin_confirm_assets.png"):
-            log.warning("未找到狂气换体确认按钮，停止购买")
             break
         sleep(1)
         if retry() is False:
-            log.error("狂气换体时重试失败")
+            log.warning("换体后连接异常，扣款未确认")
+            return
+        if auto.take_screenshot() is not None:
+            auto.click_element("enkephalin/enkephalin_cancel_assets.png", offset=False)
+        balance = _lobby_lunacy(balance - price)
+        if balance is None or get_day_of_week() != day:
+            log.warning("换体后余额未确认或已跨游戏日，不再购买")
+            return
+        previous = price
+        if price >= 26 * min(times, 3):
             break
-        tier = wait_for_tier(tier)
 
-    auto.click_element("enkephalin/enkephalin_cancel_assets.png")
-    sleep(1)
+    if auto.take_screenshot() is not None:
+        auto.click_element("enkephalin/enkephalin_cancel_assets.png", offset=False)
+    sleep(0.5)
     make_enkephalin_module(skip=False)
