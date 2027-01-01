@@ -46,6 +46,9 @@ def to_log_with_time(msg, elapsed_time):
 
 
 class Mirror:
+    reward_locked = False  # 仅在本局内生效。已提交或已见回执后，不再发起领取。
+    _reward_checks_left = 20
+
     def __init__(self, team_setting: TeamSetting, team_num: int):
         team_setting = team_setting.model_copy(deep=True)  # 避免修改原始配置
         self.logger = log
@@ -226,6 +229,31 @@ class Mirror:
                 log.error("无法进入镜牢,尝试回到初始界面")
                 back_init_menu()
                 break
+
+    def _take_reward_screenshot(self):
+        # 提交后独立计数，断帧、等待动画和弹窗分支不能绕过上限。
+        if self.reward_locked:
+            if self._reward_checks_left <= 0:
+                raise cannotOperateGameError("镜牢领奖结果未确认，停止自动重试")
+            self._reward_checks_left -= 1
+        return auto.take_screenshot()
+
+    def _dismiss_reward_receipt(self):
+        # 回执的确认图标可能右移，漏识别会点到背后的“领取奖励”。
+        asset = "mirror/claim_reward/rewards_acquired_assets.png"
+        if auto.click_element(asset, model="clam") or auto.click_element(asset, model="normal", threshold=0.9):
+            self.reward_locked = True
+            return True
+        return False
+
+    def _claim_with_modules(self, **kwargs):
+        # 输入抛错时无法确定是否已经发出。仅在明确没点到时允许重试。
+        self.reward_locked = True
+        if auto.click_element("mirror/claim_reward/use_enkephalin_assets.png", **kwargs) is False:
+            self.reward_locked = False
+            return False
+        sleep(1)
+        return True
 
     def run(self):
         # 本次运行的开始时间
@@ -571,9 +599,11 @@ class Mirror:
         main_loop_count = 20
         auto.model = "clam"
         failed = None
+        receipt_seen = False
+        confirmed = False
         while not self.bequest_from_the_previous_game:
             # 自动截图
-            if auto.take_screenshot() is None:
+            if self._take_reward_screenshot() is None:
                 auto.mouse_to_blank()
                 continue
             if auto.find_element("base/waiting_assets.png") or auto.find_element("base/waiting_2_assets.png"):
@@ -591,17 +621,25 @@ class Mirror:
                 log.debug("镜牢完成度100%，能够正常领取奖励")
             # 如果回到主界面，退出循环
             if auto.find_element("home/drive_assets.png"):
+                if self.reward_locked and not receipt_seen:
+                    return False
                 break
             if auto.click_element("battle/battle_finish_confirm_assets.png"):
                 continue
-            if auto.click_element("mirror/claim_reward/rewards_acquired_assets.png"):
+            if self._dismiss_reward_receipt():
+                receipt_seen = True
                 continue
-            if auto.click_element(
+            if not confirmed and auto.click_element(
                 "mirror/claim_reward/claim_rewards_confirm_assets.png",
                 threshold=0.75,
                 model="clam",
-                take_screenshot=True,
+                take_screenshot=not self.reward_locked,
             ):
+                confirmed = True
+                continue
+            if self.reward_locked:
+                if retry() is False:
+                    raise cannotOperateGameError("镜牢领奖连接中断，结果未确认")
                 continue
             if failed:
                 auto.mouse_click_blank()
@@ -708,15 +746,11 @@ class Mirror:
                     else:
                         msg = "无法识别通行证经验数量，可能是UI发生变化"
                         log.warning(msg)
-                    if auto.click_element(
-                        "mirror/claim_reward/use_enkephalin_assets.png",
-                        take_screenshot=True,
-                    ):
-                        sleep(1)
+                    if self._claim_with_modules(take_screenshot=True):
+                        continue
                     retry()
                     continue
-            if auto.click_element("mirror/claim_reward/use_enkephalin_assets.png", threshold=0.75):  # 降低识别阈值
-                sleep(1)
+            if self._claim_with_modules(threshold=0.75):
                 continue
             # 处理周年活动弹出的窗口
             if auto.click_element("home/close_anniversary_event_assets.png") or auto.click_element(
@@ -1622,20 +1656,26 @@ class Mirror:
                 continue
 
     def get_reward_in_road(self):
+        confirmed = False
         main_loop_count = 20
         auto.model = "clam"
         while True:
-            if auto.take_screenshot() is None:
+            if self._take_reward_screenshot() is None:
                 auto.mouse_to_blank()
                 continue
             # 如果回到主界面，退出循环
-            if auto.click_element("mirror/claim_reward/rewards_acquired_assets.png"):
+            if self._dismiss_reward_receipt():
                 return True
-            if auto.click_element(
+            if not confirmed and auto.click_element(
                 "mirror/claim_reward/claim_rewards_confirm_assets.png",
                 threshold=0.75,
                 model="clam",
             ):
+                confirmed = True
+                continue
+            if self.reward_locked:
+                if retry() is False:
+                    raise cannotOperateGameError("镜牢领奖连接中断，结果未确认")
                 continue
             if self.hard_reward_eligible and cfg.save_rewards:
                 auto.click_element("mirror/claim_reward/claim_rewards_assets.png")
@@ -1680,15 +1720,10 @@ class Mirror:
                                 take_screenshot=True,
                             )
                             bonuses = sorted(bonuses or [], key=lambda x: x[0])
-                if auto.click_element(
-                    "mirror/claim_reward/use_enkephalin_assets.png",
-                    take_screenshot=True,
-                ):
-                    sleep(1)
+                self._claim_with_modules(take_screenshot=True)
                 # TODO: 统计获取的coins
                 continue
-            if auto.click_element("mirror/claim_reward/use_enkephalin_assets.png", threshold=0.75):  # 降低识别阈值
-                sleep(1)
+            if self._claim_with_modules(threshold=0.75):
                 continue
             # 处理周年活动弹出的窗口
             if auto.click_element("home/close_anniversary_event_assets.png") or auto.click_element(
