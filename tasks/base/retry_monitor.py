@@ -98,8 +98,11 @@ class RetryMonitor:
 
     def check_once(self, screenshot=None) -> bool:
         """检查一次重试弹窗，返回本轮是否执行了点击。"""
+        expected_frame = None
         if screenshot is None:
-            screenshot = auto.take_monitor_screenshot(max_age=self.screenshot_max_age)
+            # 保留原帧身份供点击前复核，灰度转换由 _to_gray_array 处理。
+            screenshot = auto.take_monitor_screenshot(gray=False, max_age=self.screenshot_max_age)
+            expected_frame = screenshot
         if screenshot is None:
             return False
         if auto.check_pause() and not self._handling_retry:
@@ -117,7 +120,8 @@ class RetryMonitor:
             return False
 
         self._clear_frames = 0
-        if not self._handling_retry:
+        first_hit = not self._handling_retry
+        if first_hit:
             self._handling_retry = True
             auto.suspend_interactions()
             log.debug("服务器错误弹窗处理中，暂时阻止业务点击")
@@ -129,8 +133,18 @@ class RetryMonitor:
         if now - self._last_click_time < self.click_cooldown:
             return False
 
-        auto.monitor_mouse_click(retry_position[0], retry_position[1])
-        auto.invalidate_screenshot_cache()
+        def accept_frame() -> bool:
+            return not self._stop_event.is_set() and auto.consume_monitor_frame(expected_frame, self.screenshot_max_age)
+
+        clicked = False
+        try:
+            clicked = auto.monitor_mouse_click(*retry_position, before_click=accept_frame)
+        finally:
+            if first_hit and not clicked:
+                self._handling_retry = False
+                auto.resume_interactions()
+        if not clicked:
+            return False
         self._last_click_time = now
         log.warning(f"检测到服务器错误弹窗，监控线程已点击重试: {retry_position}")
         return True
