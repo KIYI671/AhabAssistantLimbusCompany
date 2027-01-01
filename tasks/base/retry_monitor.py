@@ -6,6 +6,7 @@ import numpy as np
 
 from module.automation import auto
 from module.logger import log
+from module.my_error.my_error import userStopError
 from utils.image_utils import ImageUtils
 
 
@@ -139,6 +140,15 @@ class RetryMonitor:
         while not self._stop_event.wait(self.poll_interval):
             try:
                 self.check_once()
+            except userStopError:
+                # 旧线程可能在停止超时后才收到异常，不能停止新一轮监控。
+                with self._lifecycle_lock:
+                    if self._thread is threading.current_thread():
+                        self._stop_event.set()
+                        self._handling_retry = False
+                        self._clear_frames = 0
+                        auto.resume_interactions()
+                return
             except Exception:
                 log.exception("通用服务器重试监控线程处理异常")
 

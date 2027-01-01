@@ -53,17 +53,23 @@ class ScreenShot:
         if cfg.background_click:
             try:
                 return ScreenShot.background_screenshot(gray)
+            except userStopError:
+                raise
             except Exception as e:
                 log.debug(f"后台截图报错 {type(e).__name__}: {e}")
                 return None
         else:
             try:
                 return ScreenShot.take_screenshot_gdi(gray)
+            except userStopError:
+                raise
             except Exception as e:
                 msg = f"GDI截图失败，尝试使用pyautogui截图，错误信息：{e}"
                 log.debug(msg)
                 try:
                     return ScreenShot.take_screenshot_pyautogui(gray)
+                except userStopError:
+                    raise
                 except Exception as e2:
                     msg = f"pyautogui截图失败，错误信息：{e2}"
                     log.debug(msg)
