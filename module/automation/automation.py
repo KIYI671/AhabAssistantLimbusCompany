@@ -19,6 +19,7 @@ from utils.singletonmeta import SingletonMeta
 
 from ..config import cfg
 from ..logger import log
+from ..my_error.my_error import userStopError
 from ..ocr import ocr
 from .input_handlers.input import AbstractInput
 from .screenshot import ScreenShot
@@ -162,11 +163,20 @@ class Automation(metaclass=SingletonMeta):
         with self._input_lock:
             return self.input_handler.mouse_click(x, y, times=times)
 
-    def _remember_screenshot(self, screenshot: Image | None) -> None:
-        if screenshot is None:
-            return
-        self._latest_screenshot = screenshot
-        self._latest_screenshot_monotonic = time.monotonic()
+    def _capture_screenshot(self, gray: bool, *, monitor: bool) -> Image | None:
+        """调用方持有截图锁。停止时在释放锁前清理旧帧，避免清掉其他线程的新帧。"""
+        try:
+            screenshot = ScreenShot.take_screenshot(gray)
+        except userStopError:
+            if not monitor:
+                self.screenshot = None
+            self._latest_screenshot = None
+            self._latest_screenshot_monotonic = 0.0
+            raise
+        if screenshot is not None:
+            self._latest_screenshot = screenshot
+            self._latest_screenshot_monotonic = time.monotonic()
+        return screenshot
 
     def invalidate_screenshot_cache(self) -> None:
         """让监控线程在下一轮检查时获取新截图。"""
@@ -185,9 +195,7 @@ class Automation(metaclass=SingletonMeta):
                     return self._latest_screenshot.convert("L")
                 return self._latest_screenshot
 
-            screenshot = ScreenShot.take_screenshot(gray)
-            self._remember_screenshot(screenshot)
-            return screenshot
+            return self._capture_screenshot(gray, monitor=True)
 
     def check_pause(self) -> bool:
         """
@@ -361,14 +369,15 @@ class Automation(metaclass=SingletonMeta):
                     time.sleep(wait_time)
 
                 with self._screenshot_lock:
-                    result = ScreenShot.take_screenshot(gray)
-                    self._remember_screenshot(result)
+                    result = self._capture_screenshot(gray, monitor=False)
                 if result:
                     self.screenshot = result
                     self.last_screenshot_time = time.time()
                     return result
                 else:
                     return None
+            except userStopError:
+                raise
             except Exception:
                 log.exception("截图失败")
             time.sleep(1)
