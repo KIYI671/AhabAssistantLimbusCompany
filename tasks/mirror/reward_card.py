@@ -44,6 +44,7 @@ _CLAIM_RETRY_DELAY = 5.0
 def get_reward_card(model=0):
     loop_count = 30
     claim_retry_at = 0.0
+    saw_infinity = False
     state = "select_reward"
     auto.model = "clam"
     reward_card = reward_card_model[model]
@@ -60,7 +61,13 @@ def get_reward_card(model=0):
         if auto.find_element("mirror/road_in_mir/acquire_ego_gift_card.png"):
             log.debug("奖励卡领取后进入饰品选择，交回镜牢主循环处理")
             return True
-        if auto.click_element("mirror/get_reward_card/continue_choosing_assets.png", model="clam"):
+        # 无尽弹窗的关闭按钮也会匹配“继续选择”。奖励标题可能遮住弹窗标识，重叠时多等一帧。
+        infinity_pos = state == "wait_result" and auto.find_element("mirror/infinity_mirror_assets.png", model="clam")
+        block_repick = infinity_pos or (
+            saw_infinity and auto.find_element("mirror/road_in_mir/select_encounter_reward_card_assets.png")
+        )
+        saw_infinity = bool(infinity_pos)
+        if not block_repick and auto.click_element("mirror/get_reward_card/continue_choosing_assets.png", model="clam"):
             state = "select_reward"
             continue
 
@@ -87,6 +94,11 @@ def get_reward_card(model=0):
                     claim_retry_at = monotonic() + _CLAIM_RETRY_DELAY
                     log.debug("奖励卡领取按钮仍在原位置，重新点击")
                     continue
+            elif (
+                infinity_pos or auto.find_element("mirror/theme_pack/feature_theme_pack_assets.png", model="clam")
+            ) and not auto.find_element("mirror/road_in_mir/select_encounter_reward_card_assets.png"):
+                log.debug("奖励卡领取后进入主题包页或无尽提示，交回镜牢主循环处理")
+                return True
 
         if state == "select_reward":
             select_reward = False
