@@ -1,3 +1,4 @@
+import re
 from time import sleep
 
 from PIL import Image
@@ -5,6 +6,7 @@ from PIL import Image
 from module.automation import auto
 from module.config import TeamSetting, cfg
 from module.logger import log
+from module.my_error.my_error import userStopError
 from module.ocr import ocr
 from tasks import all_sinners_name, all_sinners_name_zh, all_systems, system_cn_zh
 from tasks.base.back_init_menu import back_init_menu
@@ -97,6 +99,83 @@ class Shop:
                 log.error("无法升级ego饰品")
                 break
 
+    @staticmethod
+    def _shelf_visible(frame):
+        # 详情弹窗下的货币图标仍可匹配，暗下去的货架不能作刷新或扣费回执。
+        coin = auto.find_element("mirror/shop/shop_coins_assets.png", model="clam")
+        if not coin:
+            return False
+        x, y = coin[:2]
+        w, h = round(34 * frame.height / 1440), round(26 * frame.height / 1440)
+        icon = frame.crop((x - w, y - h, x + w, y + h)).convert("L")
+        return sum(icon.histogram()[145:]) * 20 >= icon.width * icon.height
+
+    @staticmethod
+    def _item_name(frame, *, receipt=False):
+        box = (628, 840, 1016, 964) if receipt else (672, 715, 1019, 879)
+        crop = frame.crop(tuple(round(n * frame.height / 1440) for n in box))
+        result = ocr.run(crop)
+        if (
+            not result.txts
+            or result.scores is None
+            or len(result.scores) != len(result.txts)
+            or not all(0.9 <= score <= 1 for score in result.scores)
+        ):
+            return None
+        return "".join("".join(result.txts).split()).casefold() or None
+
+    @staticmethod
+    def _purchase_price(frame, before):
+        # 购买页显示“现有经费 → 预计余额”。数字粘连时再分栏核对，不能直接按前缀拆价。
+        def read(left, right):
+            box = tuple(round(n * frame.height / 1440) for n in (left, 313, right, 382))
+            result = ocr.run(frame.crop(box).resize(((right - left) * 2, 138)))
+            if (
+                not result.txts
+                or result.scores is None
+                or len(result.scores) != len(result.txts)
+                or not all(0.9 <= score <= 1 for score in result.scores)
+            ):
+                return None
+            return " ".join(result.txts).strip()
+
+        text = read(1620, 1840)
+        if not text:
+            return None
+        match = re.fullmatch(rf"{before}\s*[▶→>]?\s*(0|[1-9][0-9]{{0,6}})", text)
+        if not match or int(match[1]) >= before:
+            return None
+        if text.isdigit() and (read(1620, 1728) != str(before) or read(1730, 1840) != match[1]):
+            return None
+        return before - int(match[1])
+
+    def _verify_trade(self, before, *, price, item):
+        """已发出购买请求后，同时核对领取回执和扣费。"""
+        received = False
+        last = None
+        for _ in range(6):
+            sleep(0.4)
+            shot = auto.take_screenshot()
+            if shot is None:
+                last = None
+                continue
+            if not received and auto.find_element("mirror/road_in_mir/ego_gift_get_confirm_assets.png"):
+                # 详情页有相同的确认按钮，只认可和购买页同名的领取回执。
+                if item and self._item_name(shot, receipt=True) == item:
+                    received = auto.click_element("mirror/road_in_mir/ego_gift_get_confirm_assets.png")
+                last = None
+                continue
+            if not self._shelf_visible(shot) or auto.find_element("mirror/shop/refresh_keyword_confirm_assets.png"):
+                last = None
+                continue
+            after = self._get_cost()
+            ok = received and after >= 0 and before - after == price
+            if ok and last == after:
+                return after
+            last = after if ok else None
+        log.warning("未能同时核实经费与领取回执，停止本次购买，不重复提交")
+        return None
+
     def buy_gifts(self):
         def sort_points(points, complete=0, threshold=40):
             # 第一步：先按 X 坐标排好（左右顺序）
@@ -145,75 +224,65 @@ class Shop:
         keyword_refresh_count = 0
         normal_refresh_count = 0
         complete_count = 0
+
+        def buy_selected():
+            nonlocal money
+            for _ in range(3):
+                sleep(0.4)
+                if auto.take_screenshot() is None:
+                    continue
+                if not auto.find_element("mirror/shop/purchase_assets.png"):
+                    continue
+                item = self._item_name(auto.screenshot)
+                price = self._purchase_price(auto.screenshot, money)
+                if not item or price is None:
+                    log.warning("无法确认饰品名称或报价，跳过购买")
+                    break
+                try:
+                    sent = auto.click_element("mirror/shop/purchase_assets.png")
+                    if sent is False:
+                        continue
+                    if not sent:
+                        return None
+                    money = self._verify_trade(money, price=price, item=item)
+                    return None if money is None else True
+                except userStopError:
+                    raise
+                except Exception:
+                    log.exception("饰品购买结果未确认，停止本次购买，不重复提交")
+                    return None
+            auto.mouse_click_blank()
+            return False
+
         while True:
-            # 自动截图
             if auto.take_screenshot() is None:
                 continue
-            if self.shopping_strategy is False or (
-                self.shopping_strategy and self.shopping_strategy_select in (0, 1, 5)
-            ):
-                # 购买必买项（回血饰品）
-                log.debug("开始购买必买项")
+            if not self._shelf_visible(auto.screenshot):
+                return
+            money = self._get_cost()
+            if money < 0:
+                log.warning("无法核对经费，跳过购买")
+                return
+            if self.shopping_strategy is False or self.shopping_strategy_select in (0, 1, 5):
                 for commodity in must_purchase:
                     if auto.click_element(commodity, threshold=0.85):
-                        buy_chance = 10
-                        while auto.click_element("mirror/shop/purchase_assets.png") is False:
-                            while auto.take_screenshot() is None:
-                                continue
-                            if retry() is False:
-                                raise self.RestartGame()
-                            if auto.click_element("mirror/road_in_mir/ego_gift_get_confirm_assets.png"):
-                                complete_count += 1
-                                break
-                            buy_chance -= 1
-                            if buy_chance <= 5:
-                                auto.click_element(commodity, threshold=0.85)
-                            if buy_chance <= 0:
-                                auto.mouse_click_blank(times=3)
-                                break
-                        sleep(1)
-                        auto.click_element(
-                            "mirror/road_in_mir/ego_gift_get_confirm_assets.png",
-                            take_screenshot=True,
-                        )
-                        while auto.take_screenshot() is None:
-                            continue
+                        if buy_selected() is None:
+                            return False
 
-            if self.fuse_aggressive_switch:
-                log.debug("开始购买强化素材")
-                if self.shopping_strategy is False or (
-                    self.shopping_strategy and self.shopping_strategy_select in (1, 3, 4)
-                ):
-                    if auto.click_element("mirror/shop/level_IV_to_buy.png", threshold=0.82):
-                        sleep(1)
-                        while auto.take_screenshot() is None:
-                            continue
-                        if auto.click_element("mirror/shop/purchase_assets.png"):
-                            sleep(1)
-                            while auto.take_screenshot() is None:
-                                continue
-                            if retry() is False:
-                                raise self.RestartGame()
-                            auto.click_element("mirror/road_in_mir/ego_gift_get_confirm_assets.png")
-                            complete_count += 1
-                            continue
-                        else:
-                            auto.mouse_click_blank()
-
-                    if auto.click_element("mirror/shop/level_III_to_buy.png", threshold=0.82):
-                        sleep(1)
-                        if auto.click_element("mirror/shop/purchase_assets.png", take_screenshot=True):
-                            sleep(1)
-                            if retry() is False:
-                                raise self.RestartGame()
-                            auto.click_element(
-                                "mirror/road_in_mir/ego_gift_get_confirm_assets.png",
-                                take_screenshot=True,
-                            )
-                            complete_count += 1
-                            continue
-                        else:
-                            auto.mouse_click_blank()
+            if self.fuse_aggressive_switch and (
+                not self.shopping_strategy or self.shopping_strategy_select in (1, 3, 4)
+            ):
+                for level in ("IV", "III"):
+                    if auto.click_element(f"mirror/shop/level_{level}_to_buy.png", threshold=0.82):
+                        result = buy_selected()
+                        if result is None:
+                            return False
+                        if result:
+                            break
+                else:
+                    result = False
+                if result:
+                    continue
 
             if self.shopping_strategy is False or (
                 self.shopping_strategy and self.shopping_strategy_select in (2, 4, 5)
@@ -237,21 +306,14 @@ class Shop:
                         if auto.find_language_text("白棉花", ["white", "gossypium"], all_text=True):
                             auto.mouse_click_blank(times=2)
                         sleep(1)
-                    if auto.click_element("mirror/shop/purchase_assets.png", take_screenshot=True):
-                        sleep(1)
-                        auto.click_element(
-                            "mirror/road_in_mir/ego_gift_get_confirm_assets.png",
-                            take_screenshot=True,
-                        )
+                    result = buy_selected()
+                    if result is None:
+                        return False
+                    if result:
                         complete_count += 1
                         system_gift = re_sort_points(system_gift)
                         auto.mouse_click_blank(times=3)
                         continue
-                    else:
-                        if auto.click_element("mirror/road_in_mir/ego_gift_get_confirm_assets.png",take_screenshot=True):
-                            sleep(0.5)
-                        auto.mouse_click_blank(times=3)
-                        sleep(1)
 
             if self.second_system and self.second_system_action[1]:
                 if self.second_system_setting == 1 or (self.second_system_setting == 0 and self.fuse_IV is True):
@@ -271,21 +333,14 @@ class Shop:
                             if auto.find_language_text("白棉花", ["white", "gossypium"], all_text=True):
                                 auto.mouse_click_blank(times=2)
                             sleep(1)
-                        if auto.click_element("mirror/shop/purchase_assets.png", take_screenshot=True):
-                            sleep(1)
-                            auto.click_element(
-                                "mirror/road_in_mir/ego_gift_get_confirm_assets.png",
-                                take_screenshot=True,
-                            )
+                        result = buy_selected()
+                        if result is None:
+                            return False
+                        if result:
                             complete_count += 1
                             system_gift = re_sort_points(system_gift)
                             auto.mouse_click_blank(times=3)
                             continue
-                        else:
-                            if auto.click_element("mirror/road_in_mir/ego_gift_get_confirm_assets.png",take_screenshot=True):
-                                sleep(0.5)
-                            auto.mouse_click_blank(times=3)
-                            sleep(1)
 
             if retry() is False:
                 raise self.RestartGame()
@@ -1377,7 +1432,8 @@ class Shop:
                     if self.do_not_buy:
                         buy = True
                     else:
-                        self.buy_gifts()
+                        if self.buy_gifts() is False:
+                            break
                         buy = True
                         continue
 
@@ -1439,36 +1495,12 @@ class Shop:
             return
 
     def _get_cost(self, in_heal=False) -> int:
-        _MONEY_OCR_TRANSLATION = str.maketrans(
-            {
-                "O": "0",
-                "o": "0",
-                "D": "0",
-                "Q": "0",
-                "I": "1",
-                "l": "1",
-                "Z": "2",
-                "S": "5",
-                "G": "6",
-                "B": "8",
-                "h": "4",
-            }
-        )
-
         def _extract_money_from_ocr_texts(texts):
-            if not texts:
+            if not texts or len(texts) != 1:
                 return None
-
-            cleaned_texts = [text.strip().replace(" ", "").replace(",", "") for text in texts if text]
-            for text in cleaned_texts:
-                if text.isdigit():
-                    return int(text)
-
-            for text in cleaned_texts:
-                normalized = text.translate(_MONEY_OCR_TRANSLATION)
-                if normalized.isdigit():
-                    return int(normalized)
-
+            value = texts[0].strip()
+            if re.fullmatch(r"[0-9]{1,7}|[0-9]{1,3}(?:,[0-9]{3}){1,2}", value):
+                return int(value.replace(",", ""))
             return None
 
         def _retry_money_ocr_with_scaled_crop(money_bbox, scale=2):
