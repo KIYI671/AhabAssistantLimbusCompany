@@ -1517,6 +1517,8 @@ class Shop:
                 enlarged = crop.resize((width * scale, height * scale), resample=resampling)
                 result = ocr.run(enlarged)
                 return list(result.txts or [])
+            except userStopError:
+                raise
             except Exception:
                 log.debug("OCR 放大裁剪识别失败", exc_info=True)
                 return []
@@ -1545,6 +1547,8 @@ class Shop:
                 log.error("获取剩余金钱失败")
             else:
                 log.debug(f"剩余金钱：{my_remaining_money}")
+        except userStopError:
+            raise
         except Exception as e:
             log.error(f"获取剩余金钱失败：{e}")
         return my_remaining_money
