@@ -15,7 +15,7 @@ from module.game_and_screen import screen
 from module.logger import log
 from module.ocr import ocr
 from tasks.base.retry import get_task_stall_timeout, retry
-from tasks.tools.schemacraft_map import FloorMap, read_map
+from tasks.tools.schemacraft_map import GRID_SPACING, FloorMap, _read_remaining_rolls, image_edges, read_map
 from utils.image_utils import ImageUtils
 from utils.os_flags import IS_WINDOWS
 from utils.path_manager import path_manager
@@ -35,14 +35,66 @@ START_CRAFT = (2285, 1305)
 ROLL_DICE = (2138, 1086)
 SCAN_MAP = (1200, 740)
 SCAN_MAP_UP = (1200, 741)
+REVEAL_ABOVE = (1200, 520)
+REVEAL_BELOW = (1200, 960)
 CLEAR_MAP_HOVER = (1920, 70)  # 顶栏空白，避开地图节点和右侧功能按钮。
+FAST_REPEAT_POSITIONS = (MAP_SETTINGS, REPORT_CONFIRM, RESULT_CONFIRM, PASS_CONFIRM, SCHEMA_CONFIRM, START_CRAFT)
+FAST_REPEAT_LABELS = (
+    "进入遭遇节点",
+    "进入事件节点",
+    "确认事件选项",
+    "开始自动战斗，等待报告",
+    "关闭 E.G.O. 详情，继续战斗",
+    "战斗失利，返回地图结算本局",
+    "关闭遭遇面板，准备结算",
+    "打开选中的奖励包",
+    "关闭图式构筑教程",
+    "跳过精英奖励",
+    "确认精英奖励",
+    "确认放弃精英奖励",
+    "确认休整奖励",
+    "确认未领取奖励提示",
+    "前往新节点",
+    "沿最短路回到已通关节点",
+    "确认移动到已通关节点",
+    "关闭节点详情，重新选路",
+    "结束本局并结算经验",
+    "确认按当前进度结算",
+)
+
+
+def pack_counts(gray):
+    """三个卡包的可选人格数。混合包的左边是人格，右边是 E.G.O.。"""
+    counts = []
+    for center in (316, 635, 952):
+        strip = gray[396:452, center - 83 : center + 44] > 144
+        stats = cv2.connectedComponentsWithStats(strip.astype(np.uint8))[2][1:]
+        numbers = sorted((x, y, w, h) for x, y, w, h, area in stats if 21 <= h <= 34 and 5 <= w <= 18 and area >= 78)
+        if not numbers:
+            return None  # 标题出现后卡包还需要一段时间才会展开
+        x, y, w, h = numbers[0]
+        # 字体中的 1 较窄，2 的左下角有竖笔，3 的左下角留空。
+        left = strip[y + h * 2 // 3 : y + h - 4, x : x + w // 2]
+        counts.append(1 if w <= 9 else 2 if left.mean() > 0.55 else 3)
+    return counts
+
+
+def card_cost(frame, x, y):
+    """匹配蓝色费用菱形里的数字。未知费用排在已知费用后面。"""
+    digits = np.hsplit(frame.template("cost_digits")[0], 5)
+    roi = frame.gray[y - 13 : y + 14, x - 12 : x + 13]
+    if roi.shape != (27, 25):
+        return -1
+    scores = [cv2.matchTemplate(roi, digit, cv2.TM_CCOEFF_NORMED).max() for digit in digits]
+    return int(np.argmax(scores)) if max(scores) >= 0.61 else -1
 WEEKLY_EXP_CAP = 1000
+LAST_SCHEMA = 1
 RESULT_LIMIT_BOXES = ((1250, 120, 1750, 220), (1280, 100, 1720, 190))
-
-
-def image_edges(image):
-    gray = image.astype(np.float32)
-    return gray - cv2.GaussianBlur(gray, (7, 7), 0)
+# 1 层战后奖励固定卡槽坐标（2560×1440，对应 #1106）：
+# 5 人格包与 3 人格+2 E.G.O. 混合包的右上角“残片+1”标签与卡心均按 16:9 固定比例分布。
+ID_SLIVER_TABS_5 = ((690, 384), (1024, 384), (1356, 384), (1690, 384), (2024, 384))
+ID_SLIVER_TABS_MIXED = ((670, 384), (1004, 384), (1338, 384))
+EGO_SLOTS_MIXED = ((1611, 600), (1945, 600))
 
 
 class SchemacraftFrame:
@@ -159,6 +211,12 @@ class SchemacraftFrame:
         other_blue, other_rim = self._pill_metrics(other)
         return target_blue - other_blue > 9 or target_rim > other_rim + 8
 
+    def has_ego_divider(self) -> bool:
+        # 3 人格 + 2 E.G.O. 混合包在卡牌下方（y=520..560, x=729..738）有固定金色竖线分隔，
+        # 实测 103 帧混合包峰值 84.6~84.7、全人格包仅 0.3~0.4，可免模板免 OCR 区分版式。
+        strip = self.gray[520:560, 729:738].astype(np.float32)
+        return max(float((strip[:, c] - 0.5 * (strip[:, c - 2] + strip[:, c + 2])).mean()) for c in range(2, 7)) > 35.0
+
     def read_ocr(self, box):
         left, top, right, bottom = (coord // 2 for coord in box)
         crop = Image.fromarray(self.color[top:bottom, left:right])
@@ -207,17 +265,9 @@ class SchemacraftFrame:
             return schema + 1
         if self.find("map_info_assets", threshold=0.92):
             title = self.read_text((60, 60, 385, 190))
-            if floor := search(r"第\s*([123一二三])", title):
+            if floor := search(r"(?:第|schema)\s*([123一二三])", title, flags=IGNORECASE):
                 return "123一二三".index(floor[1]) % 3 + 1
         return None
-
-    def has_empty_counter(self, category):
-        name = f"reward_{category}_zero_assets"
-        template, box = self.template(name)
-        left, top, right, bottom = (coord // 2 for coord in box)
-        crop = self.gray[top - 2 : bottom + 2, left - 2 : right + 2]
-        _, score = ImageUtils.match_template(crop, template, None)
-        return score > 0.9
 
     def map_route_above(self):
         # 蓝色竖线抵达画面上边时，优先把上方节点拉进显示区域。
@@ -238,25 +288,14 @@ class NodeTiming:
     foreground_wait: float = 0
 
 
-@dataclass
-class RewardChoice:
-    label: str
-    position: tuple[int, int]
-    category: str
-    count_before: int
-    deadline: float
-
-
 class SchemacraftRunner:
     def __init__(self, on_status: Callable[[str], None] | None = None):
         self._on_status = on_status
         self.completed_rounds = 0
         self.stop_requested = Event()
         self.waiting_for_battle = False
-        self.reward_picks = set()
-        self.missed_reward_picks = set()
-        self.pending_reward: RewardChoice | None = None
-        self.pending_sliver_tab: tuple[int, int] | None = None
+        self.battle_turn = 0
+        self.reward_seen_at = None
         self.reward_team_full = False
         self.keep_existing_team = False
         self.team_sliver_tab: tuple[int, int] | None = None
@@ -264,6 +303,7 @@ class SchemacraftRunner:
         self.ego_sliver_tab: tuple[int, int] | None = None
         self.respite_picked = False
         self.schema = None
+        self.floor_cleared = False
         self.route = FloorMap()
         self.regular_wins = 0
         self.reward_counted = False
@@ -277,10 +317,13 @@ class SchemacraftRunner:
         self.reset_map_roll()
         self.entering_event = False
         self.event_confirm = None
+        self.confirm_screen = None
+        self.confirm_clicked_at = 0
         self.run_id = time_ns()
         self.node_number = 0
         self.node_timing: NodeTiming | None = None
         self.map_since: float | None = None
+        self.defeat_map_since: float | None = None
         self.inactive_since: float | None = None
 
     def _emit_status(self, message: str) -> None:
@@ -333,7 +376,7 @@ class SchemacraftRunner:
         last_progress = monotonic()
         last_click = last_progress
         last_connection_check = last_progress
-        battle_turn = 0
+        self.battle_turn = 0
         self._emit_status("正在识别游戏画面")
         while not self.stop_requested.is_set():
             if hwnd is not None and (screen.handle.hwnd != hwnd or not win32gui.IsWindow(hwnd)):
@@ -350,8 +393,6 @@ class SchemacraftRunner:
                 last_progress += foreground_wait
                 if self.node_timing is not None:
                     self.node_timing.foreground_wait += foreground_wait
-                if self.pending_reward is not None:
-                    self.pending_reward.deadline += foreground_wait
                 self.inactive_since = None
                 self._emit_status("继续识别游戏画面")
             frame = None
@@ -365,41 +406,35 @@ class SchemacraftRunner:
                 frame = SchemacraftFrame(image, templates)
                 action = self.next_action(frame)
                 if was_in_battle and not self.waiting_for_battle:
-                    battle_turn = 0
+                    self.battle_turn = 0
                     last_progress = monotonic()
-                # 战后界面先显示按钮，过场结束后才接收点击。
+                # 战后界面与地图节点常在淡入或掷骰收尾时吞掉首击。
+                # 非消耗型确认/导航按钮用 0.55s 短间隔补点，投骰/选卡等状态变更操作仍保持长冷却。
+                fast_repeat = bool(
+                    action
+                    and (
+                        action[1] in FAST_REPEAT_POSITIONS
+                        or action[0] in FAST_REPEAT_LABELS
+                        or action[0].endswith("层首领节点")
+                    )
+                )
+                repeat_delay = (
+                    0.55
+                    if fast_repeat
+                    else (1.2 if action and action[1] == REWARD_CONFIRM else 2.0)
+                )
                 repeat_click = (
                     action
                     and (
                         last_connection_check > last_click
-                        or action[1]
-                        in (
-                            MAP_SETTINGS,
-                            REPORT_CONFIRM,
-                            RESULT_CONFIRM,
-                            PASS_CONFIRM,
-                            REWARD_CONFIRM,
-                            TEAM_LIMIT_CANCEL,
-                            SCHEMA_CONFIRM,
-                            START_CRAFT,
-                        )
+                        or fast_repeat
+                        or action[1] in (REWARD_CONFIRM, TEAM_LIMIT_CANCEL)
                         or action[0]
                         in (
-                            "进入遭遇节点",
-                            "进入事件节点",
-                            "确认事件选项",
-                            "开始自动战斗，等待报告",
-                            "关闭 E.G.O. 详情，继续战斗",
-                            "战斗失利，返回地图结算本局",
-                            "关闭遭遇面板，准备结算",
-                            "选择中间奖励包",
-                            "打开选中的奖励包",
+                            "选择离开事件",
+                            "选择人格数量最多的奖励包",
                             "选择重抽次数和罪人包",
                             "选择第一位罪人的奖励包",
-                            "关闭图式构筑教程",
-                            "跳过精英奖励",
-                            "确认精英奖励",
-                            "确认放弃精英奖励",
                             "切换到碎片奖励",
                             "队伍已满，改领人格碎片",
                             "保留已有 E.G.O.",
@@ -407,18 +442,14 @@ class SchemacraftRunner:
                             "招募新的人格",
                             "选取人格碎片",
                             "选取 E.G.O.",
-                            "选择额外投掷次数",
-                            "确认休整奖励",
-                            "确认未领取奖励提示",
-                            "前往相邻的新节点",
-                            "沿最短路回到已通关节点",
-                            "确认移动到已通关节点",
-                            "关闭节点详情，重新选路",
+                            "休整领取额外骰子",
                             "投掷骰子",
+                            "重投避开精英战",
+                            "重投直达首领",
+                            "重投跳过低点数",
                         )
-                        or action[0].endswith("层首领节点")
                     )
-                    and monotonic() - last_click > 2
+                    and monotonic() - last_click > repeat_delay
                 )
                 if action and (action != last_action or repeat_click):
                     label, position = action
@@ -428,7 +459,9 @@ class SchemacraftRunner:
                         return
                     if self.stop_requested.is_set():
                         break
-                    if hwnd is None or (screen.handle.hwnd == hwnd and (not require_foreground or screen.handle.isActive)):
+                    if hwnd is None or (
+                        screen.handle.hwnd == hwnd and (not require_foreground or screen.handle.isActive)
+                    ):
                         self.perform_action(position, width, height, steam=hwnd is not None)
                         self._emit_status(label)
                         log.info(f"图式构筑：{label}")
@@ -446,9 +479,13 @@ class SchemacraftRunner:
             if (check_connection or now - last_progress > timeout) and self.waiting_for_battle:
                 if frame is not None and frame.find("battle_pause_assets"):
                     turn = search(r"\bturn\s*(\d+)\b", frame.read_text((1120, 1015, 1440, 1090)), flags=IGNORECASE)
-                    if turn and int(turn[1]) > battle_turn:
-                        battle_turn = int(turn[1])
+                    if turn and int(turn[1]) > self.battle_turn:
+                        self.battle_turn = int(turn[1])
                         last_progress = monotonic()
+                        continue
+                    # 战斗暂停图标仍在画面上且尚未停滞 30 秒，跳过每 10 秒一次的 14 模板断连排查。
+                    if now - last_progress < 30:
+                        last_connection_check = now
                         continue
             if check_connection:
                 if self.stop_requested.is_set():
@@ -460,13 +497,18 @@ class SchemacraftRunner:
                 last_progress += last_connection_check - now
             if monotonic() - last_progress > timeout:
                 raise RuntimeError(f"等待下一步超过 {timeout} 秒。请查看游戏当前画面，再点开始可继续")
-            self.stop_requested.wait(0.75)
+            # 非战斗界面使用短轮询压缩选路与战后领奖耗时，战斗中 0.50s 兼顾低截屏与战报响应速度。
+            self.stop_requested.wait(0.50 if self.waiting_for_battle else 0.14)
         self._emit_status("图式构筑已停止")
 
     def perform_action(self, position, width, height, *, steam):
         x = round(position[0] * width / 2560)
         y = round(position[1] * height / 1440)
-        if position in (SCAN_MAP, SCAN_MAP_UP):
+        if position in (REVEAL_ABOVE, REVEAL_BELOW):
+            # 按骰点幅度拖图，掷 3 点时单次拖动即可将画面外第 3 格拉进可点击区域并保留玩家锚点。
+            distance = round(height * self.reveal_distance / 1440)
+            auto.mouse_drag(x, y, 0.25, 0, distance if position == REVEAL_ABOVE else -distance)
+        elif position in (SCAN_MAP, SCAN_MAP_UP):
             distance = height // (3 if self.map_scans else 2)
             auto.mouse_drag(x, y, 0.3, 0, distance if position == SCAN_MAP_UP else -distance)
         elif position != CLEAR_MAP_HOVER:
@@ -491,15 +533,41 @@ class SchemacraftRunner:
         return "".join(frame.read_text(title_box).lower().split()) == "finalbattleresults"
 
     def next_action(self, frame: SchemacraftFrame):
+        # 战斗期间优先短路：只检查暂停/战报/误触 E.G.O. 详情，避免每帧空跑 20+ 个非战斗模板。
+        if self.waiting_for_battle:
+            if frame.find("battle_pause_assets"):
+                if self.node_timing is not None and self.node_timing.battle_started_at is None:
+                    self.node_timing.kind = self.battle_kind()
+                    self.node_timing.battle_started_at = monotonic()
+                return None
+            if frame.find("battle_report_assets"):
+                self.end_node_battle()
+                self.waiting_for_battle = False
+                self.entering_encounter = False
+                return "确认战斗报告", REPORT_CONFIRM
+            if frame.find("ego_passives_assets", threshold=0.91):
+                return "关闭 E.G.O. 详情，继续战斗", (690, 280)
         if self.respite_picked and not frame.find("respite_title_assets"):
             self.respite_picked = False
         if position := (
             frame.find("tutorial_back_assets", threshold=0.93)
             or frame.find("tutorial_back_mobile_assets", threshold=0.93)
-            or self.find_overlay_tutorial_back(frame)
+            or frame.find("tutorial_back_overlay_assets", threshold=0.93)
         ):
-            return "关闭图式构筑教程", position
+            # 首页和罪人卡包页也有相似的返回箭头，三种教程模板都需要排除这两页（PR #1175）。
+            if not (frame.is_lobby() or frame.find("schemacraft_pass_assets") or frame.find("sinner_packs_assets")):
+                return "关闭图式构筑教程", position
+        if self.map_since is not None and not self.entering_encounter and not self.should_settle():
+            # 正常在地图选路时前置检查地图和节点详情，跳过 15+ 个战后/结算模板匹配。
+            if position := frame.find("enter_representation_assets"):
+                return self.enter_node(frame, position)
+            if frame.find("map_info_assets", threshold=0.92):
+                self.update_schema(frame)
+                if self.schema is None:
+                    return None
+                return self.next_map_action(frame)
         if frame.find("choose_elite_reward_assets", threshold=0.91):
+            self.end_node_battle("胜利")
             if self.node_timing is not None:
                 self.node_timing.kind = "精英战"
             if frame.find("unclaimed_elite_rewards_assets", threshold=0.92):
@@ -529,8 +597,11 @@ class SchemacraftRunner:
         if frame.find("forfeit_schemacraft_dialog_assets"):
             self.settlement_confirmed = True
             return "确认按当前进度结算", (1480, 916)
-        if frame.find("schemacraft_pass_assets"):
+        if frame.find("schemacraft_pass_assets") or frame.is_lobby():
             return self.handle_pass_screen(frame)
+        # 结算后误退到驾驶席时，先重新进入图式构筑，再由首页处理结算状态（PR #1175）。
+        if position := frame.find("schemacraft_entry_assets"):
+            return "打开图式构筑", position
         if self.settlement_confirmed:
             return None
         if frame.find("forfeit_schemacraft_assets"):
@@ -548,48 +619,55 @@ class SchemacraftRunner:
             self.reward_team_full = True
             self.keep_existing_team = True
             self.team_sliver_tab = None
-            self.skip_pending_reward()
             return "保留现有队伍", TEAM_LIMIT_CANCEL
         if frame.find("battle_report_assets"):
-            self.end_node_battle("胜利")
+            # 胜负都会显示同一份战报。这里只停止战斗计时，等到奖励或重试界面再判定。
+            self.end_node_battle()
             self.waiting_for_battle = False
             self.entering_encounter = False
             return "确认战斗报告", REPORT_CONFIRM
         schema_clear = bool(frame.find("schema_clear_rewards_assets"))
         if schema_clear or frame.find("sinner_packs_assets"):
-            self.settle_at_map |= schema_clear
+            self.end_node_battle("胜利")
+            if schema_clear:
+                self.floor_cleared = True
+                if self.schema == LAST_SCHEMA:
+                    self.settle_at_map = True
             self.reset_reward_choices()
+            screen_tag = "schema_clear" if schema_clear else "sinner_packs"
             if frame.bottom_right_button_ready():
+                self.confirm_screen = screen_tag
+                self.confirm_clicked_at = monotonic()
                 return ("确认本层通关奖励" if schema_clear else "确认罪人奖励包"), SCHEMA_CONFIRM
+            if self.confirm_screen == screen_tag and monotonic() - self.confirm_clicked_at < 4.5:
+                return None
             if schema_clear:
                 return "选择重抽次数和罪人包", (358, 536)
             return "选择第一位罪人的奖励包", (370, 360)
         if frame.find("battle_reward_pack_choice_assets"):
+            self.end_node_battle("胜利")
             self.reset_reward_choices()
             self.record_regular_win()
             if frame.bottom_right_button_ready():
                 return "打开选中的奖励包", (2330, 1319)
-            return "选择中间奖励包", (1268, 550)
+            counts = pack_counts(frame.gray)
+            if counts is None:
+                return None
+            index = max(range(3), key=lambda i: (counts[i], i == 1))
+            log.info("图式构筑：各包人格数=%s，选择第 %s 包", counts, index + 1)
+            return "选择人格数量最多的奖励包", ((628, 1268, 1908)[index], 550)
         boss_reward = frame.find("boss_clear_reward_assets")
         if boss_reward or frame.find("clear_reward", (240, 27, 840, 89), threshold=0.88):
+            self.end_node_battle("胜利")
             if not boss_reward:
                 self.record_regular_win()
-            if full := frame.find("team_full", (300, 520, 2110, 720), threshold=0.77):
-                self.reward_team_full = True
-                self.keep_existing_team = False
-                self.team_sliver_tab = None
-                self.skip_pending_reward()
-                x, _ = full[0]
-                self.pending_sliver_tab = (x + 82, 384)
-                return "队伍已满，改领人格碎片", self.pending_sliver_tab
             if self.keep_existing_team:
-                # 取消超员弹窗后满员人格仍处于选中态，将同一张卡改为碎片后再确认。
+                # 取消超员弹窗后满员人格仍处于选中态，按固定槽位将其切到残片后再确认。
                 if self.team_sliver_tab is None:
-                    id_area = self._id_tab_area(frame)
-                    for x, y in self._id_sliver_tabs(frame, id_area):
-                        if (
-                            frame.blue_fraction((x - 145, 405, x + 45, 427)) > 0.15
-                            and frame.card_tab_selected((x - 144, y), (x, y))
+                    id_tabs = ID_SLIVER_TABS_MIXED if frame.has_ego_divider() else ID_SLIVER_TABS_5
+                    for x, y in id_tabs:
+                        if frame.blue_fraction((x - 193, 405, x + 27, 427)) > 0.15 and frame.card_tab_selected(
+                            (x - 144, y), (x, y)
                         ):
                             self.team_sliver_tab = (x, y)
                             break
@@ -601,11 +679,20 @@ class SchemacraftRunner:
                 self.keep_existing_team = False
                 self.team_sliver_tab = None
             if self.keep_existing_ego:
-                # 取消弹窗后替换选项仍然选中，将同一张卡改为碎片后再确认。
+                # 取消弹窗后替换选项仍然选中，先按固定 E.G.O. 槽位切到残片，未命中再兜底 OCR。
+                if self.ego_sliver_tab is None and frame.has_ego_divider():
+                    for cx, _ in EGO_SLOTS_MIXED:
+                        tab = (cx + 109, 384)
+                        if frame.blue_fraction((cx - 110, 405, cx + 110, 427)) > 0.15 and frame.card_tab_selected(
+                            (cx - 31, 384), tab
+                        ):
+                            self.ego_sliver_tab = tab
+                            break
                 if self.ego_sliver_tab is None:
-                    for text, (x, y) in frame.text_positions((1470, 340, 2350, 413)):
+                    # 兼容七卡包等非常规布局：最右一张的 E.G.O. 碎片标签在 x=2400 附近。
+                    for text, (x, y) in frame.text_positions((1470, 340, 2520, 413)):
                         if (
-                            search(r"sliver|残片", text, flags=IGNORECASE)
+                            search(r"sliver|残片|碎片", text, flags=IGNORECASE)
                             and frame.blue_fraction((x - 145, 405, x + 45, 427)) > 0.15
                             and frame.card_tab_selected((x - 144, y), (x, y))
                         ):
@@ -620,7 +707,11 @@ class SchemacraftRunner:
                 self.ego_sliver_tab = None
             # 战后奖励按钮右侧显示选取计数，只检测左侧确认区域的蓝底。
             if frame.bottom_right_button_ready((2165, 1250, 2338, 1374)):
+                self.confirm_screen = "reward"
+                self.confirm_clicked_at = monotonic()
                 return "领取战后奖励", REWARD_CONFIRM
+            if self.confirm_screen == "reward" and monotonic() - self.confirm_clicked_at < 4.5:
+                return None
             return self.choose_reward(frame)
         if frame.find("ego_passives_assets", threshold=0.91):
             # 移动端可能打开技能详情并暂停战斗，关闭后让当前战斗继续。
@@ -629,7 +720,7 @@ class SchemacraftRunner:
         if frame.find("battle_pause_assets"):
             self.waiting_for_battle = True
             if self.node_timing is not None and self.node_timing.battle_started_at is None:
-                self.node_timing.kind = "首领战" if self.boss_encounter else "普通战"
+                self.node_timing.kind = self.battle_kind()
                 self.node_timing.battle_started_at = monotonic()
             return None
         if frame.find("respite_title_assets"):
@@ -637,31 +728,44 @@ class SchemacraftRunner:
             self.reset_map_roll()
             if self.node_timing is not None:
                 self.node_timing.kind = "休整"
-            if search(
+            if self.respite_picked and search(
                 r"未领取|unclaimed",
                 frame.read_text((900, 450, 1750, 580)),
                 flags=IGNORECASE,
             ):
-                if self.node_timing is not None:
-                    self.node_timing.outcome = "完成"
+                # 此处只确认不使用剩余通用碎片，下一页仍要选定人格。
                 return "确认未领取奖励提示", (1480, 916)
-            if not self.respite_picked:
-                self.respite_picked = True
-                return "选择额外投掷次数", (2134, 538)
-            if position := frame.blue_button_center():
+            if self.respite_picked and (position := frame.blue_button_center()):
                 if self.node_timing is not None:
-                    self.node_timing.outcome = "完成"
+                    self.node_timing.outcome = "领取额外骰子"
                 return "确认休整奖励", position
-            return "选择额外投掷次数", (2134, 538)
+            if self.node_timing is not None and self.node_timing.outcome == "领取额外骰子":
+                return None
+            self.respite_picked = True
+            return "休整领取额外骰子", (2128, 538)
         if position := frame.find("to_battle_assets", threshold=0.78):
             if frame.blue_fraction(frame.box("to_battle_assets")) > 0.15:
                 self.waiting_for_battle = True
+                self.battle_turn = 0
                 return "开始自动战斗，等待报告", position
         if position := frame.find("enter_representation_assets"):
             return self.enter_node(frame, position)
         if frame.find("map_info_assets", threshold=0.92):
             if self.entering_encounter:
                 return None
+            node = self.node_timing
+            if node and node.battle_ended_at is not None and node.outcome is None:
+                # 失败时底图会比重试面板更早出现，也可能直接回到未通关节点的禁用骰子地图。
+                if self._has_bottom_right_button(frame) and self.is_defeat_retry(frame):
+                    return self.leave_defeat()
+                now = monotonic()
+                if self.defeat_map_since is None:
+                    self.defeat_map_since = now
+                    return None
+                if now - self.defeat_map_since < 2.5:
+                    return None
+                return self.settle_defeat_on_map()
+            self.defeat_map_since = None
             self.log_node()
             if self.map_since is None:
                 self.map_since = monotonic()
@@ -675,52 +779,70 @@ class SchemacraftRunner:
             return self.next_map_action(frame)
         if self.entering_event and self.route.entered:
             if self.event_confirm:
-                for text, position in frame.text_positions((2080, 720, 2470, 950)):
+                for text, position in frame.text_positions((2080, 420, 2470, 980)):
                     if text.replace(" ", "").lower() in ("confirm", "确认", "确定"):
                         if self.node_timing is not None:
                             self.node_timing.kind = "事件"
                             self.node_timing.outcome = "跳过"
                         return "确认事件选项", position
             else:
-                for text, position in frame.text_positions((1570, 395, 2460, 790)):
-                    if search(r"\b(decline|leave|walk away|do nothing)\b|拒绝|离开|什么也不做", text, flags=IGNORECASE):
+                for text, position in frame.text_positions((1570, 395, 2460, 960)):
+                    if search(
+                        r"^\s*(?:decline|reject|leave|walk away|do nothing|skip)\b|^\s*(?:拒绝|离开|跳过|退出|什么也不做)",
+                        text,
+                        flags=IGNORECASE,
+                    ):
                         self.event_confirm = True
                         self.entering_encounter = False
                         return "选择离开事件", position
         if frame.find("starting_team_assets"):
+            ready = frame.bottom_right_button_ready((2110, 1240, 2450, 1360))
+            if self.confirm_screen == "starting_team" and monotonic() - self.confirm_clicked_at < 4.5:
+                return ("使用随机队伍开局", START_CRAFT) if ready else None
             if not frame.selected_tab((880, 94, 1080, 110)):
                 return "切换到随机队伍", (975, 84)
-            if frame.bottom_right_button_ready():
+            if ready:
                 self.schema = 1
+                self.confirm_screen = "starting_team"
+                self.confirm_clicked_at = monotonic()
                 return "使用随机队伍开局", START_CRAFT
-        if position := frame.find("schemacraft_entry_assets"):
-            return "打开图式构筑", position
+            return None
         if position := frame.find("home/drive_assets") or frame.find("drive_assets"):
             return "打开 Drive", position
-        if frame.is_lobby() or self.looks_like_pass_screen(frame):
+        if self.schema is None and self.looks_like_pass_screen(frame):
             return self.handle_pass_screen(frame)
-        if self.is_defeat_retry(frame):
-            return self.leave_defeat()
-        if not self.waiting_for_battle and (self.route.target is not None or frame.schema_number() is not None):
-            button = frame.text_positions((2070, 1200, 2450, 1350))
+        if not self.waiting_for_battle and (self.schema is not None or self.route.target is not None) and self._has_bottom_right_button(frame):
+            button = frame.text_positions((2050, 1200, 2460, 1360))
             label = " ".join(text for text, _ in button)
-            if search(r"\bunreachable\b|无法到达|不可到达", label, flags=IGNORECASE):
-                self.route.reject_target()
-                self.entering_event = False
-                return "关闭节点详情，重新选路", (720, 430)
-            if search(r"\benter (representation|event)\b|进入\s*(表象|事件)", label, flags=IGNORECASE):
-                return self.enter_node(frame, button[0][1])
+            if search(r"重试|retry", label, flags=IGNORECASE):
+                return self.leave_defeat()
+            if self.route.target is not None or self.schema is not None or frame.schema_number() is not None:
+                if search(r"\bunreachable\b|无法到达|不可到达", label, flags=IGNORECASE):
+                    self.route.reject_target()
+                    self.entering_event = False
+                    return "关闭节点详情，重新选路", (720, 430)
+                if search(r"\benter (representation|event)\b|进入\s*(表象|事件)", label, flags=IGNORECASE):
+                    return self.enter_node(frame, button[0][1])
         return None
 
     @staticmethod
-    def find_overlay_tutorial_back(frame: SchemacraftFrame):
-        position = frame.find("tutorial_back_overlay_assets", threshold=0.93)
-        # 首页和罪人卡包页的返回箭头与教程页同形，误点会退出图式构筑或退回奖励选择。
-        if position and (frame.is_lobby() or frame.find("sinner_packs_assets")):
-            return None
-        return position
+    def _has_bottom_right_button(frame: SchemacraftFrame) -> bool:
+        if frame.blue_fraction((2070, 1200, 2450, 1350)) > 0.10:
+            return True
+        # 排除 NOW LOADING 橙黄色进度条，避免加载过场触发 RapidOCR 阻塞数十秒。
+        color = getattr(frame, "color", None)
+        if isinstance(color, np.ndarray):
+            bar = color[600:685, 920:1240].astype(np.int16)
+            if ((bar[:, :, 0] > 180) & (bar[:, :, 1] > 100) & (bar[:, :, 2] < 70)).mean() > 0.02:
+                return False
+        gray = getattr(frame, "gray", None)
+        return isinstance(gray, np.ndarray) and float((gray[600:675, 1035:1225] > 120).mean()) > 0.03
 
     def looks_like_pass_screen(self, frame):
+        # 避免在黑屏/加载过场帧反复触发 RapidOCR：首页右上周经验区必须有可见亮字。
+        gray = getattr(frame, "gray", None)
+        if isinstance(gray, np.ndarray) and float((gray[80:145, 940:1210] > 120).mean()) < 0.015:
+            return False
         text = frame.read_text((1880, 160, 2420, 290))
         return bool(search(r"经验\s*上限|每周经验|周经验|weekly", text, flags=IGNORECASE))
 
@@ -732,9 +854,11 @@ class SchemacraftRunner:
         if self.empty_runs >= 2:
             return "连续两局未获得通行证经验，已停止", None
         self.schema = None
+        self.floor_cleared = False
         self.route = FloorMap()
         self.node_number = 0
         self.map_since = None
+        self.defeat_map_since = None
         self.regular_wins = 0
         self.reward_counted = False
         self.boss_encounter = False
@@ -745,6 +869,8 @@ class SchemacraftRunner:
         self.reset_map_roll()
         self.entering_event = False
         self.event_confirm = None
+        self.confirm_screen = None
+        self.confirm_clicked_at = 0
         self.reset_reward_choices()
         return "进入图式构筑或开始下一局", (2173, 1216)
 
@@ -755,14 +881,33 @@ class SchemacraftRunner:
 
     def leave_defeat(self):
         self.end_node_battle("失败")
+        self.defeat_map_since = None
         self.waiting_for_battle = False
         self.entering_encounter = False
+        self.route.entered = False
         self.settle_at_map = True
         # 点击地图格之间的空白，关闭战败后的遭遇面板。
         return "战斗失利，返回地图结算本局", (1115, 556)
 
+    def settle_defeat_on_map(self):
+        self.end_node_battle("失败")
+        self.log_node()
+        self.defeat_map_since = None
+        self.waiting_for_battle = False
+        self.entering_encounter = False
+        self.route.entered = False
+        self.settle_at_map = True
+        return "战斗失利，打开地图设置结算本局", MAP_SETTINGS
+
     def update_schema(self, frame):
+        if self.schema is not None and not self.floor_cleared:
+            return
         schema = frame.schema_number()
+        if self.floor_cleared:
+            # 同一奖励画面可能出现多帧，只在下一张地图到达时换层一次。
+            self.floor_cleared = False
+            if self.schema is not None:
+                schema = self.schema + 1
         if self.schema is not None and schema is not None and schema < self.schema:
             return
         if schema is not None and schema != self.schema:
@@ -781,15 +926,21 @@ class SchemacraftRunner:
             self.node_timing = NodeTiming(self.schema, started_at, route_seconds)
             self.map_since = None
 
-    def end_node_battle(self, outcome):
+    def battle_kind(self):
+        if self.boss_encounter:
+            return "首领战"
+        return "精英战" if self.route.kinds.get(self.route.target) == "elite_node" else "普通战"
+
+    def end_node_battle(self, outcome=None):
         node = self.node_timing
-        if node is not None and node.outcome is None:
-            node.kind = "首领战" if self.boss_encounter else "普通战"
-            node.outcome = outcome
+        if node is None:
+            return
+        if node.battle_ended_at is None:
+            node.kind = self.battle_kind()
             node.battle_ended_at = monotonic()
-        elif node is not None and outcome == "失败":
-            # 失败也会先显示战报，稍后出现重试界面。
+        if outcome is not None:
             node.outcome = outcome
+            self.defeat_map_since = None
 
     def log_node(self, *, interrupted=False):
         node = self.node_timing
@@ -823,7 +974,7 @@ class SchemacraftRunner:
         )
 
     def should_settle(self):
-        return self.settle_at_map or (self.schema is not None and self.schema >= 2)
+        return self.settle_at_map or (self.schema is not None and self.schema > LAST_SCHEMA)
 
     def next_map_action(self, frame):
         rolled = frame.blue_fraction((2434, 1060, 2442, 1110)) >= 0.5
@@ -833,31 +984,116 @@ class SchemacraftRunner:
                 return None
             self.route.arrive()
             self.entering_event = False
+        # 1 步相邻节点（如贴脸首领）无需长镜头平移，0.65s 即可补点；2~3 步远节点留 1.25s 给镜头平移。
+        target_wait = 0.65 if len(self.route.path) <= 2 else 1.25
+        if self.route.target is not None and monotonic() - self.target_at < target_wait:
+            # 点下后镜头会向目标平移。此时不能用过渡帧另选落点或改写路径。
+            return None
+        if self.reroll_expected_below is not None:
+            # 重投动画尚未扣减剩余次数前，只做 0.1ms 像素读数，跳过整张地图的边缘与节点匹配。
+            color = getattr(frame, "color", None)
+            remaining = _read_remaining_rolls(frame) if isinstance(color, np.ndarray) else None
+            if remaining is not None and remaining >= self.reroll_expected_below and monotonic() - self.reroll_at < 3.0:
+                return None
+        if not rolled and self.reroll_expected_below is None:
+            # 未投骰时直接检查投骰条与剩余次数，免去整张地图的节点分类。
+            color = getattr(frame, "color", None)
+            remaining = _read_remaining_rolls(frame) if isinstance(color, np.ndarray) else None
+            if frame.blue_fraction((2234, 1060, 2330, 1106)) > 0.45 or remaining == 0:
+                self.route.rejected.clear()
+                self.reset_map_roll()
+                return "投掷骰子", ROLL_DICE
         view = read_map(frame, self.route.current)
+        if self.reroll_expected_below is not None:
+            if (
+                view is None
+                or view.roll is None
+                or view.remaining_rolls is None
+                or view.remaining_rolls >= self.reroll_expected_below
+            ):
+                if monotonic() - self.reroll_at < 3.0:
+                    return None
+                self.reroll_expected_below = None
+            else:
+                self.reroll_expected_below = None
+                self.roll_seen_at = 0
+                self.reveals = 0
+                self.reveal_distance = GRID_SPACING
+                self.map_scan_at = 0
+                self.map_scans = None
         if view is None and not cfg.simulator and not self.map_hover_cleared:
             self.map_hover_cleared = True
             self.map_scan_at = 0
             return "移开鼠标，重新识别地图", CLEAR_MAP_HOVER
         if view is not None:
             self.map_hover_cleared = False
-        if view is not None and (target := self.route.choose(view)) is not None:
+        need_fight = self.regular_wins == 0
+        if view is not None and (target := self.route.choose(view, need_fight=need_fight)) is not None:
+            self.dice_disabled_since = None
+            # 亮路由近及远展开，等远处的首领或非战斗推进格亮起，避免提前点下近处的普通战。
+            kind = self.route.landing_kind(target)
+            steps = len(self.route.path) - 1
+            if self.route.target is None and kind != "boss_node":
+                if not self.roll_seen_at:
+                    self.roll_seen_at = monotonic()
+                if (view.roll is None or steps < view.roll) and monotonic() - self.roll_seen_at < 0.45:
+                    return None
+                if self.reveals < 2 and view.roll and (steps < view.roll or (self.reveals == 0 and view.boss_direction)):
+                    direction = view.hidden_road(frame, self.route.current, self.route.visited)
+                    if direction and (steps < view.roll or direction * view.boss_direction[1] > 0):
+                        if self.reveals == 0:
+                            self.reveal_distance = (
+                                (465 if direction < 0 else 575) if view.roll >= 3 else GRID_SPACING
+                            )
+                        else:
+                            self.reveal_distance = 220
+                        self.reveals += 1
+                        label = "查看画面外的亮路" if self.reveals == 1 else "继续查看画面外的亮路"
+                        return label, REVEAL_ABOVE if direction < 0 else REVEAL_BELOW
+                if reroll_label := self.route.should_reroll(view, target, need_fight=need_fight):
+                    log.info(
+                        "图式构筑：%s（当前骰点=%s，剩余次数=%s，候选落点=%s）",
+                        reroll_label,
+                        view.roll,
+                        view.remaining_rolls,
+                        kind,
+                    )
+                    self.reroll_expected_below = view.remaining_rolls
+                    self.reroll_at = monotonic()
+                    self.map_scan_at = 0
+                    self.map_scans = None
+                    return reroll_label, ROLL_DICE
+            if self.route.target != target:
+                log.info("图式构筑：骰点=%s 路径=%s 落点=%s", view.roll, self.route.path, kind)
+                self.target_at = monotonic()
             self.route.target = target
-            kind = self.route.kinds[target]
             self.entering_event = kind in ("event_node", "new")
             if kind == "boss_node":
-                label = "选择第 1 层首领节点"
+                label = f"选择第 {self.schema} 层首领节点"
             elif kind == "cleared_node":
                 label = "沿最短路回到已通关节点"
             else:
-                label = "前往相邻的新节点"
+                label = "前往新节点"
             return label, view.nodes[target].point
 
         if not rolled and not (view and any(view.roads.values())):
-            if frame.blue_fraction((2234, 1060, 2330, 1106)) > 0.45:
+            # 剩余免费次数归零时骰子条会变黑并亮起红色畸变提示，此时仍需允许投掷以完成本层。
+            if frame.blue_fraction((2234, 1060, 2330, 1106)) > 0.45 or (view is not None and view.remaining_rolls == 0):
                 self.route.rejected.clear()
                 self.reset_map_roll()
                 return "投掷骰子", ROLL_DICE
+            if view is not None and view.roll is None and view.remaining_rolls is not None and view.remaining_rolls > 0:
+                now = monotonic()
+                if self.dice_disabled_since is None:
+                    self.dice_disabled_since = now
+                elif now - self.dice_disabled_since >= 5.0:
+                    self.dice_disabled_since = None
+                    self.settle_at_map = True
+                    return "当前节点未通关且无法投骰，打开地图设置结算本局", MAP_SETTINGS
+            else:
+                self.dice_disabled_since = None
             return None
+        self.dice_disabled_since = None
 
         now = monotonic()
         if not self.map_scan_at:
@@ -886,9 +1122,16 @@ class SchemacraftRunner:
             log.exception("图式构筑：保存地图故障截图失败")
 
     def reset_map_roll(self):
+        self.target_at = 0
+        self.roll_seen_at = 0
+        self.reveals = 0
+        self.reveal_distance = GRID_SPACING
         self.map_scan_at = 0
         self.map_scans = None
         self.map_hover_cleared = False
+        self.reroll_expected_below = None
+        self.reroll_at = 0
+        self.dice_disabled_since = None
 
     def enter_node(self, frame, position):
         self.update_schema(frame)
@@ -899,32 +1142,41 @@ class SchemacraftRunner:
             return None
         target = self.route.target
         kind = self.route.kinds.get(target)
-        visited = kind == "cleared_node" or bool(frame.find("already_visited_assets", threshold=0.90))
+        visited = (
+            target in self.route.visited
+            or kind == "cleared_node"
+            or bool(frame.find("already_visited_assets", threshold=0.90))
+        )
+        boss = bool(frame.find("boss_encounter_assets", threshold=0.9))
         title = ""
-        if not visited and (not self.entering_encounter or kind == "boss_node" or target is None):
+        if not visited and (
+            target is None or kind in (None, "new") or (kind == "boss_node" and not boss)
+        ):
             title = frame.read_text((1770, 38, 2520, 176))
             visited = bool(search(r"\balready\s*visited\b|已访问|已探索|已通过", title, flags=IGNORECASE))
-        boss = bool(frame.find("boss_encounter_assets", threshold=0.9))
         boss = boss or bool(search(r"\bboss\s+encounter\b|头目遭遇", title, flags=IGNORECASE))
         # 进入时的 CONNECTING 提示可能遮住标题，保留此节点已经核实的首领身份。
         boss = boss or (self.entering_encounter and self.route.entered and self.boss_encounter and kind == "boss_node")
-        # 接手续局或跨多格点首领时，先从详情核实目标。
+        # 只确认本骰沿亮路选中的目标。接手续局时仍允许确认已打开的首领。
         if target is None and not boss:
             return "关闭节点详情，重新选路", (720, 430)
-        if target is not None:
-            x, y = self.route.current
-            if abs(target[0] - x) + abs(target[1] - y) > 1 and not boss:
-                self.route.reject_target()
-                self.entering_event = False
-                return "关闭节点详情，重新选路", (720, 430)
+        if target is not None and (
+            not self.route.path or self.route.path[-1] != target or (kind == "boss_node" and not boss)
+        ):
+            self.route.reject_target()
+            self.entering_event = False
+            return "关闭节点详情，重新选路", (720, 430)
         self.route.entered = target is not None
         self.reset_map_roll()
         if target is not None and visited:
-            self.route.kinds[target] = "cleared_node"
+            self.route.visited.add(target)
             self.entering_encounter = self.entering_event = False
             return "确认移动到已通关节点", position
         if target is not None and search(r"\bregular\s+encounter\b|普通遭遇", title, flags=IGNORECASE):
             self.route.kinds[target] = "regular_encounter_node"
+            self.entering_event = False
+        elif target is not None and search(r"\belite\s+encounter\b|精英遭遇|精英战|精锐遭遇", title, flags=IGNORECASE):
+            self.route.kinds[target] = "elite_node"
             self.entering_event = False
         elif target is not None and search(r"\bevent\b|事件", title, flags=IGNORECASE):
             self.route.kinds[target] = "event_node"
@@ -936,7 +1188,7 @@ class SchemacraftRunner:
         return ("进入事件节点" if self.route.kinds.get(target) == "event_node" else "进入遭遇节点"), position
 
     def record_regular_win(self):
-        if not self.boss_encounter and not self.reward_counted:
+        if self.battle_kind() == "普通战" and not self.reward_counted:
             self.regular_wins += 1
             self.reward_counted = True
             log.info(f"图式构筑：第 {self.schema or '?'} 层已赢 {self.regular_wins} 场普通战")
@@ -962,100 +1214,55 @@ class SchemacraftRunner:
         return "reached" if current >= total else "below"
 
     def reset_reward_choices(self):
-        self.reward_picks.clear()
-        self.missed_reward_picks.clear()
-        self.pending_reward = None
-        self.pending_sliver_tab = None
+        self.reward_seen_at = None
         self.reward_team_full = False
         self.keep_existing_team = False
         self.team_sliver_tab = None
         self.keep_existing_ego = False
         self.ego_sliver_tab = None
-
-    def skip_pending_reward(self):
-        if self.pending_reward is not None:
-            self.missed_reward_picks.add((self.pending_reward.label, self.pending_reward.position[0]))
-            self.pending_reward = None
-
-    @staticmethod
-    def _id_tab_area(frame: SchemacraftFrame, ego_pips: list[tuple[int, int]] | None = None):
-        if ego_pips is None:
-            raw_ego = frame.find("ego_reward_pips", (1100, 410, 2350, 690), threshold=0.83)
-            ego_pips = sorted(raw_ego) if isinstance(raw_ego, list) else []
-        return (280, 340, min((x for x, _ in ego_pips), default=2200), 414)
-
-    def _id_sliver_tabs(self, frame: SchemacraftFrame, id_area) -> list[tuple[int, int]]:
-        raw = frame.find("sliver_tab", id_area, threshold=0.84)
-        tabs: list[tuple[int, int]] = sorted(raw) if isinstance(raw, list) else []
-        if self.pending_sliver_tab is not None:
-            px, py = self.pending_sliver_tab
-            if id_area[0] <= px <= id_area[2] and not any(abs(px - x) < 40 for x, _ in tabs):
-                tabs.insert(0, (px, py))
-        if not tabs:
-            tabs = sorted(
-                pos
-                for text, pos in frame.text_positions(id_area)
-                if search(r"sliver|残片", text, flags=IGNORECASE)
-                and not search(r"e\.?g\.?[o0]", text, flags=IGNORECASE)
-            )
-        return tabs
-
-    def _reward_candidates(self, frame: SchemacraftFrame, label: str, id_area, ego_pips: list[tuple[int, int]]):
-        if label == "招募新的人格":
-            if self.reward_team_full:
-                return []
-            raw = frame.find("team_tab", id_area, threshold=0.82)
-            return sorted(raw) if isinstance(raw, list) else []
-        if label == "选取 E.G.O.":
-            return ego_pips
-        return self._id_sliver_tabs(frame, id_area)
+        if self.confirm_screen == "reward":
+            self.confirm_screen = None
 
     def choose_reward(self, frame: SchemacraftFrame):
-        counts = {category: (0, 1) for category in ("ID", "EGO") if frame.has_empty_counter(category.lower())}
-        pending = self.pending_reward
-        if not counts or (pending is not None and pending.category not in counts):
-            text = frame.read_text((2344, 1276, 2497, 1358)).upper().replace(".", "").replace(" ", "")
-            for category, count, total in findall(r"(ID|人格|EG[O0])(\d+)[/／](\d+)", text):
-                key = "ID" if category in ("ID", "人格") else "EGO"
-                counts[key] = int(count), int(total)
-        if pending is not None:
-            counter = counts.get(pending.category)
-            if counter is not None and counter[0] > pending.count_before:
-                self.reward_picks.add(pending.position[0])
-                self.pending_reward = None
-            elif monotonic() < pending.deadline:
-                return (pending.label, pending.position) if counter is not None else None
-            else:
-                self.skip_pending_reward()
-
-        raw_ego = frame.find("ego_reward_pips", (1100, 410, 2350, 690), threshold=0.83)
-        ego_pips: list[tuple[int, int]] = sorted(raw_ego) if isinstance(raw_ego, list) else []
-        id_area = self._id_tab_area(frame, ego_pips)
-        for label, category, x_offset in (
-            ("招募新的人格", "ID", 83),
-            ("选取 E.G.O.", "EGO", 95),
-            ("选取人格碎片", "ID", -83),
-        ):
-            count, total = counts.get(category, (0, 0))
-            if count >= total:
-                continue
-            for x, y in self._reward_candidates(frame, label, id_area, ego_pips):
-                position = (x + x_offset, 600)
-                if any(abs(position[0] - picked) < 170 for picked in self.reward_picks):
+        # 牌从左到右逐张翻开，等翻牌完成后直接按 16:9 固定槽位坐标切残片/选卡（对应 #1106）。
+        if self.reward_seen_at is None:
+            self.reward_seen_at = monotonic()
+        if monotonic() - self.reward_seen_at < (0.45 if self.should_settle() else 0.65):
+            return None
+        mixed = frame.has_ego_divider()
+        id_tabs = ID_SLIVER_TABS_MIXED if mixed else ID_SLIVER_TABS_5
+        selected_ids = [sx for sx, _ in id_tabs if frame.blue_fraction((sx - 193, 405, sx + 27, 427)) > 0.15]
+        # 混合包（3 人格 + 2 E.G.O.）固定需选 1 人格 + 1 E.G.O.；5 人格包持续补选直至确认变蓝。
+        if not mixed or not selected_ids:
+            # 首场普通战仅做 1 次 team_tab 匹配招募第 5 人（保证 1 层首领胜率与速度，且绝不误点“替换人格”）；
+            # 之后本局所有选卡全部直接按固定槽位先切“残片+1”再选（对应 #1106），零模板零弹窗。
+            if (
+                self.regular_wins == 1
+                and not self.reward_team_full
+                and not selected_ids
+                and not self.should_settle()
+            ):
+                raw_teams = frame.find("team_tab", (400, 350, 2100, 415), threshold=0.82)
+                team_xs = [tx for tx, _ in (raw_teams if isinstance(raw_teams, list) else ())]
+                recruit_slots = [(sx, sy) for sx, sy in id_tabs if any(abs(tx - (sx - 130)) < 35 for tx in team_xs)]
+                if recruit_slots:
+                    sx, _ = max(recruit_slots, key=lambda tab: card_cost(frame, tab[0] // 2 + 30, 234))
+                    return "招募新的人格", (sx - 83, 600)
+            for sx, sy in id_tabs:
+                cx = sx - 83
+                if sx in selected_ids:
                     continue
-                if any(
-                    label == missed_label and abs(position[0] - missed_x) < 30
-                    for missed_label, missed_x in self.missed_reward_picks
-                ):
+                if not frame.card_tab_selected((sx, sy), (sx - 144, sy)):
+                    return "切换到碎片奖励", (sx, sy)
+                return "选取人格碎片", (cx, 600)
+        if mixed:
+            for cx, cy in EGO_SLOTS_MIXED:
+                if frame.blue_fraction((cx - 110, 405, cx + 110, 427)) > 0.15:
                     continue
-                if frame.blue_fraction((position[0] - 110, 405, position[0] + 110, 427)) > 0.15:
-                    continue
-                if label == "选取人格碎片":
-                    if not frame.card_tab_selected((x, y), (x - 144, y)):
-                        self.pending_sliver_tab = (x, y)
-                        return "切换到碎片奖励", (x, y)
-                    if self.pending_sliver_tab is not None and abs(x - self.pending_sliver_tab[0]) < 40:
-                        self.pending_sliver_tab = None
-                self.pending_reward = RewardChoice(label, position, category, count, monotonic() + 8)
-                return label, position
+                # 已装备的 E.G.O. 上方会出现蓝底替换/残片双标签，先切到残片可避免弹出替换确认框。
+                left_tab, right_tab = (cx - 31, 384), (cx + 109, 384)
+                if max(frame._pill_metrics(left_tab)[0], frame._pill_metrics(right_tab)[0]) > 12:
+                    if not frame.card_tab_selected(right_tab, left_tab):
+                        return "改领 E.G.O. 碎片", right_tab
+                return "选取 E.G.O.", (cx, cy)
         return None
