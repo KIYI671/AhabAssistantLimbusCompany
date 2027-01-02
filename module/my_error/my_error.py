@@ -77,6 +77,10 @@ class cannotOperateGameError(Exception):
         return self.errorInfo
 
 
+class EnkephalinStallError(cannotOperateGameError):
+    """换饼超时，需要终止任务，不能作为普通镜牢失败重试。"""
+
+
 class unexpectNumError(Exception):
     """出现未知选择
     \n*未使用*"""

@@ -8,7 +8,7 @@ from module.automation import auto
 from module.config import cfg
 from module.game_and_screen import screen
 from module.logger import log
-from module.my_error.my_error import userStopError
+from module.my_error.my_error import EnkephalinStallError, userStopError
 from tasks.base.back_init_menu import back_init_menu
 from tasks.base.make_enkephalin_module import (
     get_current_enkephalin,
@@ -84,7 +84,7 @@ class ProductionRunner:
                     log.warning("自动换饼返回主界面失败，准备重新初始化后重试")
                     self._sleep_with_stop_check(1.0)
                     continue
-                make_enkephalin_module(cancel=False, skip=False)
+                make_enkephalin_module(cancel=False, skip=False, on_stall=on_error)
                 while not auto.find_element("enkephalin/lunacy_assets.png", take_screenshot=True):
                     auto.click_element("enkephalin/use_lunacy_assets.png")
                 current_enkephalin = get_current_enkephalin()
@@ -103,14 +103,14 @@ class ProductionRunner:
                     continue
                 auto.mouse_click_blank()
                 if current_enkephalin >= 20:
-                    make_enkephalin_module(skip=False)
+                    make_enkephalin_module(skip=False, on_stall=on_error)
                 sleep_time = (20 - current_enkephalin % 20 - 1) * 6 * 60 + timing
                 if on_waiting is not None:
                     on_waiting(current_enkephalin, timing, sleep_time)
                 if self.kill_game_enabled:
                     kill_game()
                 self._sleep_with_stop_check(float(sleep_time))
-            except userStopError:
+            except (userStopError, EnkephalinStallError):
                 return
 
     def _back_init_menu_with_tool_policy(self, on_error: Callable[[str], None] | None = None) -> bool:

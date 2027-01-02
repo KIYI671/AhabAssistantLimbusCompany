@@ -50,7 +50,6 @@ def _on_task_completed(run_time: str) -> None:
 
 
 def _on_enkephalin_stall(message: str) -> None:
-    mediator.link_start.emit()
     mediator.warning.emit(message)
 
 
