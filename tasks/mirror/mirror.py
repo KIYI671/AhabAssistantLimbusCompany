@@ -535,15 +535,18 @@ class Mirror:
                 continue
 
             if auto.find_element("home/first_prompt_assets.png", model="clam", threshold=0.9):
-                if back_button := auto.find_element("home/back_assets.png", model="normal"):
+                back_button = auto.find_element("home/back_assets.png", model="normal") or auto.find_element(
+                    "home/back2_assets.png", model="normal"
+                )
+                if back_button:
                     auto.mouse_click(back_button[0], back_button[1])
-                elif back_button := auto.find_element("home/back2_assets.png", model="normal"):
-                    auto.mouse_click(back_button[0], back_button[1])
-                continue
+                    continue
+                # 只有提示箭头时不点空白处，但仍须计入下方的防卡死次数。
+            else:
+                auto.mouse_click_blank()
+                retry()
 
             # 防卡死
-            auto.mouse_click_blank()
-            retry()
             main_loop_count -= 1
             if main_loop_count % 10 == 0:
                 log.debug(f"镜牢道中识别次数剩余{main_loop_count}次")
