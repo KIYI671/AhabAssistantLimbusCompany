@@ -21,6 +21,16 @@ def get_the_timing(return_time=False):
             module_position[1] + 220 * my_scale,
         )
         ocr_result = auto.find_text_element(None, my_crop=bbox, only_text=True)
+        if return_time:
+            # 自动换饼把返回值用于计算等待时长，识别失败不能返回会被当作 0 的 False。
+            text = "".join(str(part) for part in (ocr_result or ())).replace("：", ":")
+            times = re.findall(r"(?<![\d:+-])(\d{1,2})\s*:\s*(\d{2})(?![\d:])", text)
+            if len(times) != 1:
+                return None
+            minute, seconds = map(int, times[0])
+            remaining = minute * 60 + seconds
+            return remaining if seconds < 60 and 0 < remaining <= 6 * 60 else None
+
         s = ""
         if ocr_result is not None:
             try:
@@ -30,8 +40,6 @@ def get_the_timing(return_time=False):
                     parts = s.split(":")
                     minute = int(parts[0][-2:])
                     seconds = int(parts[1][:2])
-                    if return_time:
-                        return minute * 60 + seconds
                     if minute >= 5 and seconds >= 20:
                         log.debug(f"生成下一点体力的时间为{minute}分{seconds}秒，符合葛朗台模式操作")
                         return True
