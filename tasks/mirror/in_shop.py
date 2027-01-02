@@ -964,7 +964,7 @@ class Shop:
         loop_count = 10
         auto.model = "clam"
         log.debug("开始执行罪人治疗模块")
-        sinner_be_heal = False
+        heal_requested = False
         while True:
             # 自动截图
             if auto.take_screenshot() is None:
@@ -979,16 +979,18 @@ class Shop:
                 log.error("治疗罪人失败")
                 break
 
-            if sinner_be_heal is True and auto.click_element("mirror/shop/heal_sinner/heal_sinner_return_assets.png"):
-                if auto.find_element("mirror/shop/shop_coins_assets.png", take_screenshot=True):
+            if heal_requested:
+                # 治疗请求已发出，等待退回货架，避免转场时再次点击全体治疗。
+                if auto.click_element("mirror/shop/heal_sinner/heal_sinner_return_assets.png"):
+                    continue
+                if auto.find_element("mirror/shop/shop_coins_assets.png"):
                     break
-                elif auto.find_element("mirror/shop/heal_sinner/heal_sinner_return_assets.png"):
-                    continue
-                elif auto.find_element("mirror/shop/heal_sinner/heal_sinner_return_assets.png"):
-                    continue
+                if retry() is False:
+                    raise self.RestartGame()
+                continue
 
             if auto.click_element("mirror/shop/heal_sinner/heal_all_sinner_assets.png"):
-                sinner_be_heal = True
+                heal_requested = True
                 continue
 
             if loop_count < 5:
