@@ -169,47 +169,55 @@ def _read_roll(frame):
 
 
 def _read_remaining_rolls(frame):
-    # 读取剩余免费投掷次数（0~9）。出现畸变红条或红色 0 时返回 0，避免触发图式畸变。
-    warn = frame.color[475:509, 1024:1235].astype(np.int16)
-    if ((warn[:, :, 0] > 110) & (warn[:, :, 0] - warn[:, :, 1] > 45) & (warn[:, :, 0] - warn[:, :, 2] > 45)).mean() > 0.05:
-        return 0
+    # 读取剩余免费投掷次数（0~9）。先识读数字框并剔除左侧文字残片，仅在未读出白字时以整条畸变红幅兜底，
+    # 避免简中“剩余投掷次数”的“次”字边缘撑宽包围框，也避免首领节点红光误判成图式畸变。
     roi = frame.color[520:563, 1165:1208].astype(np.int16)
     white = (roi[:, :, 0] > 195) & (roi[:, :, 1] > 195) & (roi[:, :, 2] > 195)
     red = (roi[:, :, 0] > 165) & (roi[:, :, 0] - roi[:, :, 1] > 75) & (roi[:, :, 0] - roi[:, :, 2] > 75)
-    if red.sum() > 40 and red.sum() >= white.sum():
-        return 0
     mask = white.astype(np.uint8)
-    x, y, bw, bh = cv2.boundingRect(mask)
-    if not (19 <= bh <= 28 and 4 <= bw <= 16):
-        return None
-    if bw <= 7:
-        return 1
-    m = mask[y : y + bh, x : x + bw]
-    top = m[:4, 2:-2].mean(axis=1).max() > 0.60
-    mid = m[bh // 2 - 3 : bh // 2 + 4, 2:-2].mean(axis=1).max() > 0.55
-    bot = m[-4:, 2:-2].mean(axis=1).max() > 0.60
-    ul = m[4 : bh // 2 - 1, :3].mean() > 0.40
-    ur = m[4 : bh // 2 - 1, -3:].mean() > 0.40
-    ll = m[bh // 2 + 2 : -4, :3].mean() > 0.40
-    lr = m[bh // 2 + 2 : -4, -3:].mean() > 0.40
-    if not top and not bot:
-        return 4
-    if top and not mid and not bot:
-        return 7
-    if not mid:
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    clean = np.zeros_like(mask)
+    for idx in range(1, count):
+        cx, _, _, cbh, _ = stats[idx]
+        if cx == 0 and cbh < 15:
+            continue
+        clean[labels == idx] = 1
+    if red.sum() > 40 and red.sum() >= clean.sum():
         return 0
-    if not ul and ll and not lr:
-        return 2
-    if not ul and not ll and lr:
-        return 3
-    if ul and not ur and not ll and lr:
-        return 5
-    if ul and not ur and ll and lr:
-        return 6
-    if ul and ur and ll and lr:
-        return 8
-    if ul and ur and not ll and lr:
-        return 9
+    x, y, bw, bh = cv2.boundingRect(clean)
+    if 19 <= bh <= 28 and 4 <= bw <= 16:
+        if bw <= 7:
+            return 1
+        m = clean[y : y + bh, x : x + bw]
+        top = m[:4, 2:-2].mean(axis=1).max() > 0.60
+        mid = m[bh // 2 - 3 : bh // 2 + 4, 2:-2].mean(axis=1).max() > 0.55
+        bot = m[-4:, 2:-2].mean(axis=1).max() > 0.60
+        ul = m[4 : bh // 2 - 1, :3].mean() > 0.40
+        ur = m[4 : bh // 2 - 1, -3:].mean() > 0.40
+        ll = m[bh // 2 + 2 : -4, :3].mean() > 0.40
+        lr = m[bh // 2 + 2 : -4, -3:].mean() > 0.40
+        if not top and not bot:
+            return 4
+        if top and not mid and not bot:
+            return 7
+        if not mid:
+            return 0
+        if not ul and ll and not lr:
+            return 2
+        if not ul and not ll and lr:
+            return 3
+        if ul and not ur and not ll and lr:
+            return 5
+        if ul and not ur and ll and lr:
+            return 6
+        if ul and ur and ll and lr:
+            return 8
+        if ul and ur and not ll and lr:
+            return 9
+    warn = frame.color[475:509, 1024:1235].astype(np.int16)
+    wred = (warn[:, :, 0] > 110) & (warn[:, :, 0] - warn[:, :, 1] > 45) & (warn[:, :, 0] - warn[:, :, 2] > 45)
+    if wred[:, :60].mean() > 0.03 and wred[:, 60:150].mean() > 0.03 and wred[:, 150:].mean() > 0.03:
+        return 0
     return None
 
 

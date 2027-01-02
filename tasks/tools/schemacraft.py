@@ -323,6 +323,7 @@ class SchemacraftRunner:
         self.node_number = 0
         self.node_timing: NodeTiming | None = None
         self.map_since: float | None = None
+        self.defeat_map_since: float | None = None
         self.inactive_since: float | None = None
 
     def _emit_status(self, message: str) -> None:
@@ -754,8 +755,17 @@ class SchemacraftRunner:
                 return None
             node = self.node_timing
             if node and node.battle_ended_at is not None and node.outcome is None:
-                # 失败时底图会比重试面板更早出现，不能在过渡帧把目标记成已通关。
-                return self.leave_defeat() if self.is_defeat_retry(frame) else None
+                # 失败时底图会比重试面板更早出现，也可能直接回到未通关节点的禁用骰子地图。
+                if self._has_bottom_right_button(frame) and self.is_defeat_retry(frame):
+                    return self.leave_defeat()
+                now = monotonic()
+                if self.defeat_map_since is None:
+                    self.defeat_map_since = now
+                    return None
+                if now - self.defeat_map_since < 2.5:
+                    return None
+                return self.settle_defeat_on_map()
+            self.defeat_map_since = None
             self.log_node()
             if self.map_since is None:
                 self.map_since = monotonic()
@@ -848,6 +858,7 @@ class SchemacraftRunner:
         self.route = FloorMap()
         self.node_number = 0
         self.map_since = None
+        self.defeat_map_since = None
         self.regular_wins = 0
         self.reward_counted = False
         self.boss_encounter = False
@@ -870,11 +881,23 @@ class SchemacraftRunner:
 
     def leave_defeat(self):
         self.end_node_battle("失败")
+        self.defeat_map_since = None
         self.waiting_for_battle = False
         self.entering_encounter = False
+        self.route.entered = False
         self.settle_at_map = True
         # 点击地图格之间的空白，关闭战败后的遭遇面板。
         return "战斗失利，返回地图结算本局", (1115, 556)
+
+    def settle_defeat_on_map(self):
+        self.end_node_battle("失败")
+        self.log_node()
+        self.defeat_map_since = None
+        self.waiting_for_battle = False
+        self.entering_encounter = False
+        self.route.entered = False
+        self.settle_at_map = True
+        return "战斗失利，打开地图设置结算本局", MAP_SETTINGS
 
     def update_schema(self, frame):
         if self.schema is not None and not self.floor_cleared:
@@ -917,6 +940,7 @@ class SchemacraftRunner:
             node.battle_ended_at = monotonic()
         if outcome is not None:
             node.outcome = outcome
+            self.defeat_map_since = None
 
     def log_node(self, *, interrupted=False):
         node = self.node_timing
@@ -1005,6 +1029,7 @@ class SchemacraftRunner:
             self.map_hover_cleared = False
         need_fight = self.regular_wins == 0
         if view is not None and (target := self.route.choose(view, need_fight=need_fight)) is not None:
+            self.dice_disabled_since = None
             # 亮路由近及远展开，等远处的首领或非战斗推进格亮起，避免提前点下近处的普通战。
             kind = self.route.landing_kind(target)
             steps = len(self.route.path) - 1
@@ -1057,7 +1082,18 @@ class SchemacraftRunner:
                 self.route.rejected.clear()
                 self.reset_map_roll()
                 return "投掷骰子", ROLL_DICE
+            if view is not None and view.roll is None and view.remaining_rolls is not None and view.remaining_rolls > 0:
+                now = monotonic()
+                if self.dice_disabled_since is None:
+                    self.dice_disabled_since = now
+                elif now - self.dice_disabled_since >= 5.0:
+                    self.dice_disabled_since = None
+                    self.settle_at_map = True
+                    return "当前节点未通关且无法投骰，打开地图设置结算本局", MAP_SETTINGS
+            else:
+                self.dice_disabled_since = None
             return None
+        self.dice_disabled_since = None
 
         now = monotonic()
         if not self.map_scan_at:
@@ -1095,6 +1131,7 @@ class SchemacraftRunner:
         self.map_hover_cleared = False
         self.reroll_expected_below = None
         self.reroll_at = 0
+        self.dice_disabled_since = None
 
     def enter_node(self, frame, position):
         self.update_schema(frame)
