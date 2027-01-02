@@ -39,8 +39,9 @@ from qframelesswindow.titlebar.title_bar_buttons import TitleBarButtonState
 from app import AnnouncementStatus, mediator
 from app.announcement_board import AnnouncementBoard, AnnouncementThread
 from app.card.messagebox_custom import MessageBoxConfirm, MessageBoxWarning
+from app.common.fluent_tooltip import install_fluent_tooltips
 from app.common.font_manager import font_manager
-from app.common.theme import TITLE_BAR_HEIGHT, render_qss, theme_palette
+from app.common.theme import TITLE_BAR_HEIGHT, Spacing, render_qss, theme_palette
 from app.common.ui_config import apply_font_config
 from app.custom_pivot import FullWidthPivot
 from app.farming_interface import FarmingInterface
@@ -93,9 +94,11 @@ class MainWindow(FramelessWindow):
 
         # 应用全局字体配置
         apply_font_config()
+        install_fluent_tooltips(QApplication.instance())
 
         self.setTitleBar(FluentTitleBar(self))
         self.titleBar.setFixedHeight(TITLE_BAR_HEIGHT)
+        self.titleBar.hBoxLayout.insertSpacing(0, Spacing.XL)
         self.setWindowIcon(QIcon("./assets/logo/my_icon_256X256.ico"))
         self.setWindowTitle(f"Ahab Assistant Limbus Company - {cfg.version}")
         self.setObjectName("MainWindow")
@@ -124,28 +127,7 @@ class MainWindow(FramelessWindow):
         self.resource_sync_status_label.setTextColor(theme_palette(False).attention, theme_palette(True).attention)
         self.resource_sync_status_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.resource_sync_status_label.hide()
-        self.titleBar.hBoxLayout.insertWidget(2, self.resource_sync_status_label, 0, Qt.AlignLeft)
-
-        self.resize(1080, 600)
-        # 恢复窗口位置
-        saved_x = cfg.get_value("window_position_x", None)
-        saved_y = cfg.get_value("window_position_y", None)
-        if saved_x is not None and saved_y is not None:
-            screen = QApplication.screenAt(QRect(saved_x, saved_y, self.width(), self.height()).center())
-            if screen:
-                self.move(saved_x, saved_y)
-            else:
-                # 重置为默认居中位置
-                screen = QApplication.primaryScreen()
-                geometry = screen.availableGeometry() if screen else self.geometry()
-                w, h = geometry.width(), geometry.height()
-                self.move(w // 2 - self.width() // 2, h // 2 - self.height() // 2)
-        else:
-            # 默认居中
-            screen = QApplication.primaryScreen()
-            geometry = screen.availableGeometry() if screen else self.geometry()
-            w, h = geometry.width(), geometry.height()
-            self.move(w // 2 - self.width() // 2, h // 2 - self.height() // 2)
+        self.titleBar.hBoxLayout.insertWidget(3, self.resource_sync_status_label, 0, Qt.AlignLeft)
 
         self.pivot = FullWidthPivot()  # 顶部 Tab 导航栏
         self.stackedWidget = QStackedWidget()  # 页面容器（一次只显示一个页面）
@@ -184,11 +166,12 @@ class MainWindow(FramelessWindow):
         # self.addSubInterface(self.team_setting, 'team_setting', '队伍设置')
 
         self.HBoxLayout.addWidget(self.pivot)
-        self.vBoxLayout.addSpacing(10)
+        self.vBoxLayout.setSpacing(0)
         self.vBoxLayout.addLayout(self.HBoxLayout, 0)
+        self.vBoxLayout.addSpacing(Spacing.L)
         self.vBoxLayout.addWidget(self.stackedWidget)
-        self.vBoxLayout.setContentsMargins(30, 20, 30, 0)
-        self.pivot.setMaximumHeight(50)
+        # 标题栏浮在窗口上、不在布局里，顶部边距要先让出它的高度
+        self.vBoxLayout.setContentsMargins(Spacing.XL, self.titleBar.height() + Spacing.M, Spacing.XL, Spacing.XL)
 
         # Tab 切换逻辑：点击 Tab 时切换对应页面
         self.pivot.currentItemChanged.connect(lambda k: self.stackedWidget.setCurrentWidget(self.findChild(QWidget, k)))
@@ -205,7 +188,20 @@ class MainWindow(FramelessWindow):
         self.connect_mediator()
         # 更新弹窗可能暂停后续启动流程，显示主窗口前就要准备好托盘入口。
         self.init_system_tray()
+
+        # 页面和托盘初始化完成后，再设置主窗口的尺寸和位置。
+        available = QApplication.primaryScreen().availableGeometry()
+        width, height = 1080, min(780, available.height())
+        x = cfg.get_value("window_position_x")
+        y = cfg.get_value("window_position_y")
+        if x is None or y is None or QApplication.screenAt(QRect(x, y, width, height).center()) is None:
+            x = available.x() + (available.width() - width) // 2
+            y = available.y() + (available.height() - height) // 2
+        self.setGeometry(x, y, width, height)
         self.show()
+        # 无边框窗口的初始尺寸事件可能在首次显示时覆盖设计尺寸。
+        if self.width() < width or self.height() < height:
+            self.resize(width, height)
         self.ensure_window_visible()
 
         # 初始化进度环

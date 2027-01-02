@@ -719,7 +719,9 @@ class Mirror:
                 sleep(1)
                 continue
             # 处理周年活动弹出的窗口
-            if auto.click_element("home/close_anniversary_event_assets.png"):
+            if auto.click_element("home/close_anniversary_event_assets.png") or auto.click_element(
+                "home/close_anniversary_event2_assets.png"
+            ):
                 continue
             retry()
             main_loop_count -= 1
@@ -1689,7 +1691,9 @@ class Mirror:
                 sleep(1)
                 continue
             # 处理周年活动弹出的窗口
-            if auto.click_element("home/close_anniversary_event_assets.png"):
+            if auto.click_element("home/close_anniversary_event_assets.png") or auto.click_element(
+                "home/close_anniversary_event2_assets.png"
+            ):
                 continue
             retry()
             main_loop_count -= 1
