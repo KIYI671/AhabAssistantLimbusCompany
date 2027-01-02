@@ -13,6 +13,7 @@ from module.decorator.decorator import begin_and_finish_time_log
 from module.game_and_screen import game_process, screen
 from module.game_and_screen.hdr import get_monitor_hdr_info
 from module.logger import log
+from module.my_error.my_error import EnkephalinStallError
 from module.system_actions import (
     execute_after_completion,
     get_after_completion_config,
@@ -93,6 +94,8 @@ def onetime_mir_process(team_setting: TeamSetting, team_num: int):
             return True
         else:
             return False
+    except EnkephalinStallError:
+        raise
     except Exception as e:
         log.exception(f"镜牢行动出错: {e}")
         return False
